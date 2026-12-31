@@ -1,0 +1,1 @@
+{"expectKind": "DIRECT", "expectName": "Priya", "raw": {"key": "whatsapp_dm_lid", "packageName": "com.whatsapp", "category": "msg", "template": "android.app.Notification$MessagingStyle", "title": "Priya (3 messages)", "text": "hi", "shortcutId": "123456789012345@lid", "messages": [{"text": "hi", "time": 5, "sender": {"name": "Priya"}}]}}

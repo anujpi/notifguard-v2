@@ -1,0 +1,1 @@
+{"expectKind": "GROUP", "expectName": "Hostel 4", "raw": {"key": "telegram_group", "packageName": "org.telegram.messenger", "category": "msg", "template": "android.app.Notification$MessagingStyle", "title": "Hostel 4", "conversationTitle": "Hostel 4", "text": "food?", "shortcutId": "ndid_-100123456", "messages": [{"text": "food?", "time": 5, "sender": {"name": "Aman"}}]}}

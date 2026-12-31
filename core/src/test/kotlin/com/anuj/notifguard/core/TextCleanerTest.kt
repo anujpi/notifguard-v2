@@ -52,4 +52,10 @@ class TextCleanerTest {
         assertNull(TextCleaner.jidPhone("120363021234567890@g.us"))
         assertNull(TextCleaner.jidPhone("123456789012345@lid"))
     }
+
+    @Test
+    fun `hidden-number ids are not phone numbers`() {
+        assertEquals(null, TextCleaner.jidPhone("919876543210345@lid"))
+        assertEquals(null, TextCleaner.jidPhone("919876543210-1400000000@g.us"))
+    }
 }

@@ -110,8 +110,8 @@ class DefaultNotificationParser : NotificationParser {
         val prefixName = prefix?.groupValues?.get(1)?.let(TextCleaner::display)
 
         val isGroup = when {
-            raw.isGroupConversation || raw.shortcutId?.endsWith("@g.us") == true -> true
-            raw.shortcutId?.endsWith("@s.whatsapp.net") == true -> false
+            raw.isGroupConversation || raw.shortcutId?.let(groupId::containsMatchIn) == true -> true
+            raw.shortcutId?.let(directId::containsMatchIn) == true -> false
             !whatsApp && !instagram -> false
             conversationTitle != null && received.any { differs(it.sender?.name, conversationTitle) } -> true
             whatsApp && title != null && (lastName == null || differs(title, lastName)) ->
@@ -212,6 +212,10 @@ class DefaultNotificationParser : NotificationParser {
         val senderPrefix = Regex("^([^:\\n]{1,40}): ")
         val usernamePrefix = Regex("^([a-z0-9._]{2,30}): ")
         val username = Regex("[a-z0-9._]{2,30}")
+        /** WhatsApp groups end in @g.us, Telegram gives groups negative ids. */
+        val groupId = Regex("@g\\.us$|^ndid_-")
+        /** "@lid" is WhatsApp's id for one person; its digits are not their phone number. */
+        val directId = Regex("@(s\\.whatsapp\\.net|lid)$|^ndid_\\d")
         val parenAccount = Regex("^\\([^)]+\\):\\s*")
     }
 }
