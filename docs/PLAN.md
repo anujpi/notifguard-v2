@@ -118,3 +118,5 @@ One master plans, fixes contracts, integrates and reviews. Builders work in sepa
   (cancelled? pinged? banner? stored where?).
 - Screenshots of each screen rendered on the JVM and looked at. No emulator.
 - On the phone, by Anuj: the checklist in STATUS.md.
+- Rendering rule: Canvas gradients, paths and additive blending only. No AGSL or RenderEffect blur,
+  because they need API 31-33+ and can't be screenshot-tested in software.
