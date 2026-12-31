@@ -1,0 +1,70 @@
+package com.anuj.notifguard.data
+
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.Handle
+import com.anuj.notifguard.core.RawNotification
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+
+enum class Box { INBOX, QUIET, VAULT }
+
+data class StoredMessage(
+    val id: Long,
+    val box: Box,
+    val contactId: Long?,
+    val packageName: String,
+    /** Group name, or null for a direct message. */
+    val groupName: String?,
+    val senderName: String,
+    val text: String,
+    val time: Long,
+    val read: Boolean,
+    /** Notification this came from; ActionStore uses it to open the chat. */
+    val notificationKey: String,
+)
+
+/** Someone or some group that has notified before; tapped to link into the identity table. */
+data class SeenSender(
+    val id: Long,
+    val packageName: String,
+    val displayName: String,
+    val isGroup: Boolean,
+    val handles: List<Handle>,
+    val lastSeen: Long,
+)
+
+data class DebugEntry(
+    val id: Long,
+    val time: Long,
+    val raw: RawNotification,
+    val reason: String,
+)
+
+/** The only door between the UI/service and storage. */
+interface GuardRepository {
+    val contacts: StateFlow<List<Contact>>
+    val settings: StateFlow<GuardSettings>
+
+    /** Waits until contacts and settings are loaded from disk. */
+    suspend fun awaitReady()
+
+    suspend fun saveContact(contact: Contact): Long
+    suspend fun deleteContact(id: Long)
+    suspend fun updateSettings(change: (GuardSettings) -> GuardSettings)
+
+    /** Newest first. VAULT rows are decrypted on read. */
+    fun messages(box: Box): Flow<List<StoredMessage>>
+    fun unreadCount(box: Box): Flow<Int>
+    suspend fun addMessages(messages: List<StoredMessage>)
+    suspend fun markRead(box: Box, contactId: Long? = null)
+    suspend fun clear(box: Box)
+
+    /** Most recent first; never includes senders that belong to the private contact. */
+    fun seenSenders(): Flow<List<SeenSender>>
+    suspend fun recordSeen(sender: SeenSender)
+
+    fun debugLog(): Flow<List<DebugEntry>>
+    suspend fun logRaw(raw: RawNotification, reason: String)
+    suspend fun clearDebugLog()
+}
