@@ -1,0 +1,44 @@
+package com.anuj.notifguard.overlay
+
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.PrivateReveal
+
+/** What to show at the top of the screen. [onOpen] opens the original chat. */
+sealed interface Banner {
+    val contact: Contact
+    val onOpen: () -> Unit
+
+    data class Person(
+        override val contact: Contact,
+        val appLabel: String,
+        val text: String,
+        override val onOpen: () -> Unit,
+    ) : Banner
+
+    /** [groupName] is the group's real name; [senderName] wrote [text]. */
+    data class Group(
+        override val contact: Contact,
+        val groupName: String,
+        val senderName: String,
+        val appLabel: String,
+        val text: String,
+        override val onOpen: () -> Unit,
+    ) : Banner
+
+    /** [count] messages waiting; more than one after an unlock. */
+    data class Private(
+        override val contact: Contact,
+        val text: String,
+        val count: Int,
+        val reveal: PrivateReveal,
+        override val onOpen: () -> Unit,
+    ) : Banner
+}
+
+interface BannerPresenter {
+    val canDraw: Boolean
+
+    /** Safe from any thread. Queues behind the current banner; the same contact's banner is updated in place. */
+    fun show(banner: Banner)
+    fun dismissAll()
+}

@@ -1,0 +1,61 @@
+package com.anuj.notifguard.core
+
+/** Removes a private contact from a notification while keeping its shape for debugging. */
+internal class Redactor(needles: List<String>) {
+    private val pattern = needles.distinct().sortedByDescending { it.length }
+        .takeIf { it.isNotEmpty() }
+        ?.let { list -> Regex(list.joinToString("|", transform = Regex::escape), RegexOption.IGNORE_CASE) }
+
+    private fun scrub(value: String): String = pattern?.replace(value, HIDDEN) ?: value
+
+    private fun mask(value: String): String =
+        String(CharArray(value.length) { if (value[it].isLetterOrDigit() || value[it].isSurrogate()) 'x' else value[it] })
+
+    /** "Name: message" keeps its layout; anything else is masked outright. */
+    private fun line(value: String): String =
+        if (": " in value) "${scrub(value.substringBefore(": "))}: ${mask(value.substringAfter(": "))}"
+        else mask(value)
+
+    private val hidden = RawPerson(HIDDEN)
+
+    fun all(raw: RawNotification) = raw.copy(
+        key = scrub(raw.key),
+        tag = raw.tag?.let { HIDDEN },
+        shortcutId = raw.shortcutId?.let { HIDDEN },
+        groupKey = raw.groupKey?.let(::scrub),
+        channelId = raw.channelId?.let(::scrub),
+        title = raw.title?.let { HIDDEN },
+        bigTitle = raw.bigTitle?.let { HIDDEN },
+        conversationTitle = raw.conversationTitle?.let { HIDDEN },
+        text = raw.text?.let(::mask),
+        bigText = raw.bigText?.let(::mask),
+        subText = raw.subText?.let(::mask),
+        summaryText = raw.summaryText?.let(::mask),
+        textLines = raw.textLines.map(::mask),
+        messages = raw.messages.map { it.copy(text = it.text?.let(::mask), sender = it.sender?.let { hidden }) },
+        people = raw.people.map { hidden },
+        extras = raw.extras.mapValues { mask(it.value) },
+    )
+
+    fun partial(raw: RawNotification, summary: Boolean, namesHer: (String?) -> Boolean): RawNotification {
+        fun field(value: String?) = if (value != null && summary && namesHer(value)) line(value) else value
+        return raw.copy(
+            title = field(raw.title),
+            bigTitle = field(raw.bigTitle),
+            text = field(raw.text),
+            bigText = field(raw.bigText),
+            subText = field(raw.subText),
+            summaryText = field(raw.summaryText),
+            textLines = raw.textLines.map { if (namesHer(it)) line(it) else it },
+            messages = raw.messages.map {
+                if (namesHer(it.sender?.name)) it.copy(text = it.text?.let(::mask), sender = hidden) else it
+            },
+            people = raw.people.map { if (namesHer(it.name)) hidden else it },
+            extras = raw.extras.mapValues { if (namesHer(it.value)) line(it.value) else it.value },
+        )
+    }
+
+    private companion object {
+        const val HIDDEN = "Private"
+    }
+}

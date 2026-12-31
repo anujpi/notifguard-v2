@@ -1,0 +1,1 @@
+{"expectKind":"INCOMING_CALL","expectName":"+91 98765 43210","raw":{"key":"k","packageName":"com.samsung.android.incallui","category":"call","isOngoing":true,"isClearable":false,"title":"+91 98765 43210","text":"Incoming call"}}

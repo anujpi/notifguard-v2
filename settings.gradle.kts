@@ -26,3 +26,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NotifGuard"
 include(":core")
+include(":app")
