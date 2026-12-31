@@ -6,6 +6,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.fragment.app.FragmentActivity
+import com.anuj.notifguard.overlay.PrivateAnimationPreview
 import com.anuj.notifguard.ui.BiometricVaultLock
 import com.anuj.notifguard.ui.GraphOwner
 import com.anuj.notifguard.ui.NotifGuardApp
@@ -19,6 +20,12 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         val graph = (application as? GraphOwner)?.graph ?: return
         val vault = BiometricVaultLock(this)
-        setContent { GuardTheme { NotifGuardApp(graph, vault) } }
+        setContent {
+            GuardTheme {
+                NotifGuardApp(graph, vault) { style, aura, symbol, modifier ->
+                    PrivateAnimationPreview(style, aura, symbol, modifier)
+                }
+            }
+        }
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -262,7 +263,7 @@ private fun Form(
                         Modifier.padding(horizontal = 16.dp),
                     )
                     val shape = RoundedCornerShape(28.dp)
-                    Box(Modifier.padding(16.dp).fillMaxWidth().height(180.dp).clip(shape).background(Color.Black).border(1.dp, GuardColors.Hairline, shape)) {
+                    Box(Modifier.padding(16.dp).fillMaxWidth().aspectRatio(384f / 280f).clip(shape).background(Color.Black).border(1.dp, GuardColors.Hairline, shape)) {
                         preview(draft.privateStyle, draft.aura, draft.symbol, Modifier.fillMaxSize())
                     }
                     PillButton("Play it at the top", Modifier.fillMaxWidth().padding(horizontal = 16.dp), ButtonTone.LINE) {
