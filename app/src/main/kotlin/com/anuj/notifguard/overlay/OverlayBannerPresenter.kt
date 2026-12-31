@@ -1,0 +1,268 @@
+package com.anuj.notifguard.overlay
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.input.InputManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
+import android.util.DisplayMetrics
+import android.view.Display
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.ui.theme.GuardTheme
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.colors
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Banners as overlay windows over whatever is on screen.
+ *
+ * Touches must reach the app underneath everywhere but the capsule, so a person or group banner is
+ * one window only as tall as the capsule. Her light show needs far more room, so it gets its own
+ * untouchable window, held at the opacity Android 12+ still lets touches through
+ * (InputManager.maximumObscuringOpacityForTouch) and removed as soon as it ends; only a small orb
+ * window stays behind to be tapped.
+ */
+class OverlayBannerPresenter(context: Context) : BannerPresenter {
+    private val context = context.applicationContext
+    private val windows = this.context.getSystemService(WindowManager::class.java)
+    private val main = Handler(Looper.getMainLooper())
+    private val queue = BannerQueue()
+    private var entry by mutableStateOf<BannerQueue.Entry?>(null)
+    private var settled by mutableStateOf(false)
+    private var capsule: Window? = null
+    private var light: Window? = null
+    private var listening = false
+
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = dismissAll()
+    }
+
+    override val canDraw: Boolean get() = Settings.canDrawOverlays(context)
+
+    override fun show(banner: Banner) = onMain {
+        if (!canDraw || !context.getSystemService(PowerManager::class.java).isInteractive) return@onMain
+        val idle = queue.current == null
+        queue.offer(banner)
+        if (idle) open() else entry = queue.current
+    }
+
+    override fun dismissAll() = onMain {
+        queue.clear()
+        close()
+    }
+
+    private fun onMain(action: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) action() else main.post(action)
+    }
+
+    private fun open() {
+        val next = queue.current ?: return
+        entry = next
+        val stage = stage()
+        val banner = next.banner
+        val ok = if (banner is Banner.Private) openPrivate(next.id, banner, stage) else openCapsule(next.id, stage)
+        if (!ok) {
+            // Usually the overlay permission was just revoked; nothing queued could be shown either.
+            queue.clear()
+            close()
+        } else if (!listening) {
+            // A protected system broadcast, so no exported flag is needed.
+            context.registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+            listening = true
+        }
+    }
+
+    private fun openCapsule(id: Long, stage: Stage): Boolean {
+        val params = params(secure = false).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
+        return Window(params) {
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }) } }
+        }.also { capsule = it }.add()
+    }
+
+    private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
+        val style = banner.contact.privateStyle
+        val stage = if (style == PrivateStyle.STARDUST) plain.withShape(sampleSymbol(banner.contact.symbol)) else plain
+        val reduced = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        settled = reduced
+        if (!reduced) {
+            val params = params(secure = true).apply {
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = stage.height.roundToInt()
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                if (Build.VERSION.SDK_INT >= 31) {
+                    alpha = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
+                }
+            }
+            val added = Window(params) {
+                if (!LocalReducedMotion.current) {
+                    PrivateLight(style, stage, banner.contact.aura.colors, onSettled = { settled = true }, onDone = ::removeLight)
+                }
+            }.also { light = it }.add()
+            if (!added) return false
+        }
+        val density = context.resources.displayMetrics.density
+        val params = params(secure = true).apply {
+            width = (96 * density).roundToInt()
+            height = (stage.orbY + 40 * density).roundToInt()
+            x = (stage.orbX - stage.width / 2).roundToInt()
+        }
+        return Window(params) {
+            entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
+                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }) }
+            }
+        }.also { capsule = it }.add()
+    }
+
+    private fun unfold() {
+        removeLight()
+        settled = true
+        capsule?.resize(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    // Posted: these are called from inside the composition of a window they tear down.
+    private fun gone(id: Long) {
+        main.post {
+            if (queue.current?.id != id) return@post
+            close()
+            queue.advance()
+            open()
+        }
+    }
+
+    private fun removeLight() {
+        main.post {
+            light?.remove()
+            light = null
+        }
+    }
+
+    private fun close() {
+        entry = null
+        light?.remove()
+        light = null
+        capsule?.remove()
+        capsule = null
+        if (listening) {
+            context.unregisterReceiver(screenOff)
+            listening = false
+        }
+    }
+
+    private fun params(secure: Boolean) = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.WRAP_CONTENT,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            (if (secure) WindowManager.LayoutParams.FLAG_SECURE else 0),
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        windowAnimations = 0
+        layoutInDisplayCutoutMode =
+            if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        // Without this, R+ pushes overlays below the status bar and away from the camera.
+        if (Build.VERSION.SDK_INT >= 30) fitInsetsTypes = 0
+    }
+
+    /** Read on every banner, so rotation and folding are picked up. */
+    private fun stage(): Stage {
+        val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val metrics = DisplayMetrics().also { @Suppress("DEPRECATION") display.getRealMetrics(it) }
+        val dp = context.resources.displayMetrics.density
+        val width = metrics.widthPixels.toFloat()
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        val bar = if (id != 0) context.resources.getDimensionPixelSize(id).toFloat() else 28 * dp
+        val cutout = display.cutout?.boundingRectTop?.takeIf { !it.isEmpty && abs(it.exactCenterX() - width / 2) < width * 0.12f }
+        val statusBar = maxOf(bar, cutout?.bottom?.toFloat() ?: 0f)
+        if (cutout == null) return Stage(width, dp, width / 2, statusBar / 2, 5 * dp, statusBar, camera = false)
+        val radius = (minOf(cutout.width(), cutout.height()) / 2f).coerceIn(4 * dp, 13 * dp)
+        // Punch-hole rects usually start at the screen edge, so the lens sits at the bottom of them.
+        val holeY = maxOf(cutout.bottom - cutout.width() / 2f, cutout.exactCenterY())
+        return Stage(width, dp, cutout.exactCenterX(), holeY, radius, statusBar)
+    }
+
+    private inner class Window(
+        private val params: WindowManager.LayoutParams,
+        content: @Composable () -> Unit,
+    ) : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+        private val registry = LifecycleRegistry(this)
+        private val saved = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+        override val viewModelStore = ViewModelStore()
+        private var removing = false
+
+        private val view = ComposeView(context).apply {
+            setViewTreeLifecycleOwner(this@Window)
+            setViewTreeSavedStateRegistryOwner(this@Window)
+            setViewTreeViewModelStoreOwner(this@Window)
+            setContent { GuardTheme(content) }
+            addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    if (!removing) dismissAll()
+                }
+            })
+        }
+
+        fun add(): Boolean {
+            saved.performRestore(null)
+            registry.currentState = Lifecycle.State.RESUMED
+            return runCatching { windows.addView(view, params) }.onFailure { destroy() }.isSuccess
+        }
+
+        fun resize(width: Int, height: Int) {
+            if (params.width == width && params.height == height) return
+            params.width = width
+            params.height = height
+            params.x = 0
+            runCatching { windows.updateViewLayout(view, params) }
+        }
+
+        fun remove() {
+            removing = true
+            runCatching { windows.removeViewImmediate(view) }
+            destroy()
+        }
+
+        private fun destroy() {
+            if (registry.currentState == Lifecycle.State.DESTROYED) return
+            view.disposeComposition()
+            registry.currentState = Lifecycle.State.DESTROYED
+            viewModelStore.clear()
+        }
+    }
+}
