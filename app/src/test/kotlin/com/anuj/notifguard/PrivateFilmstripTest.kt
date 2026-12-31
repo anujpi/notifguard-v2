@@ -1,0 +1,83 @@
+package com.anuj.notifguard
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.overlay.Stage
+import com.anuj.notifguard.overlay.drawPrivate
+import com.anuj.notifguard.overlay.sampleSymbol
+import com.anuj.notifguard.ui.theme.colors
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
+
+/** Composites the light layer over a mock phone exactly as the window system would: 0.8 alpha, status bar on top. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PrivateFilmstripTest {
+    private val scale = 1.5f
+    private val width = (384 * scale).toInt()
+    private val height = (330 * scale).toInt()
+    private val frames = floatArrayOf(0.08f, 0.2f, 0.36f, 0.5f, 0.62f, 0.73f, 0.84f, 1f)
+
+    @Test fun afterglow() = strips("afterglow", PrivateStyle.AFTERGLOW, Aura.ROSE, null)
+    @Test fun heartbeat() = strips("heartbeat", PrivateStyle.HEARTBEAT, Aura.EMBER, null)
+    @Test fun stardust() = strips("stardust", PrivateStyle.STARDUST, Aura.ORCHID, null)
+    @Test fun stardustMoon() = strips("stardust-moon", PrivateStyle.STARDUST, Aura.GOLD, "🌙")
+    @Test fun afterglowOcean() = strips("afterglow-ocean", PrivateStyle.AFTERGLOW, Aura.OCEAN, null)
+
+    private fun strips(name: String, style: PrivateStyle, aura: Aura, symbol: String?) {
+        for (light in listOf(false, true)) {
+            val sheet = Bitmap.createBitmap(width * 4 + 18, height * 2 + 6, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(sheet)
+            canvas.drawColor(0xFF808080.toInt())
+            val stage = Stage.preview(width.toFloat(), sampleSymbol(symbol))
+            frames.forEachIndexed { i, progress ->
+                canvas.save()
+                canvas.translate((i % 4) * (width + 6f), (i / 4) * (height + 6f))
+                canvas.clipRect(0, 0, width, height)
+                phone(canvas, light)
+                val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                CanvasDrawScope().draw(Density(scale), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(width.toFloat(), height.toFloat())) {
+                    drawPrivate(style, progress, progress * 2.2f + 1f, stage, aura.colors)
+                }
+                canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })
+                statusBar(canvas, light, stage)
+                canvas.restore()
+            }
+            val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+            File(dir, "$name-${if (light) "light" else "dark"}.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    private fun phone(c: Canvas, light: Boolean) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(if (light) 0xFFFFFFFF.toInt() else 0xFF0E1114.toInt())
+        for (i in 0..5) {
+            val top = (62 + i * 58) * scale
+            paint.color = if (light) 0xFFD8DCE0.toInt() else 0xFF262C32.toInt()
+            c.drawCircle(34 * scale, top + 22 * scale, 20 * scale, paint)
+            c.drawRoundRect(RectF(66 * scale, top + 10 * scale, (200 + i * 23 % 90) * scale, top + 19 * scale), 8f, 8f, paint)
+            c.drawRoundRect(RectF(66 * scale, top + 27 * scale, (260 + i * 37 % 100) * scale, top + 34 * scale), 8f, 8f, paint)
+        }
+    }
+
+    private fun statusBar(c: Canvas, light: Boolean, stage: Stage) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (light) 0xFF222222.toInt() else 0xFFEEEEEE.toInt(); textSize = 13 * scale }
+        c.drawText("9:41", 22 * scale, 22 * scale, paint)
+        c.drawRoundRect(RectF(332 * scale, 12 * scale, 358 * scale, 23 * scale), 6f, 6f, paint)
+        paint.color = 0xFF000000.toInt()
+        c.drawCircle(stage.holeX, stage.holeY, stage.holeRadius, paint)
+    }
+}
