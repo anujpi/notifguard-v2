@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +77,8 @@ import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
 import com.anuj.notifguard.ui.theme.GuardColors
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Implemented by the Application so the activity can reach the shared objects. */
 interface GraphOwner {
@@ -132,7 +135,9 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePrev
     }
     Box(Modifier.fillMaxSize().background(GuardColors.Ink)) {
         if (ready) {
-            val labels = remember(graph) { graph.access.launchableApps().associate { it.packageName to it.label } }
+            val labels by produceState(emptyMap<String, String>(), graph) {
+                value = withContext(Dispatchers.IO) { graph.access.launchableApps().associate { it.packageName to it.label } }
+            }
             CompositionLocalProvider(LocalAppLabels provides labels) { Screens(graph, vault, privatePreview) }
         }
     }

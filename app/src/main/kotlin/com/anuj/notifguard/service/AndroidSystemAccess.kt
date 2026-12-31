@@ -10,6 +10,7 @@ import android.provider.Settings
 import com.anuj.notifguard.AccessStatus
 import com.anuj.notifguard.InstalledApp
 import com.anuj.notifguard.SystemAccess
+import java.util.concurrent.ConcurrentHashMap
 
 class AndroidSystemAccess(private val context: Context) : SystemAccess {
     private val self get() = Uri.fromParts("package", context.packageName, null)
@@ -40,13 +41,16 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
     override fun notificationSettingsIntent(packageName: String) =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
 
+    // Reading a label opens that app's file, so each is read once.
+    private val labels = ConcurrentHashMap<String, String>()
+
     override fun launchableApps(): List<InstalledApp> {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val packages = context.packageManager
         return packages.queryIntentActivities(launcher, 0)
             .filter { it.activityInfo.packageName != context.packageName }
             .distinctBy { it.activityInfo.packageName }
-            .map { InstalledApp(it.activityInfo.packageName, it.loadLabel(packages).toString()) }
+            .map { InstalledApp(it.activityInfo.packageName, labels.getOrPut(it.activityInfo.packageName) { it.loadLabel(packages).toString() }) }
             .sortedBy { it.label.lowercase() }
     }
 }
