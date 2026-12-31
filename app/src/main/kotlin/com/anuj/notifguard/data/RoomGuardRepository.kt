@@ -15,6 +15,7 @@ import com.anuj.notifguard.core.Tier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +91,8 @@ class RoomGuardRepository(
     }
 
     // Off the main thread: hiding history decrypts every stored row.
-    override suspend fun saveContact(contact: Contact): Long = withContext(Dispatchers.Default) {
+    // Not cancellable: leaving the screen mid-save must not leave them saved but unknown, or unhidden.
+    override suspend fun saveContact(contact: Contact): Long = withContext(Dispatchers.Default + NonCancellable) {
         awaitReady()
         writing.withLock {
             val before = contactState.value.firstOrNull { it.id == contact.id }
@@ -103,7 +105,7 @@ class RoomGuardRepository(
         }
     }
 
-    override suspend fun deleteContact(id: Long) {
+    override suspend fun deleteContact(id: Long): Unit = withContext(NonCancellable) {
         awaitReady()
         writing.withLock {
             dao.deleteContact(id)

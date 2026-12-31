@@ -8,6 +8,9 @@ import com.anuj.notifguard.RAHUL
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.RawNotification
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,6 +59,13 @@ class RepositoryTest {
         assertTrue(other.contacts.value.isEmpty())
         assertTrue(other.messages(Box.VAULT).first().isEmpty())
         assertNull(FakeCrypto().decrypt(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun `a save still lands when the screen that asked for it goes away`() = runBlocking {
+        val repository = open()
+        launch(start = CoroutineStart.UNDISPATCHED) { repository.saveContact(PRIYA) }.cancelAndJoin()
+        assertEquals(listOf(PRIYA.name), repository.contacts.value.map { it.name })
     }
 
     @Test
