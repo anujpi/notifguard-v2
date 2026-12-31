@@ -149,7 +149,8 @@ class GuardProcessor(
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
-                    contact, parsed.conversationName ?: "Group", senderName(decision, message), app, message.text, open,
+                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message)), app,
+                    message.text, open,
                 )
             } else {
                 Banner.Person(contact, app, message.text, open)
@@ -171,6 +172,19 @@ class GuardProcessor(
                 ?: parsed.raw.title
                 ?: AppNames.label(parsed.raw.packageName)
         }
+    }
+
+    /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
+    private fun discreetName(name: String): String {
+        val key = TextCleaner.key(name)
+        val phone = TextCleaner.phone(name)
+        val private = repository.contacts.value.any { contact ->
+            contact.enabled && contact.tier == Tier.PRIVATE &&
+                (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
+                    TextCleaner.key(it) == key || (phone != null && TextCleaner.phone(it) == phone)
+                }
+        }
+        return if (private) "Someone" else name
     }
 
     private fun store(decision: Decision) {

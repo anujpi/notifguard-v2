@@ -62,6 +62,15 @@ class PipelineTest {
     }
 
     @Test
+    fun `the private person writing in a picked group is not named on the banner`() {
+        val rig = rig()
+        rig.post(Fake.whatsAppGroup("CSE B 2027", "Priya", "notes are up"))
+        val banner = rig.onlyBanner<Banner.Group>()
+        assertEquals("Someone", banner.senderName)
+        assertEquals("notes are up", banner.text)
+    }
+
+    @Test
     fun `an instagram group is labelled by name and a like is silent`() {
         val rig = Rig(PRIYA, RAHUL.copy(includeGroups = true))
         rig.post(Fake.instagramGroup("goa plan", "rahul.v", "tickets?"))
