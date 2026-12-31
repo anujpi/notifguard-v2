@@ -1,15 +1,23 @@
 package com.anuj.notifguard
 
 import android.graphics.Bitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.captureToImage
 import java.io.File
 
-/** Writes app/build/screenshots/<name>.png so the UI can be reviewed without a device. */
-fun SemanticsNodeInteraction.saveScreenshot(name: String) {
+/**
+ * Writes app/build/screenshots/<name>.png so the UI can be reviewed without a device.
+ * Draws in software: captureToImage() waits for a frame that never comes under Robolectric.
+ */
+fun SemanticsNodeInteraction.saveScreenshot(name: String): Bitmap =
+    (fetchSemanticsNode().root as ViewRootForTest).view.saveScreenshot(name)
+
+fun View.saveScreenshot(name: String): Bitmap {
+    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    draw(Canvas(bitmap))
     val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
-    File(dir, "$name.png").outputStream().use {
-        captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
-    }
+    File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    return bitmap
 }
