@@ -16,6 +16,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -66,7 +67,14 @@ class RoomGuardRepository(
     init {
         scope.launch(Dispatchers.IO) {
             try {
-                contactState.value = loadContacts()
+                // Without the key nobody loads, and the private person would not be hidden. Wait a
+                // little for it; after that let the app start, and keep trying behind it.
+                var tries = 0
+                while (!crypto.available()) {
+                    if (++tries == KEY_TRIES) ready.complete(Unit)
+                    delay(if (tries < KEY_TRIES) 200 else 5_000)
+                }
+                writing.withLock { contactState.value = loadContacts() }
             } finally {
                 ready.complete(Unit)
             }
@@ -269,6 +277,7 @@ class RoomGuardRepository(
         const val INBOX_CAP = 2000
         const val DEBUG_CAP = 200
         const val SEEN_CAP = 200
+        private const val KEY_TRIES = 15
         private const val SETTINGS = "settings"
     }
 }

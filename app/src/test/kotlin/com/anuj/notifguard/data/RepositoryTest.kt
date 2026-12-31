@@ -62,6 +62,17 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a key that comes late still brings the contacts back`() = runBlocking {
+        open().apply {
+            saveContact(PRIYA)
+            close()
+        }
+        var refusals = 3
+        val late = open(AesCrypto { if (refusals-- > 0) null else key })
+        assertEquals(listOf(PRIYA.name), late.contacts.value.map { it.name })
+    }
+
+    @Test
     fun `a save still lands when the screen that asked for it goes away`() = runBlocking {
         val repository = open()
         launch(start = CoroutineStart.UNDISPATCHED) { repository.saveContact(PRIYA) }.cancelAndJoin()

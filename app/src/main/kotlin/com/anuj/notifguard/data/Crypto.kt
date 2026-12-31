@@ -14,6 +14,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 interface Crypto {
+    /** False while the key can't be fetched, which may pass; true says nothing about old rows. */
+    fun available(): Boolean
+
     fun encrypt(plain: String): ByteArray
 
     /** Null when the bytes cannot be read back (lost key, damaged row). */
@@ -55,6 +58,8 @@ open class AesCrypto(private val keyBytes: () -> ByteArray?) : Crypto {
 
     private fun requireKeys() = checkNotNull(keys()) { "Encryption key unavailable" }
 
+    override fun available() = keys() != null
+
     override fun encrypt(plain: String): ByteArray = seal(requireKeys().cipher, plain.toByteArray())
 
     override fun decrypt(data: ByteArray): String? =
@@ -85,6 +90,8 @@ private fun wrappedKey(context: Context): () -> ByteArray? = {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             val master = store.getKey(ALIAS, null) as SecretKey?
             val saved = prefs.getString(WRAPPED, null)
+            // Replacing the key loses everything stored, so only do it when the Keystore's is truly gone.
+            check(master != null || !store.containsAlias(ALIAS)) { "Keystore key exists but cannot be read" }
             if (master != null && saved != null) {
                 unseal(master, Base64.decode(saved, Base64.NO_WRAP))
             } else {
