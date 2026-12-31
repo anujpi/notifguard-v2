@@ -14,8 +14,10 @@ import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.RealAppGraph
 import com.anuj.notifguard.core.RawNotification
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -24,6 +26,7 @@ import kotlinx.coroutines.launch
 class GuardListenerService : NotificationListenerService() {
     private val graph: RealAppGraph get() = (application as GuardApp).graph
     private var scope: CoroutineScope? = null
+    private var tidying: Job? = null
 
     private val shade = object : ShadeControl {
         override fun cancel(key: String) {
@@ -73,7 +76,12 @@ class GuardListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
-        runCatching { graph.processor.removed(shade) }
+        // "Clear all" removes dozens at once, and each look reads the whole shade: one look for all.
+        if (tidying?.isActive == true) return
+        tidying = scope?.launch {
+            delay(100)
+            runCatching { graph.processor.removed(shade) }
+        }
     }
 
     private fun stop() {
