@@ -32,6 +32,8 @@ interface SystemAccess {
     fun appInfoIntent(): Intent
     fun overlayIntent(): Intent
     fun batteryIntent(): Intent
+    /** Samsung's "Never sleeping apps" list; null on other phones. */
+    fun neverSleepingIntent(): Intent?
     /** The other app's notification settings, to switch off its popup and lock-screen content. */
     fun notificationSettingsIntent(packageName: String): Intent
     /** Launchable apps, sorted by label. */
