@@ -38,6 +38,12 @@ class DefaultIdentityMatcher : IdentityMatcher {
         if (parsed.kind != ConversationKind.GROUP) {
             return best(people, parsed.raw.packageName, party(parsed), inGroup = false)
         }
+        val certain = parsed.raw.isGroupConversation || parsed.raw.shortcutId.orEmpty().let { it.endsWith("@g.us") || it.startsWith("ndid_-") }
+        if (!certain) {
+            // Only guessed to be a group. A chat titled with the private person's name may well be theirs.
+            val private = people.filter { it.tier == Tier.PRIVATE }
+            best(private, parsed.raw.packageName, group(parsed), inGroup = false)?.let { return it }
+        }
         val inside = best(people, parsed.raw.packageName, speaker(parsed), inGroup = true)
         if (inside != null && inside.contact.tier == Tier.PRIVATE && inside.contact.includeGroups) return inside
         return best(enabled.filter { it.kind == ContactKind.GROUP }, parsed.raw.packageName, group(parsed), inGroup = false)
@@ -54,7 +60,7 @@ class DefaultIdentityMatcher : IdentityMatcher {
                 contact.handles
             }
             val via = handles
-                .filter { it.packageName == null || AppNames.samePackage(it.packageName, packageName) }
+                .filter { AppNames.handleApplies(it, packageName, contact.tier) }
                 .filter(identity::has)
                 .minOfOrNull { it.type } ?: continue
             val current = found
@@ -76,7 +82,14 @@ class DefaultIdentityMatcher : IdentityMatcher {
         val names = buildList {
             add(parsed.conversationName)
             if (parsed.kind == ConversationKind.MISSED_CALL) {
-                raw.textLines.forEach { add(it.substringBefore(',')) }
+                raw.textLines.forEach { add(it.substringBefore(',').replace(callCount, "")) }
+                // "2 missed calls: Mom, Priya": every caller counts. One caller may have "and" in their name.
+                val fields = listOfNotNull(raw.title, raw.text)
+                if (fields.any(severalCalls::containsMatchIn)) {
+                    (fields + raw.textLines).forEach { field ->
+                        field.split(callerList).forEach { add(it.replace(callCount, "")) }
+                    }
+                }
             }
         }
         return Identity(raw.shortcutId, persons, names)
@@ -122,5 +135,8 @@ class DefaultIdentityMatcher : IdentityMatcher {
 
     private companion object {
         val username = Regex("[a-z0-9._]{2,30}")
+        val severalCalls = Regex("\\d+\\s+missed|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
+        val callerList = Regex(",\\s*|\\s+(?:and|&)\\s+")
+        val callCount = Regex("\\s*\\(\\d+\\)\\s*$")
     }
 }

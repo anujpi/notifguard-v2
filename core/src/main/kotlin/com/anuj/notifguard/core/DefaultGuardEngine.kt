@@ -178,14 +178,22 @@ class DefaultGuardEngine(
             (raw.shortcutId ?: parsed.conversationName?.let(TextCleaner::key) ?: raw.key)
         return messages.filter {
             // Without MessagingStyle the only clock is the post time, which every repost changes.
-            val stamped = raw.messages.isNotEmpty() || !raw.onlyAlertOnce
-            if (stamped) deduper.isNew("$conversation|${it.time}|${it.text}")
-            else deduper.isNew("$conversation|${it.text}", raw.postTime, REPEAT_WINDOW)
+            if (raw.messages.isEmpty()) {
+                val window = if (raw.onlyAlertOnce) REPEAT_WINDOW else REPOST_WINDOW
+                return@filter deduper.isNew("$conversation|${it.text}", raw.postTime, window)
+            }
+            val newTime = deduper.isNew("$conversation|${it.sender?.name}|${it.time}")
+            val newText = deduper.isNew("$conversation|${it.time}|${it.text}")
+            // Deleting a message rewrites it in place; that is not a new one.
+            newText && (newTime || !deleted.containsMatchIn(it.text))
         }
     }
 
     private companion object {
         val reminderCategories = setOf("alarm", "reminder", "event")
         const val REPEAT_WINDOW = 10 * 60 * 1000L
+        /** Apps re-post the same content within moments, e.g. once the contact photo loads. */
+        const val REPOST_WINDOW = 3000L
+        val deleted = Regex("this message was deleted", RegexOption.IGNORE_CASE)
     }
 }

@@ -24,15 +24,22 @@ class DefaultNotificationParser : NotificationParser {
         return isMissedPhrase(raw.title) || isMissedPhrase(raw.text)
     }
 
-    private fun isMissedPhrase(value: String?) = missedPhrase.matches(TextCleaner.display(value))
+    private fun isMissedPhrase(value: String?) =
+        TextCleaner.display(value).let { missedPhrase.matches(it) || missedFrom.matches(it) }
+
+    private fun callerName(value: String): String {
+        val clean = TextCleaner.display(value)
+        return (missedFrom.matchEntire(clean)?.groupValues?.get(1) ?: clean)
+            .replace(callCount, "").replace(numberLabel, "").replace(callCount, "")
+    }
 
     private fun callerOf(raw: RawNotification): String? {
-        val fields = listOf(raw.title, raw.text).map { TextCleaner.display(it).replace(numberLabel, "") }
+        val fields = listOf(raw.title, raw.text).map { callerName(it.orEmpty()) }
         val named = fields.firstOrNull {
             it.isNotEmpty() && !missedPhrase.matches(it) && !callPhrase.matches(it) && !isAppTitle(raw, it)
         }
         return named
-            ?: raw.textLines.map { TextCleaner.display(it).replace(numberLabel, "") }.distinct().singleOrNull()
+            ?: raw.textLines.map(::callerName).distinct().singleOrNull()
             ?: raw.people.singleOrNull()?.name?.let(TextCleaner::display)
     }
 
@@ -100,19 +107,28 @@ class DefaultNotificationParser : NotificationParser {
             return clean.ifEmpty { null }
         }
 
-        val title = name(raw.title)
+        var title = name(raw.title)
         val conversationTitle = name(raw.conversationTitle)
         val received = raw.messages.filter { it.sender != null }
         val last = received.lastOrNull()?.sender
         val lastName = name(last?.name)
         val body = if (raw.messages.isEmpty()) (raw.bigText ?: raw.text).orEmpty() else ""
+        // "Snapchat: from Priya": the app is the title and the person is in the text.
+        var acted = false
+        if (body.isNotEmpty() && title != null && isAppTitle(raw, title)) {
+            val actor = actorPhrases.firstNotNullOfOrNull { it.find(TextCleaner.display(body)) }
+            actor?.let { name(it.groupValues[1]) }?.let {
+                title = it
+                acted = true
+            }
+        }
         val prefix = (if (instagram) usernamePrefix else senderPrefix).find(body)
         val prefixName = prefix?.groupValues?.get(1)?.let(TextCleaner::display)
 
         val isGroup = when {
             raw.isGroupConversation || raw.shortcutId?.let(groupId::containsMatchIn) == true -> true
             raw.shortcutId?.let(directId::containsMatchIn) == true -> false
-            !whatsApp && !instagram -> false
+            acted || !whatsApp && !instagram -> false
             conversationTitle != null && received.any { differs(it.sender?.name, conversationTitle) } -> true
             whatsApp && title != null && (lastName == null || differs(title, lastName)) ->
                 " @ " in title ||
@@ -132,8 +148,10 @@ class DefaultNotificationParser : NotificationParser {
                 val at = source.indexOf(" @ ")
                 val colon = source.lastIndexOf(": ")
                 when {
-                    lastName != null && source.endsWith(": $lastName") -> group = source.removeSuffix(": $lastName")
-                    lastName != null && source.startsWith("$lastName @ ") -> group = source.removePrefix("$lastName @ ")
+                    lastName != null && colon > 0 && !differs(source.substring(colon + 2), lastName) ->
+                        group = source.substring(0, colon)
+                    lastName != null && at > 0 && !differs(source.substring(0, at), lastName) ->
+                        group = source.substring(at + 3)
                     conversationTitle == null && at > 0 -> {
                         group = source.substring(at + 3)
                         senderName = senderName ?: source.substring(0, at)
@@ -186,8 +204,22 @@ class DefaultNotificationParser : NotificationParser {
     }
 
     private companion object {
-        val missedPhrase =
-            Regex("(\\d+\\s+)?missed\\s+((group\\s+)?(voice|video|audio)\\s+)?calls?", RegexOption.IGNORE_CASE)
+        val missedPhrase = Regex(
+            "(\\d+\\s+)?missed\\s+((group\\s+)?(voice|video|audio)\\s+)?calls?(\\s*\\(\\d+\\))?",
+            RegexOption.IGNORE_CASE,
+        )
+        val missedFrom = Regex(
+            "(?:\\d+\\s+)?missed\\s+(?:(?:voice|video|audio)\\s+)?calls?\\s+from\\s+(.+)", RegexOption.IGNORE_CASE,
+        )
+        val callCount = Regex("\\s*\\(\\d+\\)$")
+        val actorPhrases = listOf(
+            Regex("^(?:.*\\b(?:snap|chat|message|photo)s? )?from (.+?)[.!…]*$", RegexOption.IGNORE_CASE),
+            Regex(
+                "^(.{1,40}?) (?:sent |is typing|mentioned you|wants to send|replied to|reacted |tagged you)",
+                RegexOption.IGNORE_CASE,
+            ),
+            Regex("^([^:\\n]{1,40}): "),
+        )
         val callPhrase = Regex(
             "((incoming|ongoing)\\s+)?((group\\s+)?(voice|video|audio)\\s+)?call(ing)?\\W*|incoming|ringing\\W*",
             RegexOption.IGNORE_CASE,

@@ -8,6 +8,7 @@ object AppNames {
     const val SAMSUNG_INCALL = "com.samsung.android.incallui"
     const val GOOGLE_DIALER = "com.google.android.dialer"
     const val TELECOM = "com.android.server.telecom"
+    const val TRUECALLER = "com.truecaller"
     const val SAMSUNG_MESSAGES = "com.samsung.android.messaging"
     const val GOOGLE_MESSAGES = "com.google.android.apps.messaging"
     const val TELEGRAM = "org.telegram.messenger"
@@ -24,6 +25,7 @@ object AppNames {
         SAMSUNG_INCALL to "Phone",
         GOOGLE_DIALER to "Phone",
         TELECOM to "Phone",
+        TRUECALLER to "Truecaller",
         SAMSUNG_MESSAGES to "Messages",
         GOOGLE_MESSAGES to "Messages",
         TELEGRAM to "Telegram",
@@ -34,7 +36,7 @@ object AppNames {
     )
 
     val whatsApp = setOf(WHATSAPP, WHATSAPP_BUSINESS)
-    val phone = setOf(SAMSUNG_DIALER, SAMSUNG_INCALL, GOOGLE_DIALER, TELECOM)
+    val phone = setOf(SAMSUNG_DIALER, SAMSUNG_INCALL, GOOGLE_DIALER, TELECOM, TRUECALLER)
 
     /** Apps whose plain title/text notifications can be read as a conversation. */
     val chat = whatsApp + setOf(
@@ -49,4 +51,10 @@ object AppNames {
 
     /** The dialer, in-call screen and telecom service are one "Phone" app for matching. */
     fun samePackage(a: String, b: String): Boolean = a == b || (a in phone && b in phone)
+
+    /** Whether a contact's handle counts here. For the private person WhatsApp Business is WhatsApp too. */
+    fun handleApplies(handle: Handle, packageName: String, tier: Tier): Boolean {
+        val own = handle.packageName ?: return true
+        return samePackage(own, packageName) || (tier == Tier.PRIVATE && own in whatsApp && packageName in whatsApp)
+    }
 }

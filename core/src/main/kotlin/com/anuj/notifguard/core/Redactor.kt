@@ -39,7 +39,7 @@ internal class Redactor(needles: List<String>) {
 
     fun partial(raw: RawNotification, summary: Boolean, namesHer: (String?) -> Boolean): RawNotification {
         fun field(value: String?) = if (value != null && summary && namesHer(value)) line(value) else value
-        return raw.copy(
+        val safe = raw.copy(
             title = field(raw.title),
             bigTitle = field(raw.bigTitle),
             text = field(raw.text),
@@ -52,6 +52,16 @@ internal class Redactor(needles: List<String>) {
             },
             people = raw.people.map { if (namesHer(it.name)) hidden else it },
             extras = raw.extras.mapValues { if (namesHer(it.value)) line(it.value) else it.value },
+        )
+        // Someone else's words may still name her.
+        return safe.copy(
+            title = safe.title?.let(::scrub),
+            text = safe.text?.let(::scrub),
+            bigText = safe.bigText?.let(::scrub),
+            conversationTitle = safe.conversationTitle?.let(::scrub),
+            textLines = safe.textLines.map(::scrub),
+            messages = safe.messages.map { it.copy(text = it.text?.let(::scrub)) },
+            extras = safe.extras.mapValues { scrub(it.value) },
         )
     }
 
