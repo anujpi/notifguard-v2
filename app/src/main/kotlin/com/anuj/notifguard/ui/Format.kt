@@ -1,0 +1,61 @@
+package com.anuj.notifguard.ui
+
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.data.DebugEntry
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.core.RawJson
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+private fun at(time: Long) = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
+
+fun clock(time: Long): String = DateTimeFormatter.ofPattern("h:mm a", Locale.ENGLISH).format(at(time)).lowercase()
+
+fun dayOf(time: Long): LocalDate = at(time).toLocalDate()
+
+fun dayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val pattern = when (ChronoUnit.DAYS.between(day, today)) {
+        0L -> return "Today"
+        1L -> return "Yesterday"
+        in 2L..6L -> "EEEE"
+        else -> "d MMMM"
+    }
+    return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(day)
+}
+
+/** Time today, otherwise the day. */
+fun stamp(time: Long): String = dayOf(time).let { if (it == LocalDate.now()) clock(time) else dayLabel(it) }
+
+val Contact.initial: String
+    get() = name.trim().takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))).uppercase() } ?: ""
+
+/** Words that would give the private contact away. */
+private fun secrets(contacts: List<Contact>): List<String> = contacts.filter { it.tier == Tier.PRIVATE }.flatMap { c ->
+    listOf(c.name) + c.handles.filter { it.type in setOf(HandleType.NAME, HandleType.USERNAME, HandleType.PHONE) }.map { it.value }
+}.map { it.trim() }.filter { it.isNotEmpty() }
+
+/** Messages safe to show outside the vault: nothing filed under the private contact, and their name blanked. */
+fun discreet(messages: List<StoredMessage>, contacts: List<Contact>): List<StoredMessage> {
+    val hidden = contacts.filter { it.tier == Tier.PRIVATE }.map { it.id }.toSet()
+    val words = secrets(contacts)
+    fun named(value: String?) = value != null && words.any { it.equals(value.trim(), ignoreCase = true) }
+    return messages
+        .filter { it.contactId == null || it.contactId !in hidden }
+        .filterNot { it.groupName == null && named(it.senderName) }
+        .map { if (named(it.senderName)) it.copy(senderName = "Someone") else it }
+}
+
+fun discreetLog(entries: List<DebugEntry>, contacts: List<Contact>): List<DebugEntry> {
+    val words = secrets(contacts)
+    if (words.isEmpty()) return entries
+    return entries.filter { entry ->
+        val json = RawJson.encode(entry.raw)
+        words.none { json.contains(it, ignoreCase = true) }
+    }
+}
