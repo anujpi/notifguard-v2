@@ -49,6 +49,19 @@ class BannerQueueTest {
     private val queue = BannerQueue()
 
     @Test
+    fun aMessageDuringTheExitGetsItsOwnBanner() {
+        queue.offer(person(1, "a"))
+        val id = queue.current!!.id
+        queue.leaving(id)
+        queue.offer(person(1, "b"))
+        assertEquals("a", (queue.current!!.banner as Banner.Person).text)
+        val next = queue.advance()!!
+        assertEquals("b", (next.banner as Banner.Person).text)
+        queue.offer(person(1, "c"))
+        assertEquals(next.id, queue.current!!.id)
+    }
+
+    @Test
     fun sameContactUpdatesInPlaceAndCounts() {
         queue.offer(person(1, "a"))
         val id = queue.current!!.id

@@ -68,7 +68,13 @@ internal fun Modifier.stagger(index: Int, progress: () -> Float) = graphicsLayer
 
 /** The person and group banner: a capsule that pours out of the camera and retracts into it. */
 @Composable
-fun CapsuleBanner(entry: BannerQueue.Entry, stage: Stage, onGone: () -> Unit, modifier: Modifier = Modifier) {
+fun CapsuleBanner(
+    entry: BannerQueue.Entry,
+    stage: Stage,
+    onGone: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLeaving: () -> Unit = {},
+) {
     val banner = entry.banner
     val colors = banner.contact.aura.colors
     val reduced = LocalReducedMotion.current
@@ -100,6 +106,7 @@ fun CapsuleBanner(entry: BannerQueue.Entry, stage: Stage, onGone: () -> Unit, mo
     suspend fun retract() {
         if (leaving) return
         leaving = true
+        onLeaving()
         if (!reduced) {
             scope.launch { content.animateTo(0f, tween(130)) }
             scope.launch {
@@ -145,6 +152,7 @@ fun CapsuleBanner(entry: BannerQueue.Entry, stage: Stage, onGone: () -> Unit, mo
                     },
                     onThrow = { target, velocity ->
                         leaving = true
+                        onLeaving()
                         scope.launch {
                             launch { fade.animateTo(0f, tween(230)) }
                             drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))

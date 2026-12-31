@@ -84,6 +84,7 @@ internal fun PrivateHandle(
     settled: Boolean,
     onUnfold: () -> Unit,
     onGone: () -> Unit,
+    onLeaving: () -> Unit = {},
 ) {
     val banner = entry.banner as Banner.Private
     val colors = banner.contact.aura.colors
@@ -114,6 +115,7 @@ internal fun PrivateHandle(
     suspend fun retract() {
         if (leaving) return
         leaving = true
+        onLeaving()
         if (unfolded) {
             scope.launch { content.animateTo(0f, tween(130)) }
             grow.animateTo(0f, tween(if (reduced) 1 else 280, easing = easeInOut))
@@ -156,6 +158,7 @@ internal fun PrivateHandle(
             onPull = ::reveal,
             onThrow = { target, velocity ->
                 leaving = true
+                onLeaving()
                 scope.launch {
                     launch { fade.animateTo(0f, tween(220)) }
                     drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))

@@ -10,6 +10,7 @@ class BannerQueue(private val capacity: Int = 5) {
 
     private val waiting = ArrayDeque<Entry>()
     private var nextId = 0L
+    private var leaving = false
 
     var current: Entry? = null
         private set
@@ -18,7 +19,8 @@ class BannerQueue(private val capacity: Int = 5) {
 
     fun offer(banner: Banner) {
         val shown = current
-        if (shown != null && shown.banner.sameSource(banner)) {
+        // Once it is on its way out, an update would vanish with it; show it as a new one instead.
+        if (shown != null && !leaving && shown.banner.sameSource(banner)) {
             current = shown.merge(banner)
             return
         }
@@ -35,13 +37,20 @@ class BannerQueue(private val capacity: Int = 5) {
         }
     }
 
+    /** The banner on screen has begun to retract. */
+    fun leaving(id: Long) {
+        if (current?.id == id) leaving = true
+    }
+
     fun advance(): Entry? {
+        leaving = false
         current = waiting.removeFirstOrNull()
         return current
     }
 
     fun clear() {
         waiting.clear()
+        leaving = false
         current = null
     }
 

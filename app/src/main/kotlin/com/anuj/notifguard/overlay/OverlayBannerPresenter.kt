@@ -103,7 +103,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private fun openCapsule(id: Long, stage: Stage): Boolean {
         val params = params(secure = false).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
         return Window(params) {
-            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }) } }
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, onLeaving = { queue.leaving(id) }) } }
         }.also { capsule = it }.add()
     }
 
@@ -136,7 +136,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
         return Window(params) {
             entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
-                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }) }
+                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { queue.leaving(id) }) }
             }
         }.also { capsule = it }.add()
     }
