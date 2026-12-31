@@ -33,7 +33,9 @@ class FakeShade : ShadeControl {
         if (gone.isGroupSummary) shown.values.removeAll { it.groupKey == gone.groupKey }
     }
 
-    override fun active() = shown.values.toList()
+    var reads = 0
+
+    override fun active() = shown.values.toList().also { reads++ }
 }
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */

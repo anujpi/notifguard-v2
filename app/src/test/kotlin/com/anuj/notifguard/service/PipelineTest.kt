@@ -116,6 +116,15 @@ class PipelineTest {
     }
 
     @Test
+    fun `an ordinary notification does not make the whole shade be read again`() {
+        val rig = rig()
+        rig.post(Fake.plain("com.example.files", "Copying", "half way"))
+        assertEquals(0, rig.shade.reads)
+        rig.post(Fake.whatsAppSummary("Random: hi", "Other: yo"))
+        assertTrue(rig.shade.reads <= 1)
+    }
+
+    @Test
     fun `private direct message is cancelled, vibrates, animates and goes to the vault only`() {
         val rig = rig()
         assertTrue(rig.post(Fake.dm("Priya", "miss you")))

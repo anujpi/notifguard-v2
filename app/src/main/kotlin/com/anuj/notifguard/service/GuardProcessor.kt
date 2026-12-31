@@ -103,8 +103,13 @@ class GuardProcessor(
     private fun handle(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
         val contacts = repository.contacts.value
         val settings = repository.settings.value
-        // Only bundle handling looks at the rest of the shade, and reading it is not free.
-        val active = if (raw.isGroupSummary || raw.messages.isEmpty()) shade.active() else emptyList()
+        // Only bundle handling looks at the rest of the shade, and reading it is not free: every
+        // notification there is copied again, so it happens only if the engine actually asks.
+        val active = object : AbstractList<RawNotification>() {
+            private val read by lazy { shade.active() }
+            override val size get() = read.size
+            override fun get(index: Int) = read[index]
+        }
         val decision = engine.decide(raw, contacts, settings, active, replay)
 
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
