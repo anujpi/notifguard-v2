@@ -277,7 +277,11 @@ private fun Form(
 
                 if (original.id != 0L) {
                     Section("")
-                    ToggleRow("Let them through", "Switch off to quiet them for a while.", draft.enabled) { change(draft.copy(enabled = it)) }
+                    ToggleRow(
+                        if (private) "Keep them hidden" else "Let them through",
+                        if (private) "Switch off and their notifications show like anyone else's." else "Switch off to quiet them for a while.",
+                        draft.enabled,
+                    ) { change(draft.copy(enabled = it)) }
                     PillButton("Delete", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                 }
                 Spacer(Modifier.navigationBarsPadding().height(32.dp))
