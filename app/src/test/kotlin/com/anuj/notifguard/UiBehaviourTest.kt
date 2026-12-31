@@ -1,9 +1,11 @@
 package com.anuj.notifguard
 
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,7 +31,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = PHONE)
 class UiBehaviourTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private fun count(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().size
 
@@ -141,6 +143,29 @@ class UiBehaviourTest {
         compose.tapLabel("Back")
         assertEquals(1, vault.prompts)
         assertFalse(vault.unlocked.value)
+    }
+
+    @Test fun `locking takes private words off screen at once, with no fade`() {
+        val vault = FakeVault(succeeds = true)
+        compose.launch(Demo.graph(), vault)
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.onNodeWithText("I saved you the window seat").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.runOnUiThread { vault.lock() }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        assertNoSecret()
+    }
+
+    @Test fun `the editor is kept out of screenshots before anything was unlocked`() {
+        fun secure() = compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
+        compose.launch(Demo.graph(privateContact = false))
+        assertFalse(secure())
+        compose.tapLabel("Add someone", scroll = true)
+        compose.tap("Private")
+        assertTrue(secure())
+        compose.tapLabel("Back")
+        compose.tap("Discard")
+        assertFalse(secure())
     }
 
     @Test fun `only one private contact can exist`() {

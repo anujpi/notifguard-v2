@@ -150,8 +150,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
         if (route != null && route != Routes.VAULT && route != Routes.EDITOR) vault.lock()
     }
     val window = (LocalContext.current as? Activity)?.window
-    LaunchedEffect(unlocked) {
-        if (unlocked) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    // Not only once unlocked: a new or newly private person is typed into the editor with no lock yet.
+    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR
+    LaunchedEffect(secure) {
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 

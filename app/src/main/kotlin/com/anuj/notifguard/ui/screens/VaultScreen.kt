@@ -7,6 +7,10 @@ import com.anuj.notifguard.ui.appLabel
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -29,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,10 +77,16 @@ import com.anuj.notifguard.ui.theme.colors
 /** Shows [content] only after the phone's owner proves it is them. */
 @Composable
 fun Gate(vault: VaultLock, onBack: () -> Unit, content: @Composable () -> Unit) {
-    val unlocked by vault.unlocked.collectAsStateWithLifecycle()
+    // Not lifecycle-aware: a lock taken on the way out must be known before the first frame back.
+    val unlocked by vault.unlocked.collectAsState()
     // Ask by itself once, on the way in. Leaving locks again, and that must not bring the prompt back.
     var asked by rememberSaveable { mutableStateOf(vault.unlocked.value) }
-    AnimatedContent(unlocked, transitionSpec = { fadeIn(spring(stiffness = 200f)) togetherWith fadeOut(spring(stiffness = 600f)) }, label = "gate") { open ->
+    // Unlocking fades in; locking cuts, so nothing private lingers on screen.
+    val transition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform = {
+        if (targetState) fadeIn(spring(stiffness = 200f)) togetherWith fadeOut(spring(stiffness = 600f))
+        else EnterTransition.None togetherWith ExitTransition.None
+    }
+    AnimatedContent(unlocked, transitionSpec = transition, label = "gate") { open ->
         if (open) content() else LockedDoor(vault, onBack, askNow = !asked) { asked = true }
     }
 }
