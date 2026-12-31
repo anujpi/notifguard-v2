@@ -1,0 +1,116 @@
+package com.anuj.notifguard.data
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.RoomDatabase
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+// Anything that could name a person lives inside the encrypted `data` blob of its row.
+
+@Entity(tableName = "contacts")
+class ContactRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val data: ByteArray)
+
+@Entity(tableName = "messages", indices = [Index("hash", unique = true), Index("box", "time")])
+class MessageRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val hash: String,
+    val box: String,
+    val contactId: Long?,
+    val packageName: String,
+    val time: Long,
+    val read: Boolean,
+    val data: ByteArray,
+)
+
+@Entity(tableName = "seen", indices = [Index("fingerprint", unique = true)])
+class SeenRow(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val fingerprint: String,
+    val lastSeen: Long,
+    val data: ByteArray,
+)
+
+@Entity(tableName = "debug")
+class DebugRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val time: Long, val data: ByteArray)
+
+@Dao
+interface GuardDao {
+    @Query("SELECT * FROM contacts ORDER BY id")
+    suspend fun contacts(): List<ContactRow>
+
+    @Upsert
+    suspend fun upsertContact(row: ContactRow): Long
+
+    @Query("DELETE FROM contacts WHERE id = :id")
+    suspend fun deleteContact(id: Long)
+
+    @Query("SELECT * FROM messages WHERE box = :box ORDER BY time DESC, id DESC")
+    fun messages(box: String): Flow<List<MessageRow>>
+
+    @Query("SELECT * FROM messages WHERE box != :box")
+    suspend fun messagesOutside(box: String): List<MessageRow>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE box = :box AND read = 0")
+    fun unread(box: String): Flow<Int>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMessages(rows: List<MessageRow>)
+
+    @Query("UPDATE messages SET box = :box WHERE id IN (:ids)")
+    suspend fun move(ids: List<Long>, box: String)
+
+    @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
+    suspend fun markRead(box: String, contactId: Long?)
+
+    @Query("DELETE FROM messages WHERE box = :box")
+    suspend fun clear(box: String)
+
+    @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep)")
+    suspend fun trimMessages(box: String, keep: Int)
+
+    @Query("SELECT * FROM seen ORDER BY lastSeen DESC, id DESC")
+    fun seen(): Flow<List<SeenRow>>
+
+    @Query("SELECT * FROM seen")
+    suspend fun allSeen(): List<SeenRow>
+
+    @Query("SELECT * FROM seen WHERE fingerprint = :fingerprint")
+    suspend fun seenBy(fingerprint: String): SeenRow?
+
+    @Upsert
+    suspend fun upsertSeen(row: SeenRow)
+
+    @Query("DELETE FROM seen WHERE id IN (:ids)")
+    suspend fun deleteSeen(ids: List<Long>)
+
+    @Query("DELETE FROM seen WHERE id NOT IN (SELECT id FROM seen ORDER BY lastSeen DESC, id DESC LIMIT :keep)")
+    suspend fun trimSeen(keep: Int)
+
+    @Query("SELECT * FROM debug ORDER BY id DESC")
+    fun debug(): Flow<List<DebugRow>>
+
+    @Insert
+    suspend fun insertDebug(row: DebugRow)
+
+    @Query("DELETE FROM debug WHERE id NOT IN (SELECT id FROM debug ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimDebug(keep: Int)
+
+    @Query("DELETE FROM debug")
+    suspend fun clearDebug()
+}
+
+@Database(
+    entities = [ContactRow::class, MessageRow::class, SeenRow::class, DebugRow::class],
+    version = 1,
+    exportSchema = true,
+)
+abstract class GuardDatabase : RoomDatabase() {
+    abstract fun dao(): GuardDao
+}
