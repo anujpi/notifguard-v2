@@ -28,6 +28,7 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
             .isIgnoringBatteryOptimizations(context.packageName),
         contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
         notifications = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+        onTime = PingAgain.onTime(context),
     )
 
     override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
@@ -37,6 +38,9 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
     override fun overlayIntent() = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)
 
     override fun batteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)
+
+    // The name of what Android 12 added; older ones never ask for it.
+    override fun alarmsIntent() = Intent("android.settings.REQUEST_SCHEDULE_EXACT_ALARM", self)
 
     override fun neverSleepingIntent(): Intent? =
         Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY")

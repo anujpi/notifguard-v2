@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowAlarmManager
 
 private val NOON = LocalDateTime.of(2027, 1, 4, 12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 private const val MINUTE = 60_000L
@@ -351,14 +352,31 @@ class AgainTest {
 
     @Test
     @Config(application = TestGuardApp::class)
-    fun `the alarm is set for the time given and cancelled when nothing waits`() {
+    fun `the alarm is set for the time given, on the minute where allowed, and cancelled when nothing waits`() {
         val context = RuntimeEnvironment.getApplication()
         val manager = shadowOf(context.getSystemService(AlarmManager::class.java))
-        PingAgain.setFor(context, NOON)
-        assertEquals(NOON, manager.scheduledAlarms.single().triggerAtTime)
-        PingAgain.setFor(context, NOON + MINUTE)
-        assertEquals(NOON + MINUTE, manager.scheduledAlarms.single().triggerAtTime)
-        PingAgain.setFor(context, null)
-        assertTrue(manager.scheduledAlarms.isEmpty())
+        for (allowed in listOf(true, false)) {
+            ShadowAlarmManager.setCanScheduleExactAlarms(allowed)
+            assertEquals(allowed, PingAgain.onTime(context))
+            PingAgain.setFor(context, NOON)
+            assertEquals(NOON, manager.scheduledAlarms.single().triggerAtTime)
+            PingAgain.setFor(context, NOON + MINUTE)
+            val alarm = manager.scheduledAlarms.single()
+            assertEquals(NOON + MINUTE, alarm.triggerAtTime)
+            assertTrue(alarm.isAllowWhileIdle)
+            // No window to be late in means exact.
+            assertEquals(allowed, alarm.windowLengthMs == 0L)
+            PingAgain.setFor(context, null)
+            assertTrue(manager.scheduledAlarms.isEmpty())
+        }
+    }
+
+    @Test
+    fun `asked before its time, as when the permission comes, it only sets the alarm again`() {
+        val run = Run()
+        run.post()
+        run.due(MINUTE)
+        assertEquals(1, run.rig.pinged.size)
+        assertEquals(listOf<Long?>(NOON + 10 * MINUTE, NOON + 10 * MINUTE), alarms)
     }
 }
