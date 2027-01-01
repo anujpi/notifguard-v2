@@ -173,7 +173,6 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             is BannerStyle -> {
                 val banner = Banner.Person(Contact(name = "A", bannerStyle = kind), "A", "A", {})
                 val act = remember { Act(banner, full = true, reduced = false) }
-                if (act.hangs) Dangling(act, stage, banner.contact.aura.cord) {}
                 CapsuleBanner(BannerQueue.Entry(0, banner, 1), stage, {}, act = act)
             }
             is PrivateStyle -> {
@@ -216,24 +215,12 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private fun openCapsule(id: Long, banner: Banner, stage: Stage): Boolean {
         val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
         val act = Act(banner, full, reduced())
-        return openPlate(banner, stage, act, secure = false) {
+        return openPlate(secure = false) {
             entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }, hurried = othersWait) } }
         }
     }
 
-    private fun openPlate(banner: Banner, stage: Stage, act: Act?, secure: Boolean, content: @Composable () -> Unit): Boolean {
-        if (act?.hangs == true) {
-            // What dangles below the plate is over the app in use, so touches go through it. Added first: the plate covers it.
-            val below = params(secure).apply {
-                width = WindowManager.LayoutParams.MATCH_PARENT
-                height = stage.height.roundToInt()
-                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                alpha = context.heldAlpha()
-            }
-            val window = Window(below, silent = true) { Dangling(act, stage, banner.contact.aura.cord) { removeLight() } }
-            if (!window.add()) return false
-            light = window
-        }
+    private fun openPlate(secure: Boolean, content: @Composable () -> Unit): Boolean {
         val params = params(secure).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
         return Window(params, content = content).also { capsule = it }.add()
     }
@@ -247,7 +234,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             settled = true
             val first = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
             val act = if (style.onAPlate == null) null else Act(banner, first, reduced())
-            return openPlate(banner, stage, act, secure = true) {
+            return openPlate(secure = true) {
                 entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
                     key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act, hurried = othersWait) }
                 }

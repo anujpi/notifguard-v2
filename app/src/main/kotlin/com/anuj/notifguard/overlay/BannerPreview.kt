@@ -64,7 +64,6 @@ fun BannerPreview(banner: Banner, modifier: Modifier = Modifier) {
             key(plays, banner.contact.bannerStyle, banner is Banner.Group) {
                 val act = rememberAct(banner)
                 LaunchedEffect(act) { act.enter() }
-                if (act.hangs) Dangling(act, stage, banner.contact.aura.cord) {}
                 BannerPlate(BannerQueue.Entry(0, banner, 1), stage, act, Modifier)
             }
         }

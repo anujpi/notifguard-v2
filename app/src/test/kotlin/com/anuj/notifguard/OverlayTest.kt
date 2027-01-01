@@ -1,5 +1,10 @@
 package com.anuj.notifguard
 
+import org.robolectric.util.ReflectionHelpers
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
+import android.view.accessibility.AccessibilityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
@@ -242,6 +247,26 @@ class BannerBehaviourTest {
     }
 
     @Test
+    fun capsuleCanBeDismissedByAScreenReader() {
+        capsule()
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(0, opened)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun capsuleStaysAsLongAsThePhoneAsksFor() {
+        val manager = ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)
+        ReflectionHelpers.setField(manager, "mInteractiveUiTimeout", 30_000)
+        capsule()
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals(0, gone)
+        compose.mainClock.advanceTimeBy(12_000)
+        assertEquals(1, gone)
+    }
+
+    @Test
     fun capsuleLeavesByItselfButWaitsWhileHeld() {
         capsule()
         compose.onRoot().performTouchInput { down(center.copy(y = 180f)) }
@@ -308,19 +333,24 @@ class OverlayWindowTest {
     private fun styled(id: Long, style: BannerStyle, sample: Boolean = false) =
         Banner.Person(Contact(id, "P$id", bannerStyle = style), "WhatsApp", "hi", {}, sample)
 
-    /** What dangles is over the app in use: touches must go through it, and it must not stay. */
+    /** How tall the only window is once laid out: a sloth that hangs in full needs the plate hung lower. */
+    private fun height(): Int {
+        frames(48)
+        return views().single().first.height.also { assertTrue("not laid out", it > 0) }
+    }
+
+    /** It is on the banner's own cord, so it asks for no window of its own over the app in use. */
     @Test
-    fun theSlothHangsInAPassThroughWindowUnderTheBannerAndClimbsUp() {
+    fun theSlothHangsInTheBannersOneWindow() {
         ShadowSettings.setCanDrawOverlays(true)
         presenter.show(styled(1, BannerStyle.SLOTH))
         idle()
-        val (below, banner) = views().map { it.second }
-        assertTrue(below.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
-        assertTrue(below.alpha <= 0.8f)
-        assertTrue(banner.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0)
-        frames(3_500)
         assertEquals(1, views().size)
         assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        val hanging = height()
+        frames(3_500)
+        // And the words do not move when it has gone.
+        assertEquals(hanging, height())
     }
 
     @Test
@@ -328,24 +358,26 @@ class OverlayWindowTest {
         ShadowSettings.setCanDrawOverlays(true)
         presenter.show(styled(1, BannerStyle.SLOTH))
         idle()
-        assertEquals(2, views().size)
+        val full = height()
         presenter.dismissAll()
         presenter.show(styled(1, BannerStyle.SLOTH))
         idle()
-        assertEquals(1, views().size)
+        assertTrue("the short one hangs no lower than usual", height() < full)
     }
 
     @Test
     fun aSampleAlwaysPlaysInFullAndReplacesTheOneBefore() {
         ShadowSettings.setCanDrawOverlays(true)
-        repeat(2) {
+        val heights = List(2) {
             presenter.show(styled(1, BannerStyle.MARBLE, sample = true))
             idle()
-            assertEquals(1, views().size)
+            val marble = height()
             presenter.show(styled(1, BannerStyle.SLOTH, sample = true))
             idle()
-            assertEquals(2, views().size)
+            marble to height()
         }
+        assertTrue("the sloth has no room", heights[0].second > heights[0].first)
+        assertEquals("the second time was not in full", heights[0], heights[1])
     }
 
     @Test

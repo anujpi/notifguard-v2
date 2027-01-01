@@ -25,12 +25,57 @@ private const val SECONDS = 2f
 private const val RATE = 120
 private const val FRAMES = (SECONDS * RATE).toInt() + 1
 private const val NODES = 30
+private const val SMOOTHING = 6
+
+/** The points over which the cord bends away from the boot. */
+private const val LEAD = 9
 
 private const val CLICK = 0.64f
 /** From here the cord is still. */
 private const val REST = 0.99f
 /** What is left hanging from the plug at the end. */
 private const val TAIL_LENGTH = 32f
+
+/** From here the cord that is still out is drawn up behind the plug. */
+private const val REEL = CLICK + 0.05f
+
+/** [times] passes of easing each point but the two the plug holds, and the far end, towards its neighbours. */
+private fun ease(x: FloatArray, y: FloatArray, times: Int) = repeat(times) {
+    var bx = x[1]
+    var by = y[1]
+    for (i in 2 until NODES - 1) {
+        val nx = (bx + 2 * x[i] + x[i + 1]) / 4
+        val ny = (by + 2 * y[i] + y[i + 1]) / 4
+        bx = x[i]
+        by = y[i]
+        x[i] = nx
+        y[i] = ny
+    }
+}
+
+/**
+ * It leaves the boot the way the plug points and bends away over the next few points, never at one of
+ * them: those points are laid on a curve that starts along the boot and joins the cord along the cord.
+ */
+private fun leaveBoot(x: FloatArray, y: FloatArray) {
+    var reach = 0f
+    for (i in 2..LEAD) reach += hypot(x[i] - x[i - 1], y[i] - y[i - 1])
+    val boot = hypot(x[1] - x[0], y[1] - y[0]).coerceAtLeast(0.001f)
+    val on = hypot(x[LEAD + 1] - x[LEAD - 1], y[LEAD + 1] - y[LEAD - 1]).coerceAtLeast(0.001f)
+    val ax = (x[1] - x[0]) / boot * reach
+    val ay = (y[1] - y[0]) / boot * reach
+    val bx = (x[LEAD + 1] - x[LEAD - 1]) / on * reach
+    val by = (y[LEAD + 1] - y[LEAD - 1]) / on * reach
+    for (i in 2 until LEAD) {
+        val t = (i - 1f) / (LEAD - 1)
+        val from = (2 * t - 3) * t * t + 1
+        val out = ((t - 2) * t + 1) * t
+        val to = (3 - 2 * t) * t * t
+        val into = (t - 1) * t * t
+        x[i] = from * x[1] + out * ax + to * x[LEAD] + into * bx
+        y[i] = from * y[1] + out * ay + to * y[LEAD] + into * by
+    }
+}
 
 /** Where the plug's seat is, in dp from the camera: progress, x, y, degrees. */
 private val FLIGHT = floatArrayOf(
@@ -112,10 +157,12 @@ private fun throwCord(edge: Float): FloatArray {
     val anchorY = 66f
     val dt = 1f / (RATE * 2)
     var length = 0f
-    fun pin(): Pair<Float, Float> {
+    fun axis(): Pair<Float, Float> {
         val a = pose.degrees * PI.toFloat() / 180f
-        val ax = cos(a)
-        val ay = sin(a)
+        return cos(a) to sin(a)
+    }
+    fun pin(): Pair<Float, Float> {
+        val (ax, ay) = axis()
         val seg = length / (NODES - 1)
         x[0] = pose.x + ax * (TAIL - 4) * UNIT
         y[0] = pose.y + ay * (TAIL - 4) * UNIT
@@ -144,7 +191,7 @@ private fun throwCord(edge: Float): FloatArray {
         pose.at(p)
         // Home: the cord comes free of the edge and is drawn up into a short tail.
         val held = p < CLICK + 0.04f
-        if (held) length += (fed(p) - length) * 0.08f else length += (mix(length, TAIL_LENGTH, p.span(CLICK + 0.04f, 0.9f, easeInOut)) - length) * 0.08f
+        if (held) length += (fed(p) - length) * 0.08f
         val seg = length / (NODES - 1)
         pin()
         val drag = if (p < CLICK) 0.975f else mix(0.986f, 0.955f, p.span(0.82f, 0.95f))
@@ -188,20 +235,52 @@ private fun throwCord(edge: Float): FloatArray {
     repeat(RATE * 2) { step(0f) }
     x.copyInto(ox)
     y.copyInto(oy)
+    val sx = FloatArray(NODES)
+    val sy = FloatArray(NODES)
+    // The cord as it was when the plug had gone home, and how far along it each point then lay.
+    var reeled: FloatArray? = null
+    val along = FloatArray(NODES)
     for (f in 0 until FRAMES) {
         val p = f / (FRAMES - 1f)
-        if (f > 0) {
-            step(p - 0.5f / (FRAMES - 1))
-            step(p)
+        val home = reeled
+        if (home == null) {
+            if (f > 0) {
+                step(p - 0.5f / (FRAMES - 1))
+                step(p)
+            }
+            // The simulation whips about in small zigzags that a cord would not show: what is drawn is eased out of them.
+            x.copyInto(sx)
+            y.copyInto(sy)
+            ease(sx, sy, SMOOTHING)
+            if (p >= REEL) {
+                // More so for the piece that stays in sight.
+                ease(sx, sy, SMOOTHING * 4)
+                for (i in 1 until NODES) along[i] = along[i - 1] + hypot(sx[i] - sx[i - 1], sy[i] - sy[i - 1])
+                reeled = FloatArray(NODES * 2) { if (it % 2 == 0) sx[it / 2] else sy[it / 2] }
+            }
+        } else {
+            // From here it is drawn up into the plug along the line it lay on. Left to swing, a short tail flails.
+            pose.at(p)
+            val (ax, ay) = axis()
+            val dx = pose.x + ax * (TAIL - 4) * UNIT - home[0]
+            val dy = pose.y + ay * (TAIL - 4) * UNIT - home[1]
+            val left = mix(along[NODES - 1], TAIL_LENGTH, p.span(REEL, 0.9f, easeInOut))
+            var k = 0
+            for (i in 0 until NODES) {
+                val at = left * i / (NODES - 1)
+                while (k < NODES - 2 && along[k + 1] < at) k++
+                val part = ((at - along[k]) / (along[k + 1] - along[k]).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+                sx[i] = mix(home[2 * k], home[2 * k + 2], part) + dx
+                sy[i] = mix(home[2 * k + 1], home[2 * k + 3], part) + dy
+            }
         }
-        val rest = p.span(0.86f, REST, easeInOut)
+        leaveBoot(sx, sy)
+        val rest = p.span(0.74f, REST, easeInOut)
         for (i in 0 until NODES) {
             val t = i / (NODES - 1f)
             // At rest the tail drops from the plug and leans a little.
-            val rx = restX(t)
-            val ry = restY(t)
-            nodes[(f * NODES + i) * 2] = mix(x[i], rx, rest)
-            nodes[(f * NODES + i) * 2 + 1] = mix(y[i], ry, rest)
+            nodes[(f * NODES + i) * 2] = mix(sx[i], restX(t), rest)
+            nodes[(f * NODES + i) * 2 + 1] = mix(sy[i], restY(t), rest)
         }
     }
     return nodes
