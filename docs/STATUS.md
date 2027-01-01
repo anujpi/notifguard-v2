@@ -6,9 +6,9 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.3 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.4 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
-stayed on screen when touched on their way out. Design work is paused after two reviewed rounds (scored 65.5, then
+stayed on screen when touched on their way out. It also allows several private people and shows banners sooner. Design work is paused after two reviewed rounds (scored 65.5, then
 76 out of 100, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
@@ -16,14 +16,15 @@ stayed on screen when touched on their way out. Design work is paused after two 
 - Pick people and groups. Only they ping, each with their own sound, vibration and colour.
 - One person linked across apps by name, number, username or chat id. Link by tapping recent senders.
 - Banners: person, or group with its real name plus who wrote.
-- One private person: removed from the shade, no sound, secret vibration, own animation at the top
-  (Plug in, Pluck or Draw), messages in a vault behind fingerprint or PIN.
+- Private people, as many as you like: removed from the shade, no sound, secret vibration, each with their own
+  animation at the top (Plug in, Pluck or Draw), messages in a vault behind fingerprint or PIN. With more than
+  one, the vault opens on a list. Home only ever says "Private", never who or how many.
 - Everyone else: silent, left in the shade or moved to the Quiet box.
 - Setup guide, inbox, settings, allowed apps, quick settings tile, debug log with export.
 
 ## How it was tested
 
-- 309 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 321 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -62,9 +63,15 @@ In order of importance. If one fails, export that entry from the debug log; it b
 9. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
 10. **Next morning** it still works: strangers silent, home screen shows no warning.
 11. Restart the phone, then repeat 1 to 3.
+12. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
+    post it, how long Android took to hand it over, and how long NotifGuard took.
 
 ## Known limits
 
+- A banner can't come before the chat app posts its notification. If "Sent to posted" is the long part, that is the
+  network or the chat app being held back to save battery: set WhatsApp and Instagram to Unrestricted battery.
+- The first banner after the app starts is rehearsed out of sight, and Android compiles the app's own code while the
+  phone charges overnight, so a new install gets a little faster after the first night.
 - With several Instagram accounts signed in, a group whose name looks like a username ("goa_plan") is read as a
   one-to-one chat if Instagram doesn't mark it as a group and only one person has written.
 - WhatsApp hides phone numbers. A number matches only if it is saved in the phone's contacts and Contacts
@@ -81,11 +88,11 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 - Contacts are read only when someone is linked by a number, and only the contact that wrote. The looked-up
   number is used for matching, never stored, and only its last two digits reach the debug log.
-- Private: never a sound, only vibration. Text shows after a tap on the animation. One private person at most.
+- Private: never a sound, only vibration. Text shows after a tap on the animation.
 - If she writes in a picked group, the banner says "Someone" wrote it. She is hidden there too only
   if "groups too" is on for her.
 - A picked person writing in some other group doesn't ping, unless "groups too" is on.
-- Deleting the private contact erases the vault. Making someone private clears the debug log.
+- Deleting a private contact erases their messages from the vault and nobody else's. Making someone private clears the debug log.
 - A "missed calls" notification that includes her is removed whole.
 - The same text from the same person within 3 seconds counts as one. Edited messages ping.
 - Silent mode and Do Not Disturb win over everything.
