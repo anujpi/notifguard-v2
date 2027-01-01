@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.components.ButtonTone
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,14 +45,20 @@ fun LinkSheet(
     draft: Contact,
     contacts: List<Contact>,
     onClose: () -> Unit,
+    onType: () -> Unit,
     onLink: (List<SeenSender>) -> Unit,
 ) {
     val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(emptyList())
     var query by remember(visible) { mutableStateOf("") }
     var chosen by remember(visible) { mutableStateOf(emptySet<Long>()) }
     val group = draft.kind == ContactKind.GROUP
-    val fitting = seen.filter { it.isGroup == group }
-    val shown = fitting.filter { it.displayName.contains(query.trim(), ignoreCase = true) }
+    val picked = draft.tier == Tier.PICKED
+    // A person with nothing linked yet may turn out to be a group. With chats linked, changing would strand them.
+    val both = picked && !group && draft.handles.isEmpty()
+    val fitting = seen.filter { it.isGroup == group || both }
+    fun named(sender: SeenSender) = sender.displayName.contains(query.trim(), ignoreCase = true)
+    val shown = fitting.filter(::named)
+    val hiddenGroup = picked && !group && !both && query.isNotBlank() && seen.any { it.isGroup && named(it) }
     val byApp = shown.groupBy { it.packageName }
     Sheet(visible, if (group) "Recent groups" else "Recent chats", onClose) {
         if (fitting.isEmpty()) {
@@ -60,6 +67,7 @@ fun LinkSheet(
                 else "No one seen yet. Ask them to send you a message, then come back.",
                 Modifier.padding(horizontal = Side, vertical = 16.dp),
             )
+            PlateButton("Type it in", Modifier.fillMaxWidth().padding(horizontal = Side), ButtonTone.FLAT, onClick = onType)
         } else {
             Field(query, { query = it }, "Search names", Modifier.padding(horizontal = Side, vertical = 8.dp))
             val list = rememberLazyListState()
@@ -77,7 +85,11 @@ fun LinkSheet(
                         val linked = sender.handles.isNotEmpty() && draft.handles.containsAll(sender.handles)
                         Row(
                             Modifier.fillMaxWidth()
-                                .toggleable(on || linked, enabled = !linked, role = Role.Checkbox) { chosen = if (it) chosen + sender.id else chosen - sender.id }
+                                .toggleable(on || linked, enabled = !linked, role = Role.Checkbox) { ticked ->
+                                    // People or groups, not both: a contact is one or the other.
+                                    val same = chosen.filter { id -> seen.any { it.id == id && it.isGroup == sender.isGroup } }.toSet()
+                                    chosen = if (ticked) same + sender.id else chosen - sender.id
+                                }
                                 .heightIn(min = 56.dp).padding(horizontal = Side, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -86,6 +98,7 @@ fun LinkSheet(
                                 when {
                                     linked -> "Already linked here"
                                     owner != null -> "Also linked to ${owner.name}"
+                                    sender.isGroup && !group -> "Group, ${stamp(sender.lastSeen)}"
                                     else -> stamp(sender.lastSeen)
                                 },
                                 Modifier.weight(1f),
@@ -94,7 +107,8 @@ fun LinkSheet(
                         }
                     }
                 }
-                if (shown.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
+                if (hiddenGroup) item { Note("Looking for a group? Choose Group first.", Modifier.padding(Side)) }
+                else if (shown.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
             }
             // The room is kept, so the list doesn't move under his finger when the first one is ticked.
             Box(Modifier.fillMaxWidth().heightIn(min = 63.dp).padding(horizontal = Side).padding(top = 12.dp)) {

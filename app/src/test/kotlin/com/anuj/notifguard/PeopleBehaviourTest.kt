@@ -31,6 +31,8 @@ import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.core.PrivateReveal
+import com.anuj.notifguard.ui.components.closed
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
@@ -82,7 +84,7 @@ class PeopleBehaviourTest {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithContentDescription("Name").performTextInput("Dev")
+        compose.field("Name").performTextInput("Dev")
         // Save stays found as "Save", can't be pressed, and says what is missing, as does the chats section.
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a chat")).performClick()
         compose.onNodeWithText("Link a chat, so the guard knows it's them").assertIsDisplayed()
@@ -99,7 +101,7 @@ class PeopleBehaviourTest {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Edit Rahul")
-        compose.onNodeWithContentDescription("Name").performTextInput("x")
+        compose.field("Name").performTextInput("x")
         compose.tapLabel("Back")
         compose.onNodeWithText("Discard changes?").assertIsDisplayed()
         compose.tap("Discard")
@@ -128,7 +130,7 @@ class PeopleBehaviourTest {
         compose.launch(Demo.graph(), vault)
         compose.tapLabel("Open private messages", scroll = true)
         compose.tap("Edit")
-        compose.onNodeWithContentDescription("Name").assertExists()
+        compose.field("Name").assertExists()
         compose.tapLabel("Back")
         compose.tapLabel("Back")
         assertEquals(1, vault.prompts)
@@ -165,7 +167,7 @@ class PeopleBehaviourTest {
         compose.tap("Private")
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
-        compose.onNodeWithContentDescription("Name").performTextInput("Zoya")
+        compose.field("Name").performTextInput("Zoya")
         compose.tap("Type it in", scroll = true)
         compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Zoya K")
         compose.tap("Add")
@@ -237,13 +239,13 @@ class PeopleBehaviourTest {
     @Test fun `the button says why it can't save`() {
         compose.launch(Demo.graph())
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Add a name"))
-        compose.onNodeWithText("To save, add a name").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a recent chat, or add a name and a chat"))
+        compose.onNodeWithText("To save, link a recent chat, or add a name and a chat").assertIsDisplayed()
         compose.onNodeWithText("Type a name").assertIsDisplayed()
         compose.tapLabel("Back")
         compose.tapLabel("Edit Rahul")
         compose.onNodeWithContentDescription("Save").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Name").performTextInput("x")
+        compose.field("Name").performTextInput("x")
         compose.onNodeWithContentDescription("Save").assertIsEnabled()
     }
 
@@ -366,5 +368,42 @@ class PeopleBehaviourTest {
     @Test fun `a typed symbol keeps one whole emoji`() {
         assertEquals("🌙", firstGrapheme("🌙⭐"))
         assertEquals(null, firstGrapheme("  "))
+    }
+
+    @Test fun `trying a private animation plays it, even where its words come at once`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(privateReveal = PrivateReveal.SHOW_MESSAGE)
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.tap("Edit")
+        compose.tap("On your screen", scroll = true)
+        listOf("Plug in" to PrivateReveal.TAP_TO_PEEK, "Wind" to PrivateReveal.TAP_TO_PEEK, "Draw" to PrivateReveal.TAP_TO_PEEK, "Cat" to PrivateReveal.SHOW_MESSAGE)
+            .forEach { (name, reveal) ->
+                compose.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+                compose.tap("Play it at the top", scroll = true)
+                assertEquals(name, reveal, (graph.shown.last() as Banner.Private).reveal)
+            }
+    }
+
+    @Test fun `a number's hint waits until something is typed`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Add someone", scroll = true)
+        compose.tap("Type it in", scroll = true)
+        compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Sneha I")
+        compose.tap("Number")
+        compose.onNodeWithText("needs at least 7 digits", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Phone number").performTextInput("98")
+        compose.waitForIdle()
+        val hint = compose.onNodeWithText("needs at least 7 digits", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithText("WhatsApp hides numbers", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(note.top - hint.bottom >= 7.5.dp)
+    }
+
+    @Test fun `a cut name never leaves a bracket open`() {
+        assertEquals("CSE Third Year 2027", closed("CSE Third Year 2027 (Section B,"))
+        assertEquals("CSE (Section B)", closed("CSE (Section B)"))
+        assertEquals("Section B", closed("(Section B"))
+        assertEquals("Flat [2]", closed("Flat [2] (near the"))
+        assertEquals("Hostel B", closed("Hostel B,"))
     }
 }

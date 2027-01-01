@@ -54,4 +54,7 @@ interface BannerPresenter {
 
     /** Milliseconds from [show] until the phone had the picture, or null if the last [show] opened nothing. Asked once per [show]. */
     fun takeFirstFrame(): Deferred<Long>? = null
+
+    /** How the private animation of the last [show] went, in words for the debug log; null if it opened none. Asked once per [show]. */
+    fun takeAnimation(): Deferred<String>? = null
 }

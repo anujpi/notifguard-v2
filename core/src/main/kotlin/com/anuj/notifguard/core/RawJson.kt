@@ -32,6 +32,15 @@ object RawJson {
             json.encodeToJsonElement(RawNotification.serializer(), raw).jsonObject.forEach { (key, value) -> put(key, value) }
         }
     }
+    private val samples = ListSerializer(Sample.serializer())
+
+    fun encodeSamples(entries: List<Sample>): String = json.encodeToString(samples, entries)
+
+    /** A sample file holds one sample, or an export's list of them in the order they happened. */
+    fun decodeSamples(text: String): List<Sample> =
+        if (text.trimStart().startsWith("[")) json.decodeFromString(samples, text)
+        else listOf(json.decodeFromString(Sample.serializer(), text))
+
     fun decode(text: String): RawNotification = json.decodeFromString(RawNotification.serializer(), text)
     fun encodeList(raws: List<RawNotification>): String = json.encodeToString(list, raws)
     fun decodeList(text: String): List<RawNotification> = json.decodeFromString(list, text)

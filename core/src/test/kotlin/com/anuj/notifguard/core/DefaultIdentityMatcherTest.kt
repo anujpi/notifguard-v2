@@ -104,12 +104,14 @@ class DefaultIdentityMatcherTest {
     }
 
     @Test
-    fun `only the latest speaker counts`() {
+    fun `only the latest speaker counts, but a private one as long as their message is still there`() {
         val strict = her.copy(includeGroups = true)
         val raw = Samples.waGroup(group = "Trek").copy(
             messages = listOf(Samples.msg("Priya", "a", 1), Samples.msg("Aman", "b", 2)),
         )
-        assertNull(match(raw, listOf(strict)))
+        assertEquals(strict, match(raw, listOf(strict))?.contact)
+        assertNull(match(raw, listOf(her)))
+        assertNull(match(raw, listOf(her.copy(tier = Tier.PICKED, includeGroups = true))))
     }
 
     @Test

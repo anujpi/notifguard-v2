@@ -110,11 +110,13 @@ private fun polar(degrees: Float, r: Float) = Pair(50 + r * cos(degrees * PI.toF
 
 /** A crescent opening up and to the right. The neck runs straight on into its back, and the inner edge comes up to meet it. */
 private fun moon() = line(30.6f, -6f) {
-    curve(30.6f, 4f, 25.6f, 3.6f, 14.6f, 14.6f)
+    // Both edges leave from the foot of the neck and come back to it, so no step shows: the rim bends away from
+    // the way the neck was going, never across it.
+    curve(30.6f, 3f, 22.6f, 6.6f, 14.6f, 14.6f)
     // The outer rim round to the lower horn, then the inner, flatter one back.
     arc(50f, 50f, -231.8f)
-    arc(64.1f, 25.2f, 184f)
-    to(30.6f, -6f)
+    arc(64.1f, 25.2f, 122f)
+    curve(22.5f, 33.5f, 30.6f, 12f, 30.6f, -6f)
 }
 
 private fun star(): Line {

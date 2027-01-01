@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.sideInsets
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateFloatAsState
@@ -292,9 +294,22 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val unread = open != null && !open.read
     val time = open?.let { stamp(it.time) }.orEmpty()
     val headline = MaterialTheme.typography.headlineLarge
-    val room = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - Side - Patch.SocketRoom).roundToPx() }
+    val density = LocalDensity.current
+    val sides = sideInsets()
+    val room = with(density) { (LocalConfiguration.current.screenWidthDp.dp - Side - Patch.SocketRoom).roundToPx() } -
+        sides.getLeft(density, LayoutDirection.Ltr) - sides.getRight(density, LayoutDirection.Ltr)
     val under = large || !fitsBeside(c.name, time, headline, room)
-    val edit = Modifier.pressable(onClick = onEdit).semantics(mergeDescendants = true) { contentDescription = "Edit ${c.name}" }
+    // The description stands in for everything inside, so what else is there to see is said as the state.
+    val state = when {
+        !c.enabled -> "Switched off"
+        open == null -> "No messages yet"
+        under -> null
+        else -> time
+    }
+    val edit = Modifier.pressable(onClick = onEdit).semantics(mergeDescendants = true) {
+        contentDescription = "Edit ${c.name}"
+        if (state != null) stateDescription = state
+    }
     Column(Modifier.fillMaxWidth().then(if (open == null) edit else Modifier)) {
         Row(Modifier.fillMaxWidth().then(if (open != null) edit else Modifier).padding(top = 8.dp, bottom = 4.dp)) {
             Row(Modifier.weight(1f).padding(start = Side), verticalAlignment = Alignment.Top) {

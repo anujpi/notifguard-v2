@@ -6,11 +6,11 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.11 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.12 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
-lets a picked person's or group's banner arrive in one of three ways. Three design rounds were reviewed (65.5,
-76, then 81.5 out of 100 and 9 out of 10 for speed, against 40 for the first look). Testing on the phone comes first.
+lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
+76, 81.5, then 84 out of 100 and 9.5 out of 10 for speed, against 40 for the first look). Testing on the phone comes first.
 
 1.1.9: a private animation plays again for each new message, is not lost when the phone stalls or has animations off, and
 does not wait behind another banner. WhatsApp's "7 messages from 4 chats" line, all it may post when several chats are
@@ -20,6 +20,12 @@ unread, counts as a message from whoever wrote last. Exported samples say what w
 read (Settings, "Keep a count in the shade"). The editor's empty name is a box to type in, and the words above Save say what's missing.
 
 1.1.11: if the phone refuses the animation's window, its last picture still shows by the camera.
+
+1.1.12: on a phone a private message at times showed only the spot by the camera, with no animation. The cause is not proven. The
+animation's window was the only see-through one that let touches past, so it is now the same plain kind as every other banner's.
+The debug log's entry for a private message ends with how its animation went: how many pictures, whether the phone says it was
+seen (Android 15 and up), or why it was cut short or refused. Also: repeated WhatsApp summary lines no longer lose a private message,
+"Share for testing" exports samples with made-up names, and the fourth design round.
 
 ## What works
 
@@ -35,7 +41,7 @@ read (Settings, "Keep a count in the shade"). The editor's empty name is a box t
 
 ## How it was tested
 
-- 385 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 442 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
@@ -72,7 +78,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 7. **Instagram**: DM from a picked and from the private person. Its notification shape is the one
    we could check least.
 8. **Calls** from anyone still ring. A missed call from the private person disappears.
-9. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
+9. Animation starts at the **camera hole**, looks smooth, and the app under it takes touches again once it has ended.
 10. **Marble, Cat and Sloth**: "Play it at the top" for each. Smooth, clear of the clock, and while the sloth hangs
     there, the app under it still takes touches.
 11. **Next morning** it still works: strangers silent, home screen shows no warning.

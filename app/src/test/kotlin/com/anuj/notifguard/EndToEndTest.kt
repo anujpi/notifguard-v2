@@ -105,8 +105,8 @@ class EndToEndTest {
         val note = notes().single()
         assertEquals("P", note.extras.getString("android.title"))
         assertEquals("2 messages", note.extras.getString("android.text"))
-        assertEquals("Private", note.publicVersion.extras.getString("android.title"))
-        val everything = listOf(note, note.publicVersion).joinToString { it.extras.keySet().joinToString { k -> "${it.extras.get(k)}" } + it.tickerText }
+        assertEquals("not on the lock screen", android.app.Notification.VISIBILITY_SECRET, note.visibility)
+        val everything = note.extras.keySet().joinToString { k -> "${note.extras.get(k)}" } + note.tickerText
         assertTrue(everything, listOf("Priya", "miss you", "call me", "WhatsApp").none { it in everything })
         // Swiped away, it stays away until there is more.
         val manager = app.getSystemService(android.app.NotificationManager::class.java)

@@ -210,7 +210,7 @@ class PeopleScreenshotTest {
     @Test fun editorError() {
         compose.launch(Demo.graph(privateContact = false))
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithContentDescription("Name").performTextInput("Dev")
+        compose.field("Name").performTextInput("Dev")
         compose.shot("editor-11-error")
     }
 

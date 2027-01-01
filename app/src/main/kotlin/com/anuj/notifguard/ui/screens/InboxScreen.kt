@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -254,7 +255,11 @@ private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: 
             else Face(WhiteCord, mark(m.senderName), 32.dp)
         },
     ) {
-        BoxWithConstraints(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = 20.dp)) {
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen)
+                .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
+                .padding(end = Side, top = top, bottom = 20.dp),
+        ) {
             val large = density.fontScale > 1.15f
             val time = clock(m.time)
             val under = large || !fitsBeside(name, time, type.titleLarge, constraints.maxWidth)

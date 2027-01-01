@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box as LayoutBox
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,10 +69,16 @@ private fun entries(graph: AppGraph): List<DebugEntry>? {
     return log?.let { discreetLog(it, contacts) }
 }
 
-fun shareSamples(context: Context, entries: List<DebugEntry>) {
-    val file = File(context.cacheDir, "debug/notifguard-samples.json")
+fun shareSamples(context: Context, entries: List<DebugEntry>) =
+    share(context, "notifguard-samples.json", RawJson.encodeTold(entries.map { it.raw to it.reason }))
+
+/** Made-up values only, oldest first, so that it replays in the order it happened. */
+fun testExport(entries: List<DebugEntry>): String = RawJson.encodeSamples(entries.sortedBy { it.id }.mapNotNull { it.sample })
+
+private fun share(context: Context, name: String, json: String) {
+    val file = File(context.cacheDir, "debug/$name")
     file.parentFile?.mkdirs()
-    file.writeText(RawJson.encodeTold(entries.map { it.raw to it.reason }))
+    file.writeText(json)
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND)
         .setType("application/json")
@@ -131,10 +138,25 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         scope.launch { graph.repository.updateSettings { it.copy(debugLogging = on) } }
                     }
                     if (!log.isNullOrEmpty()) {
-                        Row(Modifier.padding(horizontal = Side, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(
+                            Modifier.padding(horizontal = Side, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             PlateButton("Share all") { runCatching { shareSamples(context, log) } }
+                            if (log.any { it.sample != null }) {
+                                PlateButton("Share for testing") {
+                                    runCatching { share(context, "notifguard-test.json", testExport(log)) }
+                                }
+                            }
                             PlateButton("Clear", tone = ButtonTone.TEXT) { confirm = true }
                         }
+                    }
+                    if (!log.isNullOrEmpty()) {
+                        Note(
+                            "Share for testing swaps names, numbers and words for made-up ones. Older entries are left out.",
+                            Modifier.padding(horizontal = Side, vertical = 4.dp),
+                        )
                     }
                     Hairline(Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 8.dp))
                     if (log != null && log.isEmpty()) {
@@ -162,6 +184,8 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         }
         Confirm(confirm, "Clear the log?", "Recorded samples are deleted from this phone.", "Clear", {
             confirm = false
+            // What was shared is a copy of it too.
+            File(context.cacheDir, "debug").deleteRecursively()
             scope.launch { graph.repository.clearDebugLog() }
         }) { confirm = false }
     }
@@ -188,6 +212,14 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
             // How long each leg took, when it pinged.
             entry.reason.substringAfter(". ", "").split(". ").filter { it.isNotEmpty() }.forEach { Note(it) }
             Time(whenLabel(entry.time), Modifier.padding(top = 4.dp))
+            if (entry.sample != null) {
+                PlateButton("Share for testing", Modifier.padding(top = 12.dp), ButtonTone.FLAT) {
+                    runCatching { share(context, "notifguard-test.json", testExport(listOf(entry))) }
+                }
+                Note("Every name, number and word is swapped for a made-up one.", Modifier.padding(top = 4.dp))
+            } else {
+                Note("Recorded before this update, so it has no copy for testing.", Modifier.padding(top = 4.dp))
+            }
         }
         LayoutBox(
             Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(start = Side, end = Side, bottom = 12.dp)

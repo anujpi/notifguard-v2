@@ -3,19 +3,14 @@ package com.anuj.notifguard.overlay
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -27,19 +22,18 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.GROUP_FRONT
-import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawFace
 import com.anuj.notifguard.ui.theme.CordColors
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.min
@@ -48,7 +42,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /*
@@ -82,20 +75,17 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
     private val clock = Animatable(if (reduced) REST else 0f)
     internal val t: Float get() = clock.value
 
-    /** 1 once the cat has ducked behind the plate to leave with it. */
-    internal val duck = Animatable(0f)
-
     private val marble = Marble(full, group)
     private val cat = Cat(full, group)
 
     private val length = when (style) {
         BannerStyle.MARBLE -> marble.end
         BannerStyle.CAT -> cat.end
-        BannerStyle.SLOTH -> if (full) SLOTH_UP else 650f
+        BannerStyle.SLOTH -> if (full) SLOTH_GONE else 650f
     }
 
-    /** Something hangs below the plate, over the app in use. */
-    internal val hangs = style == BannerStyle.SLOTH && full && !reduced
+    /** How much lower the plate hangs, in dp, to leave the sloth room on the cord. It stays there: words don't move. */
+    internal val drop: Float = if (style == BannerStyle.SLOTH && full && !reduced) SLOTH_ROOM else 0f
 
     /** The plate, in degrees about the camera and dp downwards, on top of its own swing. */
     internal val tilt: Float
@@ -107,7 +97,8 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
     internal val dip: Float
         get() = when (style) {
             BannerStyle.MARBLE -> 3 * kick(t - marble.land, 0.3f, 800f)
-            BannerStyle.CAT -> if (full) 5 * kick(t - cat.land, 0.35f, 900f) else 0f
+            // The face lands on it, and later the cat's swat at the cord pulls on it.
+            BannerStyle.CAT -> if (full) 5 * kick(t - cat.land, 0.35f, 900f) + 3 * kick(t - cat.bat - 60, 0.3f, 900f) else 0f
             BannerStyle.SLOTH -> 0f
         }
 
@@ -119,7 +110,7 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
     }
 
     internal suspend fun enter() = coroutineScope {
-        launch { hang.enter(reduced, if (style == BannerStyle.SLOTH) 0.8f else 0.2f) }
+        launch { hang.enter(reduced) }
         if (reduced) return@coroutineScope
         launch {
             clock.animateTo(length, tween(length.toInt(), easing = LinearEasing))
@@ -127,10 +118,7 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
         }
     }
 
-    internal suspend fun leave() = coroutineScope {
-        launch { duck.animateTo(1f, tween(if (reduced) 0 else 110)) }
-        hang.reel(reduced)
-    }
+    internal suspend fun leave() = hang.reel(reduced)
 }
 
 /** The same animation with a plate under it, for the ones that have one. */
@@ -245,7 +233,7 @@ private class Marble(private val full: Boolean, private val group: Boolean) {
             }
             t < l -> {
                 val q = t.span(c, l)
-                Disc(mix(EDGE, home.x + swirlX(0f), q.pow(1.7f)), mix(rim, home.y + swirlY(0f), q * q), mix(size, home.r * 0.9f, q), LAST * (1 - q))
+                Disc(mix(EDGE, home.x + swirlX(0f), q * q * q), mix(rim, home.y + swirlY(0f), q * q), mix(size, home.r * 0.9f, q * q), LAST * (1 - q))
             }
             t < l + rattle -> {
                 val q = t.span(l, l + rattle)
@@ -265,68 +253,204 @@ private class Marble(private val full: Boolean, private val group: Boolean) {
         const val ROLL = 360f
         const val DROP = 120f
         /** Where it goes over the edge, clear of the clock. */
-        const val EDGE = 64f
+        const val EDGE = 70f
         const val LAST = 55f
     }
 }
 
 /**
- * A cat looks over the plate, pushes the face, looks at you, and pushes it off the edge into its socket. Then it stays,
- * pleased. The cord is its tail. Of a group's two, each push gets rid of one. Short: it is done already.
+ * A cat sits on the plate's edge, its tail the cord from the camera and the face on the same cord's end. It pushes the
+ * face, looks at you, pushes it off the edge into its socket, then swats the cord once and stays, pleased. Of a group's
+ * two, each push gets rid of one. Short: it is done already.
  */
 private class Cat(val full: Boolean, val group: Boolean) {
-    private val size = if (group) 9.5f else 15f
+    private val size = if (group) 9.5f else 12.5f
     val land = if (full) 870f else 0f
-    val end = if (full) 1_500f else 380f
+    val bat = 1_200f
+    val end = if (full) 1_800f else 380f
 
-    fun up(t: Float) = spring(t - if (full) 190 else 20, 0.8f, if (full) 300f else 420f)
-    fun smiles(t: Float) = t > if (full) 1_190 else 240
+    /** It is there from the first frame; it only settles. */
+    fun bob(t: Float) = 2.5f * kick(t, 0.3f, 300f)
+    fun smiles(t: Float) = t > if (full) 1_420 else 240
     fun open(t: Float) = min(blink(t, 390f, 110f), blink(t, 600f, 100f))
 
     /** At the face, and not at you. */
     fun aside(t: Float) = if (!full) 0f else maxOf(t.span(420f, 480f) - t.span(575f, 620f), t.span(680f, 720f) - t.span(1_080f, 1_140f))
     fun down(t: Float) = if (!full) 0f else t.span(790f, 840f) - t.span(1_080f, 1_140f)
-    fun push(t: Float) = if (!full) 0f else out(t.span(480f, 570f)) * 8 + t.span(700f, 765f).let { it * it } * 12
+    fun push(t: Float) = if (!full) 0f else out(t.span(480f, 570f)) * 8 + t.span(700f, 765f).let { it * it } * 11
     fun reach(t: Float) = if (!full) 0f else out(t.span(430f, 490f)) - smooth(t.span(820f, 960f))
+    /** The other paw, up at the tail and away again. */
+    fun swat(t: Float) = if (!full) 0f else out(t.span(bat - 110, bat)) - smooth(t.span(bat + 90, bat + 230))
+
+    /** How far the swat has the cord out of line, in dp, [along] it from the camera. */
+    fun twang(t: Float, along: Float): Float {
+        val since = t - bat
+        if (!full || since <= 0) return 0f
+        return 6 * sin(since / 28 - along * 4) * exp(-since / 130) * sin(along * PI.toFloat()) * since.span(0f, 30f) * (1 - since.span(420f, 560f))
+    }
+
+    private fun drop(rear: Boolean) = if (rear) 560f else land - 120
+
+    /** 0 while the face stands on the edge, 1 once it is in its socket. */
+    fun settled(t: Float, rear: Boolean) = if (!full) 1f else t.span(drop(rear), drop(rear) + 120)
 
     fun face(t: Float, rear: Boolean): Disc {
         val home = resting(group, rear)
         if (!full || t >= land + 400) return home
-        val drop = if (rear) 560f else land - 120
+        val drop = drop(rear)
         val hit = drop + 120
         val edge = -size - 1
-        val stood = if (rear) 63f else 82f
-        if (t < 40) return Disc(stood, edge, 0f, 0f)
-        if (t < drop) return Disc(stood - push(t), edge, size * out(t.span(40f, 110f)), -push(t))
+        val stood = if (rear) 68f else 86f
+        if (t < drop) return Disc(stood - push(t), edge, size, -push(t))
         val q = t.span(drop, hit)
         val from = stood - push(drop)
         val squash = 1 - 0.08f * kick(t - hit, 0.3f, 1_500f)
         // Off the edge first, and only then across: it must not pass over the clock.
-        return Disc(mix(from, home.x, q.pow(1.4f)), mix(edge, home.y, q * q), mix(size, home.r, q * q) * squash, -28 * (1 - q) * if (q > 0) 1f else 0f)
+        return Disc(mix(from, home.x, q.pow(1.6f)), mix(edge, home.y, q.pow(1.6f)), mix(size, home.r, q * q) * squash, -28 * (1 - q) * if (q > 0) 1f else 0f)
     }
 }
 
-/** Draws whoever brings the face, and the cord if it isn't hanging yet. [plate] is the plate's outline, [hole] the camera's place. */
+/** Points along a cord that is laid out a point at a time. */
+private const val POINTS = 64
+
+/** Draws whoever brings the face, and their cords. [plate] is the plate's outline, [hole] the camera's place. */
 internal class Props(private val act: Act, private val colors: CordColors, private val plate: Path, hole: Offset, private val d: Float) {
-    private val shadeStroke = CordStroke(8 * d)
-    private val tail = Path()
     private val marble = Marble(act.full, act.group)
     private val cat = Cat(act.full, act.group)
+
+    /** The cat's and the sloth's cords, in pixels: one row a strand. */
+    private val xs = Array(3) { FloatArray(POINTS) }
+    private val ys = Array(3) { FloatArray(POINTS) }
+    /** Where each sloth's two hands are, and how far along its cord its middle. */
+    private val hands = Array(3) { FloatArray(4) }
 
     init {
         act.hole = Offset(hole.x / d, hole.y / d)
     }
 
-    /** True when it has put its own cords in [path], or wants none. */
+    /** True when it has put its own cords in [path]. */
     fun cords(path: Path, cx: Float, cy: Float, reach: Float): Boolean {
-        if (act.style == BannerStyle.CAT) return true
-        if (act.style != BannerStyle.MARBLE || act.t >= marble.end) return false
-        if (act.group) {
-            for (i in -1..1) trail(path, cx, cy, reach, rear = i == 1, i * 9f, -2f * i * i, i * 7f)
-        } else {
-            trail(path, cx, cy, reach, rear = false, 0f, 0f, 0f)
+        when (act.style) {
+            BannerStyle.CAT -> catCords(path, cx, cy, reach)
+            BannerStyle.SLOTH -> slothCords(path, cx, cy, reach)
+            BannerStyle.MARBLE -> {
+                if (act.t >= marble.end) return false
+                if (act.group) {
+                    for (i in -1..1) trail(path, cx, cy, reach, rear = i == 1, i * 9f, -2f * i * i, i * 7f)
+                } else {
+                    trail(path, cx, cy, reach, rear = false, 0f, 0f, 0f)
+                }
+            }
         }
         return true
+    }
+
+    /** Fills [count] points of strand [k] from [at] with the curve from ([x0], [y0]) to ([x3], [y3]). */
+    private fun lay(k: Int, at: Int, count: Int, x0: Float, y0: Float, x1: Float, y1: Float, x2: Float, y2: Float, x3: Float, y3: Float) {
+        for (i in 0 until count) {
+            val u = i / (count - 1f)
+            val v = 1 - u
+            xs[k][at + i] = v * v * v * x0 + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * x3
+            ys[k][at + i] = v * v * v * y0 + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * y3
+        }
+    }
+
+    /** Strand [k] as far as [reach] of its points; a new piece starts at [gap]. */
+    private fun Path.strand(k: Int, reach: Float, gap: Int = 0) {
+        val last = (reach.coerceIn(0f, 1f) * (POINTS - 1)).toInt()
+        if (last <= 0) return
+        moveTo(xs[k][0], ys[k][0])
+        for (i in 1..last) if (i == gap) moveTo(xs[k][i], ys[k][i]) else lineTo(xs[k][i], ys[k][i])
+    }
+
+    /** From the camera to the cat, its tail, and on from under its other paw to the face it pushes. */
+    private fun catCords(path: Path, cx: Float, cy: Float, reach: Float) {
+        val t = act.t
+        val half = POINTS / 2
+        val sway = cat.bob(t)
+        for (k in 0..if (act.group) 1 else 0) {
+            val off = if (act.group) (k * 2 - 1) * 3.5f else 0f
+            lay(
+                k, 0, half, cx, cy, cx - 16 * d, cy + (15 + off + sway) * d,
+                (CAT + 38) * d, (-19 + off - sway) * d, (CAT + 13) * d, (-5 + off * 0.5f) * d,
+            )
+            for (i in 0 until half) ys[k][i] += cat.twang(t, i / (half - 1f)) * d
+            val rear = k == 1
+            val disc = act.face(rear)
+            val q = cat.settled(t, rear)
+            val x = (CAT - 13) * d
+            val y = -1 * d
+            lay(
+                k, half, half, x, y, x - 20 * d, y - 8 * d,
+                (disc.x + mix(18f, 2f, q)) * d, (disc.y - mix(4f, 44f, q)) * d, disc.x * d, disc.y * d,
+            )
+            path.strand(k, reach, gap = half)
+        }
+    }
+
+    /**
+     * The sender's cord, let out level above the plate so that somebody can hang from it; it sags under whoever does and
+     * springs back once they have gone. A group's three strands carry three of them.
+     */
+    private fun slothCords(path: Path, cx: Float, cy: Float, reach: Float) {
+        val t = act.t
+        val strands = if (act.group) 3 else 1
+        val sloths = sloths(act.group)
+        for (k in 0 until strands) {
+            val i = if (act.group) k - 1 else 0
+            val sx = SocketX.value * d + i * 9 * d
+            val sy = SocketY.value * d - abs(i) * 2 * d
+            if (act.drop > 0) {
+                lay(k, 0, POINTS, cx, cy, cx - 40 * d, cy + 8 * d, sx + 10 * d, cy + 4 * d, sx, sy)
+                // A group's strands part a little on the way and meet again at both ends.
+                for (n in 0 until POINTS) ys[k][n] += i * 4 * d * sin(PI.toFloat() * n / (POINTS - 1))
+            } else {
+                val p = hanging(cx, cy, sx, sy, i * 7 * d, d)
+                lay(k, 0, POINTS, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
+            }
+        }
+        for ((n, s) in sloths.withIndex()) {
+            val k = if (act.group) n else 0
+            val own = t - s.late
+            val gone = if (act.full) smooth(own.span(LEAVES, LEFT)) else smooth(t.span(400f, 500f))
+            // It goes hand over hand back along the cord, into the camera.
+            val along = if (act.full) s.at * (1 - gone) else s.at
+            val middle = at(xs[k], along)
+            val rest = at(xs[k], s.at)
+            val weight = if (act.full) (6 + 2.5f * kick(own - 70, 0.16f, 210f)) * s.size / 0.66f else 3f
+            val back = 3.5f * kick(own - if (act.full) LEFT - 60 else 470f, 0.3f, 900f)
+            for (j in 1 until POINTS - 1) {
+                ys[k][j] += d * (weight * (1 - gone) * bell(xs[k][j] - middle) - back * bell(xs[k][j] - rest)) *
+                    minOf(1f, j / 6f, (POINTS - 1 - j) / 6f)
+            }
+            val wide = 13 * s.size * (1 - gone * gone) * d
+            hands[n][0] = middle - wide
+            hands[n][1] = heightAt(k, middle - wide)
+            hands[n][2] = middle + wide
+            hands[n][3] = heightAt(k, middle + wide)
+        }
+        for (k in 0 until strands) path.strand(k, reach)
+    }
+
+    /** 1 where the weight is, level with the cord again 48 dp either side. */
+    private fun bell(off: Float): Float {
+        val u = (off / (48 * d)).coerceIn(-1f, 1f)
+        return (1 - u * u) * (1 - u * u)
+    }
+
+    private fun at(v: FloatArray, along: Float): Float {
+        val i = along.coerceIn(0f, 1f) * (POINTS - 1)
+        val k = i.toInt().coerceAtMost(POINTS - 2)
+        return mix(v[k], v[k + 1], i - k)
+    }
+
+    /** How low strand [k] is at [x]; it runs from right to left all the way. */
+    private fun heightAt(k: Int, x: Float): Float {
+        var i = 0
+        while (i < POINTS - 2 && xs[k][i + 1] > x) i++
+        val span = xs[k][i] - xs[k][i + 1]
+        val part = if (span > 0f) ((xs[k][i] - x) / span).coerceIn(0f, 1f) else 0f
+        return mix(ys[k][i], ys[k][i + 1], part)
     }
 
     /** From the camera to the rolling face, going over to the way a cord hangs once it has dropped. */
@@ -350,27 +474,7 @@ internal class Props(private val act: Act, private val colors: CordColors, priva
         path.curve(p, if (t < marble.land) 1f else reach)
     }
 
-    /** Before the plate, so the plate covers it. */
-    fun DrawScope.behind(cx: Float, cy: Float, reach: Float) {
-        if (act.style != BannerStyle.CAT) return
-        val t = act.t
-        val up = cat.up(t) * (1 - act.duck.value)
-        val sway = 7 * kick(t - 320, 0.12f, 120f) + 5 * kick(t - 1_150, 0.14f, 150f)
-        tail.rewind()
-        tail.curve(floatArrayOf(cx, cy, cx - 20 * d, cy + (16 + sway) * d, (CAT + 38) * d, (-15 - sway + (1 - up) * 24) * d, (CAT + 11) * d, (1 + (1 - up) * 24) * d), reach)
-        drawCord(tail, colors, shadeStroke, lift = 0f, halo = Color.White)
-        val aside = cat.aside(t)
-        val tilt = -6 * aside + if (cat.smiles(t)) 3 else 0
-        // As high as it can sit with its ears on the screen.
-        val y = -9.5f - 1.5f * cat.reach(t) + (1 - up) * 42
-        withTransform({
-            translate(CAT * d, y * d)
-            rotate(tilt, Offset.Zero)
-            scale(0.82f * d, 0.82f * d, Offset.Zero)
-        }) { drawCatHead(colors, Offset(-3.6f * aside, 1.6f * cat.down(t) + 0.4f * aside), cat.open(t), cat.smiles(t)) }
-    }
-
-    /** Over the plate, under the face and the words. */
+    /** Over the plate and the cords, under the face and the words. */
     fun DrawScope.front() {
         // A white edge only where there is an app behind it.
         clipPath(plate, ClipOp.Difference) {
@@ -381,26 +485,66 @@ internal class Props(private val act: Act, private val colors: CordColors, priva
         }
         when (act.style) {
             BannerStyle.MARBLE -> Unit
-            BannerStyle.CAT -> {
-                val up = ((cat.up(act.t) - 0.35f) / 0.5f).coerceIn(0f, 1f) * (1 - act.duck.value)
-                if (up > 0) withTransform({ scale(d, d, Offset.Zero) }) {
-                    val reach = cat.reach(act.t)
-                    drawCatPaws(colors, plate, d, CAT, reach, mix(CAT - 15, CAT - 28, reach) - cat.push(act.t) * reach, up)
-                }
+            BannerStyle.CAT -> catAbove()
+            BannerStyle.SLOTH -> slothsOn()
+        }
+    }
+
+    private fun DrawScope.catAbove() {
+        val t = act.t
+        val aside = cat.aside(t)
+        val reach = cat.reach(t)
+        val tilt = -6 * aside + if (cat.smiles(t)) 3 else 0
+        // As high as it can sit with its ears on the screen.
+        val y = -8f - 1.5f * reach + cat.bob(t)
+        // Its body is behind the plate, so only what is above the edge shows.
+        clipPath(plate, ClipOp.Difference) {
+            withTransform({
+                translate(CAT * d, y * d)
+                rotate(tilt, Offset.Zero)
+                scale(0.82f * d, 0.82f * d, Offset.Zero)
+            }) { drawCatHead(colors, Offset(-3.6f * aside, 1.6f * cat.down(t) + 0.4f * aside), cat.open(t), cat.smiles(t)) }
+        }
+        withTransform({ scale(d, d, Offset.Zero) }) {
+            drawCatPaws(colors, plate, d, CAT, reach, mix(CAT - 15, CAT - 28, reach) - cat.push(t) * reach, cat.swat(t))
+        }
+    }
+
+    private fun DrawScope.slothsOn() {
+        val t = act.t
+        for ((n, s) in sloths(act.group).withIndex()) {
+            val hand = hands[n]
+            if (!act.full) {
+                // Only the claws, hooked on the cord, and then they let go.
+                val grown = 1 - smooth(t.span(400f, 500f))
+                if (grown > 0) for (side in 0..1) withTransform({
+                    translate(hand[side * 2], hand[side * 2 + 1])
+                    scale(d * grown * 0.9f, d * grown * 0.9f, Offset.Zero)
+                }) { drawClaws(colors) }
+                continue
             }
-            BannerStyle.SLOTH -> for (s in sloths(act.group)) {
-                // They come over the edge with the sloth and slip off after it has gone.
-                val grown = if (act.full) 1 - smooth(act.t.span(SLOTH_UP - 290 + s.late, SLOTH_UP - 190 + s.late)) else act.t.span(20f, 120f) - act.t.span(520f, 640f)
-                if (grown <= 0) continue
-                val x = size.width / d + s.x
-                for (side in -1..1 step 2) {
-                    // Off the edge, that hand is drawn with its claws below.
-                    if (side == 1 && act.full && lifted(act.t, s) > 0) continue
-                    withTransform({
-                        translate((x + side * 13 * s.size) * d, size.height)
-                        scale(d * s.size * grown, d * s.size * grown, Offset.Zero)
-                    }) { drawClaws(edge = true) }
-                }
+            val own = t - s.late
+            val size = s.size * (1 - smooth(own.span(LEAVES, LEFT)).let { it * it })
+            if (size < 0.18f) continue
+            val wave = lifted(t, s)
+            val calm = 1 - own.span(900f, 1_200f)
+            val dx = hand[2] - hand[0]
+            val dy = hand[3] - hand[1]
+            withTransform({
+                translate((hand[0] + hand[2]) / 2, (hand[1] + hand[3]) / 2)
+                rotate(atan2(dy, dx) * 180 / PI.toFloat(), Offset.Zero)
+                scale(d * size, d * size, Offset.Zero)
+            }) {
+                drawSloth(
+                    colors,
+                    stretch = (8 * kick(own - 70, 0.16f, 210f)).coerceAtLeast(-9f),
+                    lean = 12 * kick(own - 60, 0.13f, 70f) * calm - 9 * wave,
+                    wave = wave,
+                    swing = sin(own.span(640f, 1_120f) * 2 * PI.toFloat()),
+                    lids = mix(0.25f, 0.62f, smooth(own.span(400f, 650f))) * (1 - 0.7f * wave),
+                    turn = 11 * smooth(own.span(400f, 650f)) * (1 - wave) - 8 * wave,
+                )
+                for (side in -1..1 step 2) if (side == -1 || wave <= 0f) withTransform({ translate(side * 13f, 0f) }) { drawClaws(colors) }
             }
         }
     }
@@ -446,63 +590,20 @@ internal fun ActFace(act: Act, colors: CordColors, mark: String?) {
     }
 }
 
-/** A sloth's place from the plate's right edge, its size, and how long after the first it does things. */
-private class Sloth(val x: Float, val size: Float, val late: Float)
+/** How far along the cord a sloth holds on, from the camera; its size; and how long after the first it does things. */
+private class Sloth(val at: Float, val size: Float, val late: Float)
 
-private val one = listOf(Sloth(-74f, 0.94f, 0f))
-private val three = listOf(Sloth(-136f, 0.74f, 0f), Sloth(-90f, 0.86f, 70f), Sloth(-43f, 0.68f, 130f))
+private val one = listOf(Sloth(0.3f, 0.66f, 0f))
+private val three = listOf(Sloth(0.17f, 0.56f, 0f), Sloth(0.35f, 0.62f, 70f), Sloth(0.52f, 0.5f, 130f))
 private fun sloths(group: Boolean) = if (group) three else one
 
-/** All of them are up behind the plate by now. */
-private const val SLOTH_UP = 1_750f
+/** The room a hanging sloth takes between the camera and the plate, in dp. */
+private const val SLOTH_ROOM = 30f
+/** When one sets off back along the cord, and when the camera has it. */
+private const val LEAVES = 1_270f
+private const val LEFT = 1_650f
+/** All of them are gone and the cord has stopped by now. */
+private const val SLOTH_GONE = 2_100f
 
-/** How far the waving hand is from the edge. */
+/** How far the waving hand is from the cord. */
 private fun lifted(t: Float, s: Sloth) = smooth(t.span(480 + s.late, 660 + s.late)) - smooth(t.span(1_120 + s.late, 1_260 + s.late))
-
-/**
- * Sloths that came down holding on to the plate. They wave once, slowly, and climb up behind it. Full width and in the
- * camera's place like the banner, but under it: see [Act.hangs]. [onDone] = nothing left to draw.
- */
-@Composable
-internal fun Dangling(act: Act, stage: Stage, colors: CordColors, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val lit = remember(colors) { colors.lit(context.heldAlpha()) }
-    val done by rememberUpdatedState(onDone)
-    LaunchedEffect(act) {
-        snapshotFlow { act.t }.first { it >= SLOTH_UP }
-        done()
-    }
-    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = act.hang.fade.value }) {
-        val t = act.t
-        if (act.plate == IntSize.Zero || t >= SLOTH_UP) return@Canvas
-        val d = density
-        val down = plateShift(act.hang, act)
-        val corner = Offset(Edge.toPx() + act.plate.width, plateTop(stage) + act.plate.height)
-        withTransform({
-            translate(act.drag.value.x, act.drag.value.y + down)
-            rotate(plateTurn(act.hang, act), Offset(stage.holeX, stage.holeY))
-            translate(corner.x, corner.y)
-        }) {
-            for (s in sloths(act.group)) {
-                val own = t - s.late
-                val wave = lifted(t, s)
-                val calm = 1 - own.span(900f, 1_200f)
-                withTransform({
-                    translate(s.x * d, 0f)
-                    scale(d * s.size, d * s.size, Offset.Zero)
-                }) {
-                    drawSloth(
-                        lit,
-                        stretch = (8 * kick(own - 70, 0.16f, 210f)).coerceAtLeast(-9f),
-                        climb = smooth(own.span(1_270f, 1_600f)),
-                        lean = 12 * kick(own - 60, 0.13f, 70f) * calm - 9 * wave,
-                        wave = wave,
-                        swing = sin(own.span(640f, 1_120f) * 2 * PI.toFloat()),
-                        lids = mix(0.25f, 0.62f, smooth(own.span(400f, 650f))) * (1 - 0.7f * wave),
-                        turn = 11 * smooth(own.span(400f, 650f)) * (1 - wave) - 8 * wave,
-                    )
-                }
-            }
-        }
-    }
-}

@@ -66,8 +66,14 @@ interface GuardDao {
     @Query("UPDATE messages SET box = :box WHERE id IN (:ids)")
     suspend fun move(ids: List<Long>, box: String)
 
-    @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
-    suspend fun markRead(box: String, contactId: Long?)
+    @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND (:packageName IS NULL OR packageName = :packageName)")
+    suspend fun markRead(box: String, contactId: Long?, packageName: String?)
+
+    @Query("SELECT * FROM messages WHERE contactId = :contactId AND packageName = :packageName AND time >= :from")
+    suspend fun messagesSince(contactId: Long, packageName: String, from: Long): List<MessageRow>
+
+    @Query("DELETE FROM messages WHERE id IN (:ids)")
+    suspend fun deleteMessages(ids: List<Long>)
 
     @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
     suspend fun clear(box: String, contactId: Long?)

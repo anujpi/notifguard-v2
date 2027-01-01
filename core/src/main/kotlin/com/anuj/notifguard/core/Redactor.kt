@@ -56,15 +56,18 @@ internal class Redactor(needles: List<String>) {
         isHer: (RawPerson) -> Boolean,
         namesHer: (String?) -> Boolean,
     ): RawNotification {
+        // Android repeats the newest message outside the list of messages.
+        val newestHers = (raw.messages.lastOrNull()?.sender ?: raw.people.singleOrNull())?.let(isHer) == true
         fun field(value: String?) = if (value != null && summary && namesHer(value)) line(value) else value
+        fun words(value: String?) = if (value != null && !summary && newestHers) line(value) else field(value)
         val safe = raw.copy(
             title = field(raw.title),
             bigTitle = field(raw.bigTitle),
-            text = field(raw.text),
-            bigText = field(raw.bigText),
+            text = words(raw.text),
+            bigText = words(raw.bigText),
             subText = field(raw.subText),
-            summaryText = field(raw.summaryText),
-            textLines = raw.textLines.map { if (namesHer(it)) line(it) else it },
+            summaryText = words(raw.summaryText),
+            textLines = raw.textLines.map { if (namesHer(it) || !summary && newestHers) line(it) else it },
             messages = raw.messages.map {
                 if (it.sender?.let(isHer) == true) it.copy(text = it.text?.let(::mask), sender = hidden) else it
             },

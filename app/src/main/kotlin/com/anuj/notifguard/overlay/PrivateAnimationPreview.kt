@@ -23,11 +23,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
@@ -51,12 +49,8 @@ private class Ready(val style: PrivateStyle, val symbol: String?, val shape: Flo
 @Composable
 fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, modifier: Modifier = Modifier) {
     val colors = aura.cord
-    val context = LocalContext.current
-    val held = remember { context.heldAlpha() }
-    val lit = remember(colors) { colors.lit(held) }
     val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(0f) }
-    val rise = remember { Animatable(0f) }
     var plays by remember { mutableIntStateOf(0) }
     val worked by produceState<Ready?>(null, style, symbol) {
         value = withContext(Dispatchers.Default) {
@@ -67,11 +61,9 @@ fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, mo
     }
     val ready = worked?.takeIf { it.style == style && it.symbol == symbol }
     LaunchedEffect(ready, plays, reduced) {
-        rise.snapTo(if (reduced) 1f else 0f)
         progress.snapTo(if (reduced) 1f else 0f)
         if (ready == null || reduced) return@LaunchedEffect
         progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
-        rise.animateTo(1f, tween(300))
     }
     Box(
         modifier
@@ -89,11 +81,7 @@ fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, mo
                     addRoundRect(RoundRect(0f, 0f, wide, size.height, topLeftCornerRadius = round, topRightCornerRadius = round))
                 }
                 val whole = Rect(Offset.Zero, Size(wide, size.height))
-                val layer = Paint()
                 onDrawBehind {
-                    // The same see-through the window system gives it over another app, until it rests.
-                    layer.alpha = mix(held, 1f, rise.value)
-                    val cord = if (rise.value < 0.5f) lit else colors
                     for (side in 0..1) translate(left = side * (wide + gap)) {
                         clipPath(phone) {
                             drawRect(if (side == 0) Dark else Color.White, size = whole.size)
@@ -104,9 +92,7 @@ fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, mo
                                 drawRoundRect(tone, Offset(54 * dp, top + 6 * dp), Size((70 + i * 29 % 50) * dp, 7 * dp), CornerRadius(3 * dp))
                                 drawRoundRect(tone, Offset(54 * dp, top + 21 * dp), Size((100 + i * 41 % 30) * dp, 7 * dp), CornerRadius(3 * dp))
                             }
-                            drawContext.canvas.saveLayer(whole, layer)
-                            if (ready != null) drawPrivate(style, progress.value, stage, cord)
-                            drawContext.canvas.restore()
+                            if (ready != null) drawPrivate(style, progress.value, stage, colors)
                             // The lens is the phone's own glass: nothing shows through it.
                             drawHole(stage)
                         }

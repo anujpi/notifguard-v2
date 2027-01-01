@@ -1,6 +1,7 @@
 package com.anuj.notifguard.service
 
 import com.anuj.notifguard.ChatOpener
+import com.anuj.notifguard.Opened
 import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.AlertKind
 import com.anuj.notifguard.core.AppNames
@@ -20,11 +21,13 @@ import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.overlay.Banner
@@ -74,7 +77,7 @@ class GuardProcessor(
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
-    private class Missed(val contactId: Long, val text: String, val key: String, val packageName: String, val count: Int)
+    private class Missed(val contactId: Long, val text: String, val packageName: String, val count: Int, val open: () -> Opened)
 
     private val waiting = ArrayDeque<Waiting>()
     private var ready = false
@@ -125,7 +128,9 @@ class GuardProcessor(
         // Every private message is itself a removal, so this runs just as its animation starts: not on the main thread.
         main.launch {
             runCatching { withContext(reading) { engine.leakingSummaries(known(shade.active(), contacts, phonesOf), contacts) } }
-                .getOrNull()?.forEach(shade::cancel)
+                .getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
+            // Somebody else's chat may have joined meanwhile, and would go along.
+            engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
         }
     }
 
@@ -135,7 +140,7 @@ class GuardProcessor(
         missed.clear()
         waited.forEach { m ->
             val contact = repository.contacts.value.firstOrNull { it.id == m.contactId && it.tier == Tier.PRIVATE }
-            if (contact != null) showPrivate(contact, m.text, m.count, m.key, m.packageName)
+            if (contact != null) showPrivate(contact, m.text, m.count, m.packageName, m.open)
         }
     }
 
@@ -180,9 +185,14 @@ class GuardProcessor(
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
         val frame = if (logs && decision.showBanner) banners.takeFirstFrame() else null
+        val animation = if (logs && decision.showBanner) banners.takeAnimation() else null
+        // Only a summary line is judged by the rest of the shade, which has then been read already.
+        val others = if (logs && raw.isGroupSummary) active.toList() else emptyList()
         val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
         fun log(outcome: String) {
-            if (logs) writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome) }
+            if (!logs) return
+            val seen = Seen(raw, contacts, settings, replay, others, decision)
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome, seen) }
         }
         val unseen = when {
             !decision.showBanner || frame != null -> ""
@@ -193,7 +203,9 @@ class GuardProcessor(
         if (!hiding && frame == null) return log(unseen)
         main.launch {
             val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
-            log(shown + unseen + if (hiding) hidden(raw, shade) else "")
+            val gone = if (hiding) hidden(raw, shade) else ""
+            val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
+            log(shown + unseen + gone + played)
         }
     }
 
@@ -252,37 +264,54 @@ class GuardProcessor(
         val raw = parsed.raw
         val message = decision.newMessages.lastOrNull() ?: return
         val locked = isLocked()
+        val open = opener(decision, contact)
         if (contact.tier == Tier.PRIVATE) {
             val count = decision.newMessages.size
             if (locked) {
                 val before = missed[contact.id]?.count ?: 0
-                missed[contact.id] = Missed(contact.id, message.text, raw.key, raw.packageName, before + count)
+                missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
             } else {
-                showPrivate(contact, message.text, count, raw.key, raw.packageName)
+                showPrivate(contact, message.text, count, raw.packageName, open)
             }
             return
         }
         if (locked) return
         val app = AppNames.label(raw.packageName)
-        val open = { chats.open(raw.key, raw.packageName) }
+        val tapped: () -> Unit = { open() }
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
                     contact, parsed.conversationName ?: contact.name.takeIf { contact.kind == ContactKind.GROUP } ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
-                    message.text, open,
+                    message.text, tapped,
                 )
             } else {
-                Banner.Person(contact, app, message.text, open)
+                Banner.Person(contact, app, message.text, tapped)
             },
         )
     }
 
-    private fun showPrivate(contact: Contact, text: String, count: Int, key: String, packageName: String) {
+    /** What a tap on this message's banner does. It opens first, and writes to the debug log what came of it. */
+    private fun opener(decision: Decision, contact: Contact): () -> Opened {
+        val raw = decision.parsed.raw
+        val reason = decision.reason
+        val link = chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
+        return {
+            val from = clock()
+            val opened = chats.open(raw.key, raw.packageName, link)
+            val took = clock() - from
+            if (repository.settings.value.debugLogging) {
+                val contacts = repository.contacts.value
+                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason. Tap: ${opened.said}, $took ms") }
+            }
+            opened
+        }
+    }
+
+    private fun showPrivate(contact: Contact, text: String, count: Int, packageName: String, open: () -> Opened) {
         val reveal = repository.settings.value.privateReveal
         banners.show(Banner.Private(contact, text, count, reveal) {
-            chats.open(key, packageName)
-            // He is reading them in the chat now.
-            writes.trySend { repository.markRead(Box.VAULT, contact.id) }
+            // He is reading that app's messages in the chat now.
+            if (open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, contact.id, packageName) }
         })
     }
 
@@ -297,15 +326,16 @@ class GuardProcessor(
         }
     }
 
-    /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
+    /** In someone else's group the private person goes unnamed, in a banner and in the boxes that anyone may open. */
     private fun discreetName(name: String, sender: RawPerson?): String {
         val key = TextCleaner.key(name)
         val phones = (sender?.phones.orEmpty() + name).mapNotNull(TextCleaner::phone)
+        val ids = setOfNotNull(sender?.key, sender?.uri)
         val private = repository.contacts.value.any { contact ->
             contact.enabled && contact.tier == Tier.PRIVATE &&
-                (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
+                (contact.handles.any { it.value in ids } || (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
                     TextCleaner.key(it) == key || TextCleaner.phone(it)?.let { own -> own in phones } == true
-                }
+                })
         }
         return if (private) "Someone" else name
     }
@@ -327,14 +357,23 @@ class GuardProcessor(
                 contactId = decision.contact?.id,
                 packageName = raw.packageName,
                 groupName = group,
-                senderName = senderName(decision, it),
+                senderName = senderName(decision, it).let { name ->
+                    if (group != null && box != Box.VAULT) discreetName(name, it.sender ?: parsed.sender) else name
+                },
                 text = it.text,
                 time = if (it.time > 0) it.time else raw.postTime,
                 read = false,
                 notificationKey = raw.key,
             )
         }
-        writes.trySend { repository.addMessages(messages) }
+        val contact = decision.contact?.id
+        writes.trySend {
+            // The line for all chats came first, without words; these are them.
+            if (contact != null && decision.newMessages.none { it.text == WORDLESS }) {
+                repository.dropWordless(contact, raw.packageName, raw.postTime - TWIN_MILLIS)
+            }
+            repository.addMessages(messages)
+        }
     }
 
     /** Records who can be linked to a contact with a tap. The repository drops private people. */
@@ -360,7 +399,7 @@ class GuardProcessor(
                 ?: TextCleaner.jidPhone(person?.key)
                 ?: person?.uri?.takeIf { it.startsWith("tel:") }?.let(TextCleaner::phone)
             seen(parsed.conversationName, true) { it == raw.shortcutId || TextCleaner.key(it) == group }
-            seen(person?.name, false) { it in mine || TextCleaner.key(it) == spoken || it == phone }
+            if (discreetName("", person).isEmpty()) seen(person?.name, false) { it in mine || TextCleaner.key(it) == spoken || it == phone }
         } else {
             seen(parsed.conversationName ?: parsed.sender?.name, false) { true }
         }
@@ -368,6 +407,9 @@ class GuardProcessor(
 
     private companion object {
         const val LOOKUP_MILLIS = 1_500L
+        /** How long a chat's own notification may trail WhatsApp's line for all chats. */
+        const val TWIN_MILLIS = 3_000L
         const val FRAME_WAIT_MILLIS = 2_000L
+        const val ANIMATION_WAIT_MILLIS = 6_000L
     }
 }

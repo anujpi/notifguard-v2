@@ -56,14 +56,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
             color = LocalBoard.current.ink,
         )
         Section("Everyone else")
-        PickOne(
-            listOf(
-                Choice(OthersMode.SILENCE, "Leave in the shade", "Still there, without a sound"),
-                Choice(OthersMode.TUCK_AWAY, "Move to the Quiet box", "Kept in this app instead"),
-            ),
-            settings.othersMode,
-            { mode -> update { it.copy(othersMode = mode) } },
-        )
+        Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp))
         val allowed = settings.allowedPackages.size
         Spacer(Modifier.height(20.dp))
         LinkRow("Allowed apps", "For banking or delivery", value = if (allowed == 0) "None" else "$allowed") { go(Routes.APPS) }
@@ -75,7 +68,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         ToggleRow("Show banners", "A banner at the top of the screen", settings.bannersOn) { on ->
             update { it.copy(bannersOn = on) }
         }
-        ToggleRow("Skip if the app pops up", "One message, one banner", settings.skipBannerWhenAppPopsUp) { on ->
+        ToggleRow("No double banners", "Skips ours if the app shows one", settings.skipBannerWhenAppPopsUp) { on ->
             update { it.copy(skipBannerWhenAppPopsUp = on) }
         }
 
@@ -84,7 +77,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
             listOf(
                 Choice(PrivateReveal.ANIMATION_ONLY, "Animation only", "No words on screen"),
                 Choice(PrivateReveal.TAP_TO_PEEK, "Tap to read", "Tap the animation to see the words"),
-                Choice(PrivateReveal.SHOW_MESSAGE, "Show the message", "The words at once. Only Marble, Cat and Sloth play with them"),
+                Choice(PrivateReveal.SHOW_MESSAGE, "Show the message", "At once. Plug in, Wind and Draw don't play"),
             ),
             settings.privateReveal,
             { reveal -> update { it.copy(privateReveal = reveal) } },

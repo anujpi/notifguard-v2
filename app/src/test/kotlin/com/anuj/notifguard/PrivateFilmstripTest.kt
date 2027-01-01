@@ -14,7 +14,6 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.overlay.drawPrivate
 import com.anuj.notifguard.overlay.handDrawn
-import com.anuj.notifguard.overlay.lit
 import com.anuj.notifguard.overlay.sampleSymbol
 import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.ui.theme.cord
@@ -182,10 +181,10 @@ class PrivateFilmstripTest {
                 val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 CanvasDrawScope().draw(Density(scale), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(width.toFloat(), height.toFloat())) {
                     stage.prepare(style)
-                    drawPrivate(style, progress, stage, aura.cord.lit(0.8f))
+                    drawPrivate(style, progress, stage, aura.cord)
                 }
                 statusBar(canvas, light, stage)
-                canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })
+                canvas.drawBitmap(layer, 0f, 0f, Paint())
                 canvas.restore()
             }
             save("$name-${if (light) "light" else "dark"}", sheet)

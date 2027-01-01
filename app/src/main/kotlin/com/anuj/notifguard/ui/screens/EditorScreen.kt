@@ -1,5 +1,10 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.components.labelled
+import com.anuj.notifguard.ui.components.Unlearned
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -143,6 +148,8 @@ import com.anuj.notifguard.ui.components.RowText
 import com.anuj.notifguard.ui.components.Segmented
 import com.anuj.notifguard.ui.components.Sheet
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TextReach
+import androidx.compose.ui.layout.Layout
 import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
@@ -220,6 +227,7 @@ private fun Form(
     val private = draft.tier == Tier.PRIVATE
     val dirty = draft != original
     val problem = when {
+        draft.name.isBlank() && draft.handles.isEmpty() -> "Link a recent chat, or add a name and a chat"
         draft.name.isBlank() -> "Add a name"
         draft.handles.isEmpty() -> "Link a chat"
         else -> null
@@ -286,15 +294,12 @@ private fun Form(
                         HandleRow(handle) { change(draft.copy(handles = draft.handles - handle)) }
                     }
                     if (draft.handles.isEmpty()) Unlinked()
-                    FlowRow(
+                    val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
+                    PlateThenWords(
                         Modifier.padding(horizontal = Side).padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
-                        PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK }
-                        PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL }
-                    }
+                        plate = { PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK } },
+                        words = { PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL } },
+                    )
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
@@ -399,9 +404,11 @@ private fun Form(
             }
         }
 
-        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }) { senders ->
+        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }, { panel = Panel.MANUAL }) { senders ->
             val handles = (draft.handles + senders.flatMap { it.handles }).distinct()
-            change(draft.copy(handles = handles, name = draft.name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() }))
+            // Ticking a group makes this a group; the sheet only offers one where that leaves nothing behind.
+            val kind = if (senders.any { it.isGroup }) ContactKind.GROUP else draft.kind
+            change(draft.copy(kind = kind, handles = handles, name = draft.name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() }))
             panel = Panel.NONE
         }
         ManualSheet(graph, panel == Panel.MANUAL, { panel = Panel.NONE }) {
@@ -700,13 +707,16 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
     val focused by source.collectIsFocusedAsState()
     // A long name is cut to two lines with dots until he goes to type in it.
     val resting = !focused && name.isNotEmpty()
-    BasicTextField(
+    val focus = LocalFocusManager.current
+    Unlearned { BasicTextField(
         name,
-        onChange,
-        Modifier.fillMaxWidth().semantics { contentDescription = "Name" },
+        // One line of words that may wrap: Enter is Done, and a pasted line break is a space.
+        { typed -> if (typed.filterNot(::breaksLine) != name) onChange(typed.replace(LineBreaks, " ")) else if (typed != name) focus.clearFocus() },
+        Modifier.fillMaxWidth().labelled("Name", name),
         textStyle = style.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions { focus.clearFocus() },
         interactionSource = source,
         maxLines = if (resting) 2 else Int.MAX_VALUE,
         decorationBox = { inner ->
@@ -721,8 +731,12 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
                 if (resting) NameText(name, line.clearAndSetSemantics {}, style)
             }
         },
-    )
+    ) }
 }
+
+private val LineBreaks = Regex("[\\r\\n]+")
+
+private fun breaksLine(c: Char) = c == '\n' || c == '\r'
 
 private fun appName(packageName: String?) = packageName?.let(AppNames::label) ?: "Any app"
 
@@ -945,6 +959,8 @@ private fun vibrationName(v: PingVibration) = when (v) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+private const val SHOWN_APPS = 4
+
 @Composable
 private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, onAdd: (Handle) -> Unit) {
     var app by remember(visible) { mutableStateOf<String?>(AppNames.WHATSAPP) }
@@ -965,11 +981,14 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
             if (more) {
                 val apps = LocalInstalledApps.current
                 Field(query, { query = it }, "Search apps", Modifier.padding(vertical = 4.dp))
-                apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.take(4).forEach {
+                val found = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
+                found.take(SHOWN_APPS).forEach {
                     Box(Modifier.fillMaxWidth().pressable { app = it.packageName; more = false }.padding(vertical = 14.dp)) {
                         Text(it.label, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
                     }
                 }
+                val more = found.size - SHOWN_APPS
+                if (more > 0) Note("$more more. Search by name to find yours.", Modifier.padding(vertical = 8.dp))
             }
             Spacer(Modifier.height(20.dp))
             Segmented(listOf(HandleType.NAME to "Name", HandleType.PHONE to "Number", HandleType.USERNAME to "Username"), type, { type = it; if (it == HandleType.PHONE) value = value.filterNot(Char::isLetter).trim() })
@@ -985,7 +1004,10 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 keyboard = if (type == HandleType.PHONE) KeyboardType.Phone else KeyboardType.Text,
             )
             if (type == HandleType.PHONE) {
-                if (value.isNotBlank() && value.count(Char::isDigit) < 7) Note("A number needs at least 7 digits.", Modifier.padding(bottom = 8.dp))
+                if (value.isNotBlank() && value.count(Char::isDigit) < 7) {
+                    Note("A number needs at least 7 digits.")
+                    Spacer(Modifier.height(8.dp))
+                }
                 Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
             }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
@@ -995,6 +1017,33 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                     if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
                     onAdd(Handle(app, type, clean))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A plate and the underlined words after it. When the words don't fit beside it they go below, pulled out by
+ * [TextReach] so that they start on the same edge as the plate.
+ */
+@Composable
+private fun PlateThenWords(modifier: Modifier, plate: @Composable () -> Unit, words: @Composable () -> Unit) {
+    Layout({ Box { plate() }; Box { words() } }, modifier.fillMaxWidth()) { (a, b), constraints ->
+        val loose = constraints.copy(minWidth = 0)
+        val first = a.measure(loose)
+        val second = b.measure(loose)
+        val gap = 12.dp.roundToPx()
+        if (first.width + gap + second.width <= constraints.maxWidth) {
+            val height = maxOf(first.height, second.height)
+            layout(constraints.maxWidth, height) {
+                first.placeRelative(0, (height - first.height) / 2)
+                second.placeRelative(first.width + gap, (height - second.height) / 2)
+            }
+        } else {
+            val below = first.height + 8.dp.roundToPx()
+            layout(constraints.maxWidth, below + second.height) {
+                first.placeRelative(0, 0)
+                second.placeRelative(-TextReach.roundToPx(), below)
             }
         }
     }

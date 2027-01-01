@@ -25,8 +25,9 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
    something just changed.
 7. **No cord, no socket, where nothing connects.** The cord is for Home, the Inbox, a person, the vault, setup and banners. The ring round the
    camera is drawn only on a page where a cord leaves it, and goes as the cord scrolls away. A choice is an open ring that fills with a tick, not a socket.
+   The one exception is Settings' switchboard, because there the choice is where a cord goes.
    **Loud where somebody is connected right now, quiet everywhere else.** The full cord, thick with light and shadow, is for Home, a banner, the
-   private animations, Welcome and the top of a person's page. A cord that only passes through (Inbox lanes, the vault, setup's steps) is one
+   private animations, Welcome, the switchboard and the top of a person's page. A cord that only passes through (Inbox lanes, the vault, setup's steps) is one
    flat thin line, `drawPassing`, 3.5 to 4 dp.
 8. **Both edges are 24 dp** (`Side`). Everything that isn't a cord ends there. Beside lanes text starts at
    76 dp, or 72 dp beside a single one. On Home it ends at `Patch.Room`, clear of the bundle.
@@ -78,7 +79,7 @@ A row is a semibold title and, if it needs one, a `Detail` of a few words under 
 No full stop, and nothing the title already says.
 
 Names go through `NameText`: narrower first, then two lines broken between words, then whole words dropped from the end with dots after
-a letter or figure. If the first word alone is too wide it goes down to titleLarge, and only past that is a word cut. It is read aloud whole.
+a letter or figure. If the first word alone is too wide it goes down to titleLarge, and only past that is a word cut. A bracket the cut would leave open goes with it. It is read aloud whole.
 Times sit at the right edge through `Time`, on the name's first line however long the name is; above text scale 1.15 they go under the message, in `sub`.
 No italics, no capitals, no coloured words.
 
@@ -106,9 +107,11 @@ different kinds, never between rows.
 | `Sheet`, `Confirm` | Panel from the bottom edge | |
 | `Face(contact, size)` | A plug end on, with symbol or initial | The app's own symbols are drawn in `Rubber`; an emoji he typed stays an emoji. A group is two equal plugs with a gap. A phone number shows its last two digits. 28 dp is the smallest with a mark |
 | `symbolPath`, `SymbolMark`, `drawSymbol` | The app's symbols as flat marks, from the same lines the cord draws | reads down to 17 dp |
-| `AppIcon(package, name, size)` | Another app's real icon, loaded once, off the main thread | its first letter if the app is gone |
+| `AppIcon(package, name, size)` | Another app's real icon, loaded once, off the main thread, all of them ahead of the pages that list them | its first letter if the app is gone |
 | `LocalInstalledApps` | Every app that can be opened, already loaded. Never call `launchableApps()` in composition | |
-| `SocketMark` | Socket alone; `covered` adds the steel shutter, `open` slides it up | |
+| `SocketMark` | Socket alone; `covered` adds the lock, `open` slides it up | |
+| `drawShutter` | The one lock: a steel cover with a raised rim and a lower shadow line, over a socket, with a keyhole. Home's small lock, the vault's door (140 dp) and the no-screen-lock page are all this | shut, sliding up |
+| `Switchboard` | Everyone else on Settings, see below | side by side, stacked |
 | `rememberPatch`, `patch`, `patchSocket` | Home's cords in one layer: one path per person, camera to socket | `plugged` false leaves the plug hanging beside its socket; `group` is a three-strand ribbon; `crowded` 0..1 lets `Strangers` out |
 | `rememberLanes`, `singleLane`, `lanePage`, `LaneRow` | Cords down the left of a page, each one thin path from the camera to the bottom; faces sit on them as stops | three at most |
 
@@ -132,6 +135,7 @@ other backing: nothing may tint or dim the app behind.
   centred hole, cords come from the middle of the top edge.
 - Tab pages end at the bar, so nothing scrolls under it. Leave `TabBarSpace` under the last row. Other
   pages handle the navigation inset themselves (`navigationBarsPadding`).
+- On its side, pages and the tab bar keep clear of the cut-out and the buttons at left and right; the board and a sheet's scrim run under them.
 - A page that scrolls puts `coverStatusBar { pixels }` outside the scroll. Pages dissolve into it and into the tab bar
   over 16 dp; a page with its own fixed bar does the same.
 - Going into a page pulls it in from the right, going back lets it out. Tabs slide in the order of the bar.
@@ -183,7 +187,8 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
 **Editor.** What the guard needs is open; the rest is two closed lines.
 1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.
-3. "Chats that reach you as Rahul": the links, "Link a recent chat", "Type it in". With none linked this section says
+3. "Chats that reach you as Rahul": the links, "Link a recent chat", "Type it in". A person with nothing linked is offered groups too, and
+   ticking one makes it a group; with a chat linked, or for a private person, only people are listed. With none linked this section says
    "Link a chat, so the guard knows it's them", once. It is the only place that says it.
 4. A closed line "When they write", with the current choices as its value ("Phone's own, Double"). Opens in place to
    sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
@@ -195,7 +200,7 @@ groups choose between Marble, Cat and Sloth; private people between Plug in, Win
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
-**Vault.** Locked: a white cord from the camera in one wide curve to a plug under a big closed cover. The cover is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
+**Vault.** Locked: a white cord from the camera in one wide curve into a plug at the side of the big closed lock. The lock is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
 camera down the page, coming round below Back, name under that with the face on the lane, messages beside it as plain text with their time, newest at the
 bottom, day headings between. No bubbles. A few messages start under the name; more than a screenful opens at the newest.
 
@@ -213,7 +218,13 @@ haven't moved, and it says "Only people you pick can reach you". The three have 
 One row per app: its real icon, its name in headlineLarge, how many as a large figure at the right edge where Home has its sockets, and the newest line under it. Opening a row lists its chats.
 Emptying it is one tap, and can be undone for a few seconds.
 
-**Settings.** Plain. `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
+**Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
+no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
+drawing: a phone's shade with two quiet rows, and a steel box of messages. The cord is plugged into the chosen one; a tap on a plate
+lifts the plug out and into its socket in 250 ms (at once with reduced motion). Title, one line and a tick say the same without the
+picture; each whole plate is one radio button. Above text scale 1.15, or under 300 dp of width, the plates stack and the cord runs
+down a lane at their left into the side of the socket. It never crosses words.
+The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
 **Allowed apps**: the allowed ones first under their own heading with a tick, then everything else. Each row: real icon at 36 dp, name, ring. The line on top counts them.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
@@ -227,10 +238,12 @@ cord, which goes into a socket on the plate's left.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.
-- In: the plate is there on the first frame, already hung on its cord; it falls the last 10 dp and swings once around the camera, 1.5° at
-  most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
-- The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge tapers off in the
-  first few dp on the plate.
+- In: the plate is there on the first frame, already hung on its cord; it falls the last 5 dp and swings once around the camera, 0.3°
+  at most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
+- It stays 5 s (9 s pulled open, 2.5 s with others waiting), longer if the phone's accessibility timeout asks for it. TalkBack is
+  offered "Open chat" and "Dismiss".
+- The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge stops where the
+  plate's rim begins.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
   2 to 4 dp between name and message.
 - How it arrives is chosen per person or group. Name and message are there from the plate's first frame in all three; only the face takes its time.
@@ -238,11 +251,12 @@ cord, which goes into a socket on the plate's left.
 | Called | What happens | A group | Again within 3 minutes |
 |---|---|---|---|
 | Marble (everyone, until changed) | The face rolls out of the camera along the plate's edge pulling its cord, drops into the socket by 0.6 s and rattles to rest. The plate leans 1° at most | Two faces, one after the other | Only the drop |
-| Cat | A cat in their colour looks over the plate, pushes the face, looks at you, and pushes it off the edge into its socket by 0.9 s. It stays, pleased, and ducks when the banner leaves. The cord is its tail, along the edge from the camera to the cat | Each push gets rid of one face | It is done already and just comes up |
-| Sloth | The plate comes down as always with a sloth holding on below. It waves once, slowly, and climbs up behind the plate by 1.7 s, claws last | Three of them | Only the claws, for a moment |
+| Cat | A cat in their colour looks over the plate. Its tail is the cord, joined to the camera and to the cat from the first frame. It bats the cord and the cord answers; then the face goes into its socket on the cord and the cat stays, pleased | A face for each push | It is done already and just comes up |
+| Sloth | The sloth hangs by its claws from the cord itself, between camera and plate. The cord sags where it holds on; it waves once, slowly, goes back along the cord into the camera by 1.7 s, and the cord springs back. The plate hangs 30 dp lower to give it room, and stays there, so the words never move | Three of them, one to a cord | Only the claws on the cord, for about 400 ms |
 
-- Nothing may pass over the clock. Whoever is drawn outside the plate has a white edge, so they hold on any app.
-- The sloth hangs over the app in use, so it has its own window that takes no touches, at the strength the system allows for that. The window goes when it has climbed up.
+- Nothing may pass over the clock: everything keeps 4 dp clear of it while a banner arrives and rests. Whoever is drawn outside the
+  plate has a white edge, so they hold on any app.
+- Every banner is one window; nothing of it hangs over the app outside that.
 - Reduced motion: the finished picture at once.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
@@ -265,9 +279,10 @@ The symbols the app offers are drawn by hand as one line each; `Symbols.kt` hold
 and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
 and only kept if the outline bends in enough to be recognised (a bolt, a guitar, a key). Most animals and round things are
 lumps in outline, and get the loop.
-Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. The system holds the animation at 80% opacity but not the resting
-piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
-so that over black it lands near the real one.
+A cord bends and never folds: no kink at a plug's boot, where a turn begins or where a tail leaves it, on any frame. The steel tip
+points along the last cord width of line. Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. It plays at full strength in a plain
+window like every other banner's. A see-through one that let touches past was at times not seen at all on a phone, so for the second or
+two it plays the app underneath does without touches there.
 
 Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a
@@ -302,7 +317,9 @@ a comma, or put it elsewhere.
 | Apps that still ring | Allowed apps (on the row and as the page title) | may still ping, still allowed |
 | Everyone else, choice 1 | Leave in the shade | Keep silently |
 | Everyone else, choice 2 | Move to the Quiet box | Tuck away |
-| Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in) | Tap to peek |
+| Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in, and Settings says so. The editor's "Play it at the top" plays the chosen animation anyway) | Tap to peek |
+
+A field's label is spoken beside what is typed, never in place of it, and name fields ask the keyboard not to learn.
 
 Spoken labels stay as they are (tests and habits rely on them): "Guard", "Edit <name>", "Open private
 messages", "Add someone", "Inbox tab", "Back", "Name", "Close", "Private message".

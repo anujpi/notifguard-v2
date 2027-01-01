@@ -1,11 +1,6 @@
 package com.anuj.notifguard.overlay
 
-import android.content.Context
-import android.hardware.input.InputManager
-import android.os.Build
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.lerp
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.theme.CordColors
 
@@ -28,10 +23,3 @@ val PrivateStyle.durationMillis: Int
         PrivateStyle.CAT -> LONE_CAT
         PrivateStyle.SLOTH -> LONE_SLOTH
     }
-
-/** How strongly the system lets the animation show over another app: less than full from Android 12. */
-internal fun Context.heldAlpha(): Float =
-    if (Build.VERSION.SDK_INT >= 31) getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch else 1f
-
-/** A little lighter, so that held at [alpha] over a dark app it lands near the real colour. */
-internal fun CordColors.lit(alpha: Float) = CordColors(lerp(base, Color.White, 1 - alpha))

@@ -1,6 +1,8 @@
 package com.anuj.notifguard.service
 
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.RawMessage
+import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
@@ -428,6 +430,25 @@ class PipelineTest {
         assertTrue(reason, reason.endsWith("ms. On screen: 42 ms"))
     }
 
+    /** The shape of a real one: a fifth unread message in one Instagram chat, some time after the others, which showed only the spot by the camera. */
+    @Test
+    fun `the log says what became of a private animation`() {
+        val rig = Rig(linked) { it.copy(debugLogging = true) }
+        val start = 1_000_000L
+        val times = listOf(0L, 458_640, 470_252, 481_703, 560_259).map { start + it }
+        fun update(n: Int) = instagram("Priya N", times[n - 1] + 11_627).copy(
+            onlyAlertOnce = true, template = "MessagingStyle",
+            messages = times.take(n).mapIndexed { i, t -> RawMessage("m$i", t, RawPerson("Priya N")) },
+        )
+        for (n in 1..4) assertTrue(rig.postRaw(update(n)))
+        rig.firstFrame = CompletableDeferred(126L)
+        rig.animation = CompletableDeferred("Animation: 96 pictures in 1610 ms, never seen on the screen")
+        assertTrue(rig.postRaw(update(5)))
+        assertEquals("every one of them gets its animation", 5, rig.banners.size)
+        val reason = rig.log().map { it.reason }.single { "Animation" in it }
+        assertTrue(reason, "On screen: 126 ms" in reason && reason.endsWith("Animation: 96 pictures in 1610 ms, never seen on the screen"))
+    }
+
     private val linked = PRIYA.copy(handles = listOf(Handle(AppNames.INSTAGRAM, HandleType.NAME, "Priya N")))
 
     private fun instagram(title: String, time: Long, sender: String = "60000000001") = RawNotification(
@@ -526,6 +547,92 @@ class PipelineTest {
         rig.post(line(3, 1_000_500, name = "Roomie"))
         assertEquals(1, rig.banners.size)
         assertEquals("hey", rig.box(Box.VAULT).single().text)
+    }
+
+    private val lidRoommate = Contact(name = "Roomie", tier = Tier.PRIVATE, handles = listOf(Handle(AppNames.WHATSAPP, HandleType.SHORTCUT_ID, roommateJid)))
+
+    @Test
+    fun `as many messages as last time is still a new one, later or from somebody else`() {
+        val rig = Rig(lidRoommate)
+        rig.post(line(2, 1_000_000, name = "Roomie"))
+        rig.post(line(2, 1_000_000 + 3_600_000, name = "Roomie"))
+        assertEquals(2, rig.banners.size)
+        rig.post(line(3, 5_000_000, name = "Stranger", jid = "65500000000002@lid"))
+        rig.post(line(3, 5_020_000, name = "Roomie"))
+        assertEquals(3, rig.banners.size)
+        assertEquals(3, rig.box(Box.VAULT).size)
+    }
+
+    @Test
+    fun `a second quick message that only the line tells of is not taken for the first`() {
+        val rig = Rig(lidRoommate)
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        rig.post(line(3, 1_000_200, name = "Roomie"))
+        rig.post(line(4, 1_002_000, name = "Roomie"))
+        assertEquals(2, rig.banners.size)
+        assertEquals(2, rig.box(Box.VAULT).size)
+    }
+
+    @Test
+    fun `the words replace the line that came just before them`() {
+        val rig = Rig(lidRoommate)
+        rig.post(line(3, 999_000, name = "Roomie"))
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        assertEquals("hey", rig.box(Box.VAULT).single().text)
+        assertEquals(1, rig.banners.size)
+    }
+
+    @Test
+    fun `her writing in a group is not her writing to him`() {
+        val rig = Rig(lidRoommate.copy(handles = lidRoommate.handles + Handle(AppNames.WHATSAPP, HandleType.NAME, "Roomie")))
+        assertFalse(rig.post(line(3, 1_000_000, name = "Roomie", jid = "120363000000000001@g.us")))
+        assertTrue(rig.banners.isEmpty() && rig.box(Box.VAULT).isEmpty())
+    }
+
+    @Test
+    fun `in a group hidden for her, somebody else writing next brings nothing back and is not taken for her`() {
+        val rig = Rig(Contact(name = "Roomie", tier = Tier.PRIVATE, includeGroups = true, handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Roomie"))))
+        val first = com.anuj.notifguard.core.RawMessage("secret", 1_000, com.anuj.notifguard.core.RawPerson("Roomie"))
+        val next = com.anuj.notifguard.core.RawMessage("ok", 9_000, com.anuj.notifguard.core.RawPerson("Kabir"))
+        fun gang(vararg m: com.anuj.notifguard.core.RawMessage) = com.anuj.notifguard.core.RawNotification(
+            key = "k", packageName = AppNames.WHATSAPP, category = "msg", postTime = m.last().time, title = "Gang", conversationTitle = "Gang",
+            isGroupConversation = true, messages = m.toList(), text = m.last().text,
+        )
+        assertTrue(rig.post(gang(first)))
+        assertTrue(rig.post(gang(first, next)))
+        assertEquals(1, rig.banners.size)
+        assertEquals(setOf("secret", "ok"), rig.box(Box.VAULT).map { it.text }.toSet())
+    }
+
+    @Test
+    fun `whatever leaves the shade is kept, without words or with the same words again`() {
+        val rig = Rig(Contact(name = "Roomie", tier = Tier.PRIVATE))
+        fun plain(text: String?, at: Long) = com.anuj.notifguard.core.RawNotification(
+            key = "k", packageName = AppNames.TELEGRAM, category = "msg", postTime = at, title = "Roomie", text = text, onlyAlertOnce = true,
+        )
+        assertTrue(rig.post(plain(null, 1_000)))
+        assertTrue(rig.post(plain("ok", 10_000)))
+        assertTrue(rig.post(plain("ok", 12_000)))
+        assertTrue(rig.post(plain("ok", 310_000)))
+        assertEquals(listOf("ok", "ok", "New message"), rig.box(Box.VAULT).map { it.text })
+        assertEquals(3, rig.banners.size)
+    }
+
+    @Test
+    fun `the log hides whoever the line is about, under any name`() {
+        val rig = Rig(lidRoommate) { it.copy(debugLogging = true) }
+        rig.post(line(3, 1_000_000, name = "Real Name"))
+        val logged = rig.log().single().raw.toString()
+        assertTrue(logged, "Real Name" !in logged && roommateJid !in logged)
+    }
+
+    @Test
+    fun `opening one app's chat leaves the other app's messages unread`() {
+        val rig = Rig(lidRoommate.copy(handles = lidRoommate.handles + Handle(AppNames.INSTAGRAM, HandleType.NAME, "Roomie")))
+        rig.post(Fake.instagram("Roomie", "reel"))
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        (rig.banners.last() as Banner.Private).onOpen()
+        assertEquals(listOf("reel"), rig.box(Box.VAULT).filter { !it.read }.map { it.text })
     }
 
     @Test

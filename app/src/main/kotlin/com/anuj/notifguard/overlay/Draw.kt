@@ -195,7 +195,15 @@ internal fun DrawScope.drawDraw(progress: Float, s: Stage, colors: CordColors) {
     if (head < POINTS - 1 || s.shape == null) {
         val hx = strand.at(strand.x, head)
         val hy = strand.at(strand.y, head)
-        drawTip(hx, hy, hx - strand.at(strand.x, head - 2f), hy - strand.at(strand.y, head - 2f), stroke.width)
+        // It points along the last cord width of line: the last point alone would leave it hanging under a sharp corner.
+        var back = head
+        var long = 0f
+        while (back > 0f && long < stroke.width) {
+            val next = maxOf(back - 1f, 0f)
+            long += hypot(strand.at(strand.x, back) - strand.at(strand.x, next), strand.at(strand.y, back) - strand.at(strand.y, next))
+            back = next
+        }
+        drawTip(hx, hy, hx - strand.at(strand.x, back), hy - strand.at(strand.y, back), stroke.width)
     }
     drawHole(s)
 }
