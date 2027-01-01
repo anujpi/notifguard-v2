@@ -4,6 +4,7 @@ Built and ready to try on the phone. Every part of PLAN.md is in the code. What 
 has been checked; the list under "Check on the phone" is what's left.
 
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
+How it looks and why: DESIGN.md.
 
 ## What works
 
@@ -11,13 +12,13 @@ New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 - One person linked across apps by name, number, username or chat id. Link by tapping recent senders.
 - Banners: person, or group with its real name plus who wrote.
 - One private person: removed from the shade, no sound, secret vibration, own animation at the top
-  (Afterglow, Heartbeat or Stardust), messages in a vault behind fingerprint or PIN.
-- Everyone else: silent, or tucked away into the quiet box.
-- Setup guide, inbox, settings, apps that may still ping, quick settings tile, debug log with export.
+  (Plug in, Pluck or Draw), messages in a vault behind fingerprint or PIN.
+- Everyone else: silent, left in the shade or moved to the Quiet box.
+- Setup guide, inbox, settings, allowed apps, quick settings tile, debug log with export.
 
 ## How it was tested
 
-- 228 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 264 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.

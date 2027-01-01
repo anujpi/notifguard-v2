@@ -51,7 +51,7 @@ DND, silent and vibrate modes are respected.
 
 **Private person.** Her name appears nowhere outside the vault: the People screen shows a neutral
 "Private" row until unlocked with fingerprint/PIN. The vault and its editor are `FLAG_SECURE`.
-Overlay reveal setting: *animation only*, *tap to peek* (default) or *show message*. The debug log
+Overlay reveal setting: *animation only*, *tap to read* (default) or *show message*. The debug log
 masks her text and name while keeping its shape.
 
 ## 3. Architecture

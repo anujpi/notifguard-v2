@@ -194,8 +194,8 @@ and nothing makes a sound.
 | Groups by their real name | Our own banner shows group, sender and text. Android doesn't let us edit WhatsApp's row in the shade | `Banner.Group`, `CapsuleBanner` |
 | Hide one person | Cancel at once, keep the text in the encrypted vault, open it with fingerprint or PIN. Screens and overlays with her on them can't be screenshotted (`FLAG_SECURE`) | `DefaultGuardEngine`, `VaultLock`, `PrivateMentions` |
 | Not leak her by accident | Summaries naming her go too, the debug log masks her, old messages move to the vault when you mark her private | `Redactor`, `hideHistory` |
-| Her animation | A see-through window above other apps. Each frame is drawn by hand on a canvas from one number, the time since it started | `Afterglow`, `Heartbeat`, `Stardust` |
-| Touches still reach the app below | The light sits in a window that takes no touches. Only the small orb can be tapped | `OverlayBannerPresenter` |
+| Her animation | A see-through window above other apps. Each frame is drawn by hand on a canvas from one number, how far through it is | `PlugIn`, `Pluck`, `Draw` |
+| Touches still reach the app below | The animation runs in a window that takes no touches. Only the small piece of cord it leaves by the camera can be tapped | `OverlayBannerPresenter` |
 
 ## 9. The screens
 
@@ -208,7 +208,7 @@ val stored by remember(graph) { graph.repository.messages(Box.INBOX) }.collectAs
 ```
 
 This line, from `InboxScreen.kt`, connects the database to the screen. `ui/theme` has colours and fonts, `ui/components`
-the shared pieces such as the orb, `ui/screens` one file per screen, and `NotifGuardApp.kt` the
+the shared pieces such as cords, plugs and switches, `ui/screens` one file per screen, and `NotifGuardApp.kt` the
 routes between them.
 
 ## 10. Tests
@@ -240,5 +240,6 @@ private person is masked, other people's messages are not.
 | An app whose notifications are read wrong | `DefaultNotificationParser`, with an exported sample |
 | A new field on a contact | `Contact` in `Model.kt`, with a default value. It lives in the encrypted JSON, so no migration |
 | A new column or table | `GuardDatabase.kt`: raise `version`, add a `Migration` |
+| How anything looks or is worded | Read DESIGN.md first |
 | Colours, fonts | `ui/theme/Theme.kt` |
-| Her animations | `overlay/Afterglow.kt`, `Heartbeat.kt`, `Stardust.kt` |
+| Her animations | `overlay/PlugIn.kt`, `Pluck.kt`, `Draw.kt` |

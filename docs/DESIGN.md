@@ -56,10 +56,10 @@ scripts fall back to the phone's font.
 | headlineLarge | 31 / 34 narrow bold | Names on Home |
 | headlineMedium | 23 / 27 narrow bold | Section and sheet titles, a step's title |
 | titleLarge | 22 / 26 narrow bold | Sender in a list, name on a banner |
-| titleMedium | 18 / 23 semibold | Row titles |
-| bodyLarge | 17 / 23 | A message being read: Inbox, vault, banner |
-| bodyMedium | 15.5 / 21 medium | Notes, details (`Note`) |
-| bodySmall | 14.5 / 19 medium, tabular | Times and app names (`Time`) |
+| titleMedium | 18.5 / 24 semibold | Row titles |
+| bodyLarge | 18.5 / 25 | A message being read: Home, Inbox, banner. The vault sets it at 21 / 28 |
+| bodyMedium | 16.5 / 22 medium | Notes, details (`Note`) |
+| bodySmall | 15.5 / 20 medium, tabular | Times and app names (`Time`) |
 | labelLarge | 17 / 22 bold | Buttons, segments, tabs |
 | labelMedium | 16 / 20 semibold | Chips |
 
@@ -75,9 +75,9 @@ different kinds, never between rows.
 |---|---|---|
 | `GuardLever` | The guard switch, 96x54, with its own words | on, off |
 | `SmallLever`, `ToggleRow` | On/off for a setting | off loses its white cap |
-| `PlugChoice` | Pick one of several: one white plug that moves between sockets | option with detail, disabled |
+| `PlugChoice` | Pick one of several: one white plug that moves between sockets | chosen is bold with a full socket and its cord; the rest step back: `sub`, small socket |
 | `SocketCheck` | Checkbox | empty socket, white plug with a tick |
-| `Segmented` | Two or three options side by side, white plate on the chosen one | disabled option shows a lock |
+| `Segmented` | Two or three options side by side, white key inside the frame on the chosen one | disabled option shows a lock |
 | `Chip` | Filters, and small sets that wrap | selected is a white plate; `dot` adds a person's colour |
 | `PlateButton` | SOLID, LINE, DANGER | pressed goes down 3 dp; disabled is an outline with readable text |
 | `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub` |
@@ -85,8 +85,8 @@ different kinds, never between rows.
 | `Alert` | Yellow plate: what is wrong, and one button | |
 | `Empty` | Empty socket, what will fill it, the button that gets there | left aligned like everything else |
 | `Sheet`, `Confirm` | Panel from the bottom edge | |
-| `Face(contact, size)` | A plug end on, with symbol or initial | groups have two more plugs behind. 28 dp is the smallest with a letter |
-| `PlugAndCord` | Socket with a cord coming in from the right edge | `inserted = false`: pulled out, resting beside it |
+| `Face(contact, size)` | A plug end on, with symbol or initial | groups have two more plugs behind. A phone number shows its last two digits. 28 dp is the smallest with a letter |
+| `PlugAndCord` | Socket with a cord coming in from the right edge | `IN`; `OUT`: pulled, resting beside it; `NONE`: small empty socket, for the quiet part of a long list. `group` has three thin cords |
 | `SocketMark` | Socket alone; `covered` adds the steel shutter, `open` slides it up | |
 | `cordFan` | Home: cords from the camera off the right edge | `crowded` 0..1 lets everyone else's out |
 | `Lanes`, `lanePage`, `LaneRow` | Cords down the left of a page, messages as stops | `only` dims the rest |
@@ -102,7 +102,7 @@ read animated values there, not in composition.
 
 `drawPlug(at, colors, unit, degrees, seated)`: `at` is the socket's centre, one unit is usually 1 dp, tip
 points left at 0°, up at 90°, right at 180°. The cord starts `TAIL` units behind and is `TAIL_WIDTH` units
-thick. For cords over other apps pass `halo = Color.White`; it is a thin clear edge, and there is no
+thick. For cords over other apps pass `halo = Color.White`, and draw a plug once with it, then the cord, then the plug without; it is a thin clear edge, and there is no
 other backing: nothing may tint or dim the app behind.
 
 ## 4. Frame
@@ -113,7 +113,7 @@ other backing: nothing may tint or dim the app behind.
   pages handle the navigation inset themselves (`navigationBarsPadding`).
 - A page that scrolls puts `coverStatusBar { scrolled }` outside the scroll.
 - Going into a page pulls it in from the right, going back lets it out. Tabs slide in the order of the bar.
-- The bar: Home, Inbox, Settings, in words, and a white plug above the current one.
+- The bar: Home, Inbox, Settings, in words, and a white plug pushed into the bar above the current one. It stays inside the bar.
 
 ## 5. Screens
 
@@ -132,18 +132,20 @@ Quiet box line.
  Add someone                ( + )
  5 messages in the Quiet box        >
 ```
-- First name row no lower than 300 dp. People are ordered by latest message, then by when they were added.
+- First name row no lower than 330 dp on a 384 dp wide phone. People are ordered by latest message, then by when they were added.
 - Unread: message in ink and semibold, time strong. Read: message in `sub`. No dots.
-- Someone switched off: plug pulled out (`inserted = false`), and "Switched off" where the message goes.
+- Someone switched off: plug pulled out (`OUT`), and "Switched off" where the message goes.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Text scale above 1.15, or a screen under 360 dp: the fan gets its own band, 40 to 110 dp from the top, and
   the sentence starts under it at full width. Same with cords for six people.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
 - Guard off: yellow, `crowded` goes to 1. His own people stay plugged in; the rest join them.
 - Not guarding though the switch is on (`!access.guards`): yellow, "Everyone can reach you". In place of the
-  lever: why, and a Fix button. Nothing on the screen may claim the guard is on.
+  lever: "The guard can't work" (access was never given) or "The guard stopped" (Android cut it off), the
+  reason, and Fix. Nothing on the screen may claim the guard is on.
 - Banners blocked only: green, with an `Alert` above the people.
-- No people: lever, then `Empty` with a filled "Add someone". Private and the Quiet box line stay.
+- No people: one spare white cord from the camera, and its plug hanging loose beside a big empty socket, next to
+  "Pick who can reach you" and a filled "Add someone". Private and the Quiet box line stay.
 
 **Inbox.** `lanePage`; title, Quiet box link and filters start at 104 dp, filters scroll off the right edge.
 Each message is a `LaneRow` with the sender's `Face` at 32 dp. Name and time, message in bodyLarge, then the
@@ -164,10 +166,11 @@ Day headings in headlineMedium at the text edge. Long messages: up to 4 lines. E
 Private people get "On your screen" (the three animations, the preview, "Play it at the top") after 3. Save
 stays at the bottom edge, filled when there is something to save. Errors appear beside it as an `Alert`.
 
-**Vault.** Locked: a shutter 148 dp wide, closed, title "Private", one line, Unlock. Unlocking slides the
-shutter up. Open: one lane in their colour from the camera down the page, name at the top, messages beside
-it as plain text with their time, newest at the bottom, day headings between. No bubbles. Few messages sit at the
-bottom, near the thumb.
+**Vault.** Locked: a white cord from the camera goes out past the edge and back to a plug under a big closed
+cover. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the
+cover up. Open: one lane in their colour from the camera down the page, name at the top, messages beside
+it as plain text with their time, newest at the bottom, day headings between. No bubbles. A few messages
+start under the name; more than a screenful opens at the newest.
 
 **Setup.** One white cord from the camera down through a socket per step. Steps done are short and the cord
 runs through them; it ends plugged into the first step still open, and the later sockets are empty. Notification access
@@ -178,7 +181,8 @@ green with three cords, and "Set it up".
 **Quiet box.** Each chat has an empty socket at the left: not connected. Text starts at 72 dp.
 
 **Settings.** `PlugChoice` for each pick-one, `ToggleRow` for each on/off. Section titles in headlineMedium.
-**Allowed apps**: a white plug per allowed app, an empty socket for the rest (`SocketCheck`).
+**Allowed apps**: an allowed app is bold with a white cord in from the edge; the rest are `sub` with a small socket. The
+line on top counts them.
 **Debug log**: each entry starts with a mark for what happened to it: plugged, empty, or shutter; the reason is
 plain text. The detail page keeps its monospace, since it shows code.
 
@@ -204,7 +208,7 @@ ties a plain loop. He may choose any symbol himself.
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
 | AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
-| HEARTBEAT | Pluck | A cord is pulled tight across the top, plucked twice; the wave runs out to both edges and dies. 1.5 s, sharp | The cord hanging in a shallow curve under the camera |
+| HEARTBEAT | Pluck | A cord is pulled tight across the top, plucked twice; the wave runs out to both edges and dies. 1.5 s, sharp | The cord hung over the camera, one end longer than the other |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
 
 Three different endings, all inside the small handle window. Every frame has to look finished when
