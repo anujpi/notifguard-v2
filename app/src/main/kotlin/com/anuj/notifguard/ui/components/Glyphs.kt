@@ -18,12 +18,12 @@ import com.anuj.notifguard.ui.theme.GuardColors
 
 enum class Glyph { BACK, NEXT, PLUS, CLOSE, CHECK, LOCK, HOME, INBOX, SETTINGS, SEARCH, TRASH }
 
-/** Hairline icons on a 24 unit grid, so the app needs no icon pack. */
+/** Square-cut icons on a 24 unit grid, as heavy as the type beside them. */
 @Composable
 fun GlyphIcon(glyph: Glyph, modifier: Modifier = Modifier, tint: Color = GuardColors.Text, size: Dp = 22.dp) {
     Canvas(modifier.size(size)) {
         val u = this.size.width / 24f
-        val stroke = Stroke(1.7f * u, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val stroke = Stroke(2.5f * u, cap = StrokeCap.Butt, join = StrokeJoin.Miter)
         fun line(vararg p: Float) {
             val path = Path().apply {
                 moveTo(p[0] * u, p[1] * u)
