@@ -6,6 +6,9 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
+Version 1.1 is the redesigned app. Design work is paused after two reviewed rounds (scored 65.5, then
+76 out of 100, against 40 for the first look). Testing on the phone comes first.
+
 ## What works
 
 - Pick people and groups. Only they ping, each with their own sound, vibration and colour.
@@ -43,7 +46,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 1. **Strangers are silent.** Have someone not picked write on WhatsApp: no sound, no vibration.
    This relies on One UI honouring Android's mute request.
 2. **A picked person pings** once, with a banner. Tapping it opens the chat.
-3. **The private person**, phone unlocked: nothing in the shade, vibration, animation. Tap the light
+3. **The private person**, phone unlocked: nothing in the shade, vibration, animation. Tap the cord
    to read. Then the same locked: only a vibration, and the animation after unlock.
 4. **Vault** opens with fingerprint, locks when you leave, and is blank in recent apps and screenshots.
 5. **A group** shows its real name and who wrote.
@@ -66,7 +69,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## Defaults chosen
 
-- Private: never a sound, only vibration. Text shows after a tap on the light. One private person at most.
+- Private: never a sound, only vibration. Text shows after a tap on the animation. One private person at most.
 - If she writes in a picked group, the banner says "Someone" wrote it. She is hidden there too only
   if "groups too" is on for her.
 - A picked person writing in some other group doesn't ping, unless "groups too" is on.
@@ -77,11 +80,18 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## Git
 
-- All work is on one feature branch. If it is not on GitHub yet, push it with `git push -u origin HEAD`.
-- The GitHub repository is empty, so there is no `main` to open a PR against. Create it from the
-  first commit: `git push origin e3c73ba:refs/heads/main`, make it the default branch in the
-  repository settings, then open the PR.
-- The repository is public, so the commit email is visible to everyone.
+- All work is on one feature branch. The GitHub repository starts empty, so `main` has to be created
+  from the first commit before a PR can be opened:
+  `git push origin e3c73ba:refs/heads/main`, then push the feature branch, then open the PR.
+- If the repository is public, the commit email is visible to everyone.
+
+## When design work resumes
+
+- A third round was started and stopped halfway: a new Quiet box, a calmer Inbox top, editor and vault
+  fixes, and "Wind", a cord thrown twice round the camera, to replace Pluck. It is kept on the branch
+  `wip/design-round-3`. It is unfinished and untested, so don't merge it as it is.
+- Still open from the last review: the Inbox starts its messages too low, the Quiet box is plainer
+  than Home, Pluck has no good ending, and the vault's lock is too big.
 
 ## Notes for whoever resumes
 
