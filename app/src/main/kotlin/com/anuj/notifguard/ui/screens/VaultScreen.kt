@@ -25,11 +25,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -46,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
@@ -76,9 +73,7 @@ import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Face
-import com.anuj.notifguard.ui.components.Glyph
 import com.anuj.notifguard.ui.components.Heading
-import com.anuj.notifguard.ui.components.IconTap
 import com.anuj.notifguard.ui.components.LaneRow
 import com.anuj.notifguard.ui.components.Lanes
 import com.anuj.notifguard.ui.components.LocalCamera
@@ -90,6 +85,7 @@ import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.dissolve
 import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawPlug
@@ -182,38 +178,37 @@ private fun LockedDoor(
     }
 }
 
-private val DoorY = 248.dp
-private val DoorRadius = 78.dp
+/** The one thing on the page, so it takes the middle of it. */
+private val DoorY = 356.dp
+private val DoorRadius = 120.dp
 
 /** A cord from the camera, round in one wide curve to a plug whose socket is under a locked cover. */
 private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = composed {
     val camera = LocalCamera.current
     drawWithCache {
         val dp = 1.dp.toPx()
-        val unit = 1.9f * dp
+        val unit = 2.1f * dp
         val r = DoorRadius.toPx()
         val at = Offset(Side.toPx() + r, DoorY.toPx())
         // Set forward of the middle, or the cover would hide all of the plug.
-        val seat = Offset(at.x + 30 * dp, at.y)
+        val seat = Offset(at.x + 58 * dp, at.y)
         val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
         val shadow = CordStroke(TAIL_WIDTH * unit)
         val cx = camera.x.toPx()
         val cy = camera.y.toPx()
-        val far = size.width - 40 * dp
-        val turn = at.y - 88 * dp
-        val tail = seat.x + (TAIL + 2) * unit
+        val far = size.width - 34 * dp
+        val turn = at.y - 110 * dp
+        val tail = seat.x + (TAIL - 3) * unit
         val path = Path().apply {
             moveTo(cx, cy)
             cubicTo(cx + 4 * dp, cy + 72 * dp, far, cy + 40 * dp, far, turn)
-            cubicTo(far, turn + 52 * dp, far - (far - tail) * 0.45f, at.y, tail, at.y)
-            lineTo(seat.x + TAIL * unit, at.y)
+            cubicTo(far, turn + 70 * dp, far - (far - tail) * 0.35f, at.y, tail, at.y)
         }
         onDrawBehind {
             drawSocket(at, r, rim)
-            // The cord goes on over the plug's tail, so no edge shows where they meet.
             drawCordShadow(path, shadow)
-            drawPlug(seat, WhiteCord, unit, seated = true)
             drawCord(path, WhiteCord, stroke, lift = 0f)
+            drawPlug(seat, WhiteCord, unit, seated = true)
             drawShutter(at, r, rim, lift.value, socket = false)
         }
     }
@@ -240,16 +235,8 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         return
     }
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
-    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current)) {
-        // Back sits at the text edge, clear of the bend.
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = Lanes.Single - 12.dp, end = Side, top = 16.dp).heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconTap(Glyph.BACK, "Back", onClick = back)
-            Spacer(Modifier.weight(1f))
-            PlateButton("Edit", tone = ButtonTone.LINE) { go(Routes.editor(contact.id)) }
-        }
+    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
+        TopBar(back) { PlateButton("Edit", tone = ButtonTone.LINE) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
         val list = messages ?: return@Column
         if (list.isEmpty()) {
@@ -274,7 +261,7 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                 val older = list.getOrNull(i + 1)
                 Column {
                     if (older == null || dayOf(older.time) != dayOf(m.time)) {
-                        LaneRow(lanes, gutter = Lanes.Single) {
+                        LaneRow(lanes) {
                             Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
                         }
                     }
@@ -292,10 +279,10 @@ private fun Who(lanes: Lanes, contact: Contact) {
     val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     LaneRow(
         lanes,
-        Modifier.padding(top = 8.dp, bottom = 12.dp),
+        // Low enough for the cord to come round under Back.
+        Modifier.padding(top = 64.dp, bottom = 12.dp),
         stop = 0,
         stopAt = line / 2 + 2.dp,
-        gutter = Lanes.Single,
         faceSize = 44.dp,
         face = { Face(contact, 44.dp) },
     ) {
@@ -309,7 +296,7 @@ private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
     // The one page that is only for reading, so its words are larger than elsewhere.
     val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
     val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
-    LaneRow(lanes, stop = 0, stopAt = stopAt, gutter = Lanes.Single) {
+    LaneRow(lanes, stop = 0, stopAt = stopAt) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
             if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
             Text(m.text, style = type, color = LocalBoard.current.ink)

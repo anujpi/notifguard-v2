@@ -1,5 +1,11 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.composed
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -236,6 +242,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
             .border(2.dp, if (selected) board.ink else board.line, PlateShape)
             .selectable(selected, remember { MutableInteractionSource() }, null, role = role, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dot != null) Face(dot.cord, null, 14.dp, Modifier.padding(end = 0.dp))
@@ -288,11 +295,15 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     }
 }
 
+/** The second line of a row, a size under the first. */
 @Composable
-private fun RowText(title: String, detail: String?, modifier: Modifier = Modifier) {
+fun Detail(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = MaterialTheme.typography.bodySmall, color = LocalBoard.current.sub)
+
+@Composable
+fun RowText(title: String, detail: String?, modifier: Modifier = Modifier, strong: Boolean = true, color: Color = LocalBoard.current.ink) {
     Column(modifier) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-        if (detail != null) Note(detail)
+        Text(title, style = if (strong) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (detail != null) Detail(detail)
     }
 }
 
@@ -324,7 +335,8 @@ fun LinkRow(title: String, detail: String?, modifier: Modifier = Modifier, value
     ) {
         RowText(title, detail, Modifier.weight(1f))
         if (value != null) Text(value, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-        GlyphIcon(Glyph.NEXT, Modifier.padding(start = 6.dp), LocalBoard.current.sub, 20.dp)
+        // The arrow stops this far inside its box; the arrow is what has to end on the edge.
+        GlyphIcon(Glyph.NEXT, Modifier.padding(start = 6.dp).offset(x = 5.6.dp), LocalBoard.current.sub, 20.dp)
     }
 }
 
@@ -433,5 +445,37 @@ fun Empty(title: String, detail: String, modifier: Modifier = Modifier, action: 
         Heading(title)
         Note(detail, Modifier.padding(top = 4.dp).widthIn(max = 320.dp))
         if (action != null) PlateButton(action, Modifier.padding(top = 20.dp), onClick = onAction)
+    }
+}
+
+/** How far content takes to disappear into a fixed bar, so a line of text is never sliced. */
+val BarFade = 16.dp
+
+/**
+ * Fades a scrolling thing out at an edge that has more beyond it. It fades the content itself, not with a colour
+ * over it, so a cord running behind is left whole.
+ */
+fun Modifier.dissolve(top: () -> Boolean = { false }, bottom: () -> Boolean = { false }): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+        val fade = BarFade.toPx()
+        val from = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
+        val to = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - fade, size.height)
+        onDrawWithContent {
+            drawContent()
+            if (top()) drawRect(from, size = Size(size.width, fade), blendMode = BlendMode.DstIn)
+            if (bottom()) drawRect(to, Offset(0f, size.height - fade), Size(size.width, fade), blendMode = BlendMode.DstIn)
+        }
+    }
+
+/** The same for a page that ends above a fixed bar on its own board; cheaper, because nothing needs a layer. */
+fun Modifier.fadeIntoBoard(): Modifier = composed {
+    val ground = LocalBoard.current.ground
+    drawWithCache {
+        val top = size.height - BarFade.toPx()
+        val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, Offset(0f, top), Size(size.width, BarFade.toPx()))
+        }
     }
 }

@@ -168,7 +168,7 @@ object Demo {
     val log = listOf(
         DebugEntry(1, ago(4), raw, "picked-direct"),
         DebugEntry(2, ago(19), raw.copy(key = "2", title = "College Gang 🎓: Sneha Iyer", conversationTitle = "College Gang 🎓", isGroupConversation = true), "picked-group"),
-        DebugEntry(3, ago(200), raw.copy(key = "3", packageName = "in.swiggy.android", title = "Flat 50% off till midnight", messages = emptyList()), "others-silenced"),
+        DebugEntry(3, ago(200), raw.copy(key = "3", packageName = "in.swiggy.android", title = "Flat 50% off till midnight", messages = emptyList()), "silenced"),
         DebugEntry(4, ago(8), raw.copy(key = "4", title = PRIVATE_NAME), "secret-entry"),
     )
 

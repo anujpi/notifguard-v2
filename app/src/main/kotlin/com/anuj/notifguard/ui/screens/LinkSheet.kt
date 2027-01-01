@@ -1,25 +1,13 @@
 package com.anuj.notifguard.ui.screens
 
-import com.anuj.notifguard.ui.appLabel
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -36,15 +23,17 @@ import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.SeenSender
+import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.components.Field
-import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Heading
+import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
-import com.anuj.notifguard.ui.components.SocketCheck
+import com.anuj.notifguard.ui.components.RowText
 import com.anuj.notifguard.ui.components.Sheet
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.SocketCheck
+import com.anuj.notifguard.ui.components.dissolve
 import com.anuj.notifguard.ui.stamp
-import com.anuj.notifguard.ui.theme.LocalBoard
 
 /** Everyone who has written recently; ticking them is how identities are usually linked. */
 @Composable
@@ -91,16 +80,15 @@ fun LinkSheet(
                                 .heightIn(min = 56.dp).padding(horizontal = Side, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(sender.displayName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Note(
-                                    when {
-                                        linked -> "Already linked here"
-                                        owner != null -> "Also linked to ${owner.name}"
-                                        else -> stamp(sender.lastSeen)
-                                    },
-                                )
-                            }
+                            RowText(
+                                sender.displayName,
+                                when {
+                                    linked -> "Already linked here"
+                                    owner != null -> "Also linked to ${owner.name}"
+                                    else -> stamp(sender.lastSeen)
+                                },
+                                Modifier.weight(1f),
+                            )
                             SocketCheck(on || linked, Modifier.padding(start = 16.dp))
                         }
                     }
@@ -119,22 +107,3 @@ fun LinkSheet(
         }
     }
 }
-
-/** How far content takes to disappear into a fixed bar, so a line of text is never sliced. */
-internal val BarFade = 16.dp
-
-/**
- * Fades a scrolling thing out at an edge that has more beyond it. It fades the content itself, not with a colour
- * over it, so a cord running behind is left whole.
- */
-internal fun Modifier.dissolve(top: () -> Boolean = { false }, bottom: () -> Boolean = { false }): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
-        val fade = BarFade.toPx()
-        val from = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
-        val to = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - fade, size.height)
-        onDrawWithContent {
-            drawContent()
-            if (top()) drawRect(from, size = Size(size.width, fade), blendMode = BlendMode.DstIn)
-            if (bottom()) drawRect(to, Offset(0f, size.height - fade), Size(size.width, fade), blendMode = BlendMode.DstIn)
-        }
-    }

@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -40,7 +39,6 @@ import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
 import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.clock
-import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Face
@@ -56,13 +54,14 @@ import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.lanePage
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.rememberLanes
-import com.anuj.notifguard.ui.theme.cord
+import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.discreet
 import com.anuj.notifguard.ui.mark
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,12 +92,8 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     // Not before the messages are in, or the lanes would be seen swapping places.
     val everyone = rememberLanes(if (stored == null) emptyList() else newest)
     // A lone lane stands where the nearest one did, so filtering moves neither the text nor the filters.
-    val lanes = if (chosen == null || people.size == 1) everyone else remember(chosen.id, chosen.aura) { Lanes(listOf(chosen.aura.cord), listOf(chosen.id, -1L)) }
-    val edge = when (people.size) {
-        0 -> Side
-        1 -> Lanes.Single
-        else -> Lanes.Gutter
-    }
+    val lanes = if (chosen == null || people.size == 1) everyone else remember(chosen.id, chosen.aura) { Lanes(listOf(chosen.aura.cord), listOf(chosen.id), Lanes.Gutter) }
+    val edge = if (bare) Side else lanes.gutter
     val list = rememberLazyListState()
 
     Box(
@@ -119,7 +114,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                     // Low enough that the bend of the cords passes above it.
                     Text(
                         "Inbox",
-                        Modifier.padding(start = edge, end = Side, top = if (bare) 28.dp else 60.dp, bottom = 8.dp),
+                        Modifier.padding(start = edge, end = Side, top = if (bare) 28.dp else 76.dp, bottom = 8.dp),
                         style = MaterialTheme.typography.displayMedium,
                         color = LocalBoard.current.ink,
                     )
@@ -154,7 +149,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                 }
                 items(messages, key = { it.id }) { m ->
                     val contact = contacts.firstOrNull { it.id == m.contactId }
-                    InboxRow(lanes, edge, m, contact, unread = !m.read || m.id in fresh) {
+                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh) {
                         graph.chats.open(m.notificationKey, m.packageName)
                         scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
                     }
@@ -168,7 +163,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
 private fun String.short() = if (length <= 18) this else take(16).trimEnd() + "…"
 
 @Composable
-private fun InboxRow(lanes: Lanes, edge: Dp, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
+private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val type = MaterialTheme.typography
     val top = 10.dp
@@ -180,7 +175,6 @@ private fun InboxRow(lanes: Lanes, edge: Dp, m: StoredMessage, contact: Contact?
         lanes,
         stop = if (lanes.cords.isEmpty()) null else lanes.of(m.contactId),
         stopAt = stopAt,
-        gutter = edge,
         face = {
             if (contact != null) Face(contact, 32.dp)
             else Face(WhiteCord, mark(m.senderName), 32.dp)

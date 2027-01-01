@@ -1,9 +1,13 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -83,7 +87,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -102,9 +105,11 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.service.waveform
 import com.anuj.notifguard.ui.PrivatePreview
 import com.anuj.notifguard.ui.VaultLock
+import com.anuj.notifguard.ui.components.BarFade
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Confirm
@@ -119,6 +124,7 @@ import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
+import com.anuj.notifguard.ui.components.RowText
 import com.anuj.notifguard.ui.components.Segmented
 import com.anuj.notifguard.ui.components.Sheet
 import com.anuj.notifguard.ui.components.Side
@@ -126,6 +132,7 @@ import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.ToggleRow
+import com.anuj.notifguard.ui.components.dissolve
 import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawPlug
@@ -150,8 +157,6 @@ private val contactSaver = Saver<Contact, String>(
     save = { Json.encodeToString(Contact.serializer(), it) },
     restore = { Json.decodeFromString(Contact.serializer(), it) },
 )
-
-private val symbols = listOf("🌙", "⭐", "🔥", "⚽", "🎮", "🌸", "🍀", "🎓", "🏏", "🎧", "🐱")
 
 /** The first whole emoji or letter of what was typed. */
 fun firstGrapheme(text: String): String? {
@@ -206,6 +211,8 @@ private fun Form(
         private && takenPrivate -> "Already one private contact"
         else -> null
     }
+    // Nothing to do down there until he changes something, or while something is missing.
+    val bar = dirty || problem != null
     val leave = { if (dirty && !saving) panel = Panel.DISCARD else back() }
     BackHandler(dirty && !saving && panel == Panel.NONE) { panel = Panel.DISCARD }
     val save: () -> Unit = {
@@ -350,24 +357,25 @@ private fun Form(
                         ) { change(draft.copy(enabled = it)) }
                         PlateButton("Delete", Modifier.padding(horizontal = Side).padding(top = 20.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                     }
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(32.dp).then(if (bar) Modifier else Modifier.navigationBarsPadding()))
                 }
                 BackBar(scroll, leave)
             }
-            Column(
-                Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
-            ) {
-                // When it can't save, the words say why; it is still found as "Save".
-                val missing = problem ?: "Nothing to save".takeIf { !dirty }
-                PlateButton(
-                    missing ?: "Save",
-                    Modifier.fillMaxWidth().semantics {
-                        contentDescription = "Save"
-                        if (missing != null) stateDescription = missing
-                    },
-                    enabled = missing == null,
-                    onClick = save,
-                )
+            AnimatedVisibility(bar, enter = expandVertically(moving(tween(200))), exit = shrinkVertically(moving(tween(160)))) {
+                Column(
+                    Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
+                ) {
+                    // When it can't save, the words say why; it is still found as "Save".
+                    PlateButton(
+                        problem ?: "Save",
+                        Modifier.fillMaxWidth().semantics {
+                            contentDescription = "Save"
+                            if (problem != null) stateDescription = problem
+                        },
+                        enabled = problem == null && dirty,
+                        onClick = save,
+                    )
+                }
             }
         }
 
@@ -597,14 +605,12 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
                 // Across to the right edge, down it, and round into the back of the plug.
                 val turn = y - 56 * dp
                 path.cubicTo(cx + 2 * dp, cy + 62 * dp, edge, cy + 12 * dp, edge, turn)
-                val tail = x + (TAIL + 2) * unit
+                val tail = x + (TAIL - 3) * unit
                 val bend = edge - tail
                 path.cubicTo(edge, turn + (y - turn) * 0.6f, tail + bend * 0.5f, y, tail, y)
-                path.lineTo(x + TAIL * unit, y)
-                // The cord goes on over the plug's tail, so no edge shows where they meet.
                 drawCordShadow(path, shadow)
-                drawPlug(Offset(x, y), colors, unit, seated = out.value < 0.3f)
                 drawCord(path, colors, stroke, lift = 0f)
+                drawPlug(Offset(x, y), colors, unit, seated = out.value < 0.3f)
             }
         },
     )
@@ -657,10 +663,7 @@ private fun HandleRow(handle: Handle, onRemove: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = Side, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(main, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Note(detail)
-        }
+        RowText(main, detail, Modifier.weight(1f))
         IconTap(Glyph.CLOSE, "Remove $main on $app", tint = LocalBoard.current.sub, onClick = onRemove)
     }
 }
@@ -734,14 +737,14 @@ private fun HangingCord(aura: Aura, on: Boolean, modifier: Modifier, onClick: ()
 private fun SymbolPicker(contact: Contact, onSelect: (String?) -> Unit) {
     val board = LocalBoard.current
     val selected = contact.symbol
-    var own by rememberSaveable { mutableStateOf(selected?.takeIf { it !in symbols }.orEmpty()) }
+    var own by rememberSaveable { mutableStateOf(selected?.takeIf { it !in suggestedSymbols }.orEmpty()) }
     val letter = contact.initial.ifEmpty { "Aa" }
     FlowRow(
         Modifier.padding(horizontal = Side).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        (listOf<String?>(null) + symbols).forEach { s ->
+        (listOf<String?>(null) + suggestedSymbols).forEach { s ->
             val on = s == selected
             Box(
                 Modifier.size(48.dp).clip(CircleShape).background(if (on) Color.Transparent else board.low)

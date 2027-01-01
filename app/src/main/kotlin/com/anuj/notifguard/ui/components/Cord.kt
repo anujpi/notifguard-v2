@@ -128,6 +128,8 @@ fun DrawScope.drawPlug(at: Offset, colors: CordColors, unit: Float, degrees: Flo
         drawPath(Plug.grip, colors.shade)
         drawPath(Plug.gripLit, colors.base)
         for (i in 0..2) drawRect(colors.shade, Offset(16f + i * 6f, -6f), Size(2f, 10f))
+        // A collar where the cord goes in, so cords of any width end in something.
+        drawRoundRect(colors.shade, Offset(50f, -7.5f), Size(5f, 15f), CornerRadius(1.5f))
     }
 }
 

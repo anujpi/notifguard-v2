@@ -166,7 +166,7 @@ class PeopleBehaviourTest {
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Add a name"))
         compose.tapLabel("Back")
         compose.tapLabel("Edit Rahul")
-        compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Nothing to save"))
+        compose.onNodeWithContentDescription("Save").assertDoesNotExist()
         compose.onNodeWithContentDescription("Name").performTextInput("x")
         compose.onNodeWithContentDescription("Save").assertIsEnabled()
     }

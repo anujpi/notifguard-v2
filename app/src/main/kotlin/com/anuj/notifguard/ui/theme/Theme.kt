@@ -122,7 +122,7 @@ val AnekTight = FontFamily(anek(700, 75f))
 private const val TABULAR = "tnum"
 
 /**
- * Four sizes, far enough apart that none is taken for another, and one small size for times.
+ * Four sizes, far enough apart that none is taken for another, and one small size for times and the second line of a row.
  * These six styles are all there is; the rest of Material's are left unset on purpose.
  */
 private val type = Typography(
@@ -131,7 +131,7 @@ private val type = Typography(
     titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
     titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
     bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 18.sp, lineHeight = 24.sp),
-    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR),
+    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR),
 )
 
 private val scheme = darkColorScheme(

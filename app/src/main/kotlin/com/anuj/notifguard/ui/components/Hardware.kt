@@ -206,14 +206,7 @@ fun <T> PickOne(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit, mo
                     .padding(horizontal = Side, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f).padding(end = 16.dp)) {
-                    Text(
-                        option.title,
-                        style = if (on) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                        color = if (option.enabled) board.ink else board.sub,
-                    )
-                    if (option.detail != null) Note(option.detail)
-                }
+                RowText(option.title, option.detail, Modifier.weight(1f).padding(end = 16.dp), strong = on, color = if (option.enabled) board.ink else board.sub)
                 SocketCheck(on, size = 28.dp)
             }
         }

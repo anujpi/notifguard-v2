@@ -214,12 +214,17 @@ private const val LooseY = 11f
  * The first is nearest the words. Up to five; with more people, four keep their own and the rest share one.
  */
 @Immutable
-class Lanes(val cords: List<CordColors>, private val ids: List<Long>) {
+class Lanes(
+    val cords: List<CordColors>,
+    private val ids: List<Long>,
+    /** Where text starts beside them; the nearest lane keeps its distance from it. */
+    val gutter: Dp = if (ids.size == 1) Single else Gutter,
+) {
     private val n = cords.size.coerceAtLeast(1)
     private val pitch: Dp = when (n) { 1, 2, 3 -> 20.dp; 4 -> 15.dp; else -> 11.5.dp }
     val width: Dp = when (n) { 1, 2, 3 -> 10.dp; 4 -> 8.dp; else -> 6.5.dp }
 
-    fun x(i: Int): Dp = (if (n == 1 && ids.size <= 1) Single else Gutter) - 28.dp - pitch * i
+    fun x(i: Int): Dp = gutter - 28.dp - pitch * i
 
     /** The lane they are on, or -1 for someone who was deleted since. */
     fun of(contactId: Long?): Int = ids.indexOf(contactId).coerceAtMost(cords.lastIndex)
@@ -247,9 +252,10 @@ fun singleLane(cord: CordColors, id: Long = 0) = Lanes(listOf(cord), listOf(id))
  * The lanes of a whole page: from the camera across to the left, then down to the bottom edge. Put it on
  * the page's box, behind the list, so the cords never end where the messages do.
  *
+ * @param drop how much lower than usual the bend comes, to clear something above it
  * @param scrolled pixels the page has moved up; the bend goes with it. Anything huge once it is off screen.
  */
-fun Modifier.lanePage(lanes: Lanes, camera: Camera, scrolled: () -> Float = { 0f }): Modifier = drawWithCache {
+fun Modifier.lanePage(lanes: Lanes, camera: Camera, drop: Dp = 0.dp, scrolled: () -> Float = { 0f }): Modifier = drawWithCache {
     val dp = 1.dp.toPx()
     val stroke = CordStroke(lanes.width.toPx(), StrokeCap.Butt)
     val cx = camera.x.toPx()
@@ -260,7 +266,7 @@ fun Modifier.lanePage(lanes: Lanes, camera: Camera, scrolled: () -> Float = { 0f
         for (i in lanes.cords.indices.reversed()) {
             val x = lanes.x(i).toPx()
             // The leftmost lane takes the highest road, so no two cross.
-            val road = cy + 64 * dp - (lanes.x(0) - lanes.x(i)).toPx() * 0.8f
+            val road = cy + 64 * dp + drop.toPx() - (lanes.x(0) - lanes.x(i)).toPx() * 0.8f
             val turn = road + 92 * dp
             path.rewind()
             if (turn > up) {
@@ -284,7 +290,6 @@ fun LaneRow(
     modifier: Modifier = Modifier,
     stop: Int? = null,
     stopAt: Dp = 24.dp,
-    gutter: Dp = Lanes.Gutter,
     faceSize: Dp = 30.dp,
     face: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
@@ -305,6 +310,6 @@ fun LaneRow(
         },
     ) {
         if (lane != null && face != null) Box(Modifier.offset(x = lanes.x(lane) - faceSize / 2, y = stopAt - faceSize / 2), content = face)
-        Box(Modifier.padding(start = gutter), content = content)
+        Box(Modifier.padding(start = lanes.gutter), content = content)
     }
 }

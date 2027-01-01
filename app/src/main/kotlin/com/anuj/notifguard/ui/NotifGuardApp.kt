@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui
 
+import com.anuj.notifguard.ui.components.fadeIntoBoard
+import com.anuj.notifguard.ui.components.BarFade
 import android.app.Activity
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
@@ -297,21 +299,9 @@ internal fun Modifier.flood(board: Board): Modifier = composed {
 
 private val TabBarHeight = 60.dp
 
-/** How far content takes to disappear into a bar, so a line of text is never sliced. */
-private val BarFade = 16.dp
-
 /** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
-private fun Modifier.aboveTabBar(): Modifier = composed {
-    val ground = LocalBoard.current.ground
-    navigationBarsPadding().padding(bottom = TabBarHeight).drawWithCache {
-        val top = size.height - BarFade.toPx()
-        val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
-        onDrawWithContent {
-            drawContent()
-            drawRect(fade, Offset(0f, top), Size(size.width, BarFade.toPx()))
-        }
-    }
-}
+@Composable
+private fun Modifier.aboveTabBar(): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).fadeIntoBoard()
 
 /** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
 val TabBarSpace = 24.dp
