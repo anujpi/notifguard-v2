@@ -1,10 +1,18 @@
 package com.anuj.notifguard
 
+import com.anuj.notifguard.core.BannerStyle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,9 +25,19 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onLast
+import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.data.Box
+import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.ui.screens.firstGrapheme
+import com.anuj.notifguard.ui.screens.nextAura
+import com.anuj.notifguard.ui.screens.usualApps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -140,14 +158,70 @@ class PeopleBehaviourTest {
         assertFalse(secure())
     }
 
-    @Test fun `only one private contact can exist`() {
+    @Test fun `a second private person can be added`() {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithText("Private").assertIsDisplayed()
-        compose.onNodeWithText("Your one private contact is already set.", substring = true).assertIsDisplayed()
+        compose.tap("Private")
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
+        compose.onNodeWithContentDescription("Name").performTextInput("Zoya")
+        compose.tap("Type it in", scroll = true)
+        compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Zoya K")
+        compose.tap("Add")
+        compose.tap("Save")
+        assertEquals(setOf(Demo.PRIVATE_NAME, "Zoya"), graph.repository.contacts.value.filter { it.tier == Tier.PRIVATE }.map { it.name }.toSet())
+        // Home says there is something private, never who or how many.
+        compose.onAllNodesWithContentDescription("Open private messages").assertCountEquals(1)
+        assertEquals(0, count("Zoya"))
+    }
+
+    private val zoya = Demo.private.copy(id = 9, name = "Zoya", symbol = "⭐", handles = Demo.aman.handles)
+
+    private fun two() = Demo.graph().apply {
+        repository.contacts.value += zoya
+        repository.stored.value += Demo.messages.first { it.box == Box.VAULT }
+            .copy(id = 30, contactId = 9, senderName = "Zoya", text = "only for zoya", time = System.currentTimeMillis(), read = false)
+        repository.stored.value = repository.stored.value.map { if (it.contactId == 4L) it.copy(read = false) else it }
+    }
+
+    @Test fun `several private people are listed behind the lock, each with their own messages`() {
+        val graph = two()
+        val vault = FakeVault()
+        compose.launch(graph, vault)
+        compose.tapLabel("Open private messages", scroll = true)
+        assertNoSecret()
+        assertEquals(0, count("Zoya"))
+        vault.succeeds = true
+        compose.tap("Unlock")
+        compose.onNodeWithText(Demo.PRIVATE_NAME).assertIsDisplayed()
+        compose.onNodeWithText("Zoya").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("only for zoya").assertIsDisplayed()
+        assertEquals(0, count("window seat"))
+        // Only hers were read.
+        assertEquals(setOf(4L), graph.repository.stored.value.filter { it.box == Box.VAULT && !it.read }.map { it.contactId }.toSet())
+        compose.tapLabel("Back")
+        compose.onNodeWithText(Demo.PRIVATE_NAME).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("I saved you the window seat").assertIsDisplayed()
+        assertEquals(0, count("only for zoya"))
+        assertTrue(vault.unlocked.value)
+    }
+
+    @Test fun `deleting one private person keeps the other's messages`() {
+        val graph = two()
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.onNodeWithText("Zoya").performClick()
+        compose.tap("Edit")
+        compose.tap("Delete", scroll = true)
+        compose.onAllNodesWithText("Delete").onLast().performClick()
+        compose.waitForIdle()
+        val kept = graph.repository.stored.value.filter { it.box == Box.VAULT }
+        assertEquals(setOf(4L), kept.map { it.contactId }.toSet())
+        assertEquals(3, kept.size)
+        assertEquals(listOf(4L), graph.repository.contacts.value.filter { it.tier == Tier.PRIVATE }.map { it.id })
     }
 
     @Test fun `vibration choices play a preview`() {
@@ -175,7 +249,7 @@ class PeopleBehaviourTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Edit Aman")
         fun line(title: String) = compose.onNodeWithText(title)
-        line("When they write").assert(says("Collapsed") and hasText("Phone's own, Double"))
+        line("When they write").assert(says("Collapsed") and hasText("Phone's sound, double buzz"))
         line("Cord and symbol").assert(says("Collapsed") and hasContentDescription("Blue, ⚽"))
         compose.onNodeWithText("Two beats").assertDoesNotExist()
 
@@ -198,17 +272,93 @@ class PeopleBehaviourTest {
     }
 
     @Test fun `a private contact's animation is one line away`() {
-        compose.launch(Demo.graph(), FakeVault(succeeds = true))
+        val graph = Demo.graph()
+        compose.launch(graph, FakeVault(succeeds = true))
         compose.tapLabel("Open private messages", scroll = true)
         compose.tap("Edit")
         compose.onNodeWithText("On your screen").assert(says("Collapsed") and hasText("Plug in"))
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.tap("On your screen", scroll = true)
-        listOf("Pluck", "Draw", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Wind", "Draw", "Marble", "Cat", "Sloth", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.tap("Sloth", scroll = true)
+        compose.tap("Play it at the top", scroll = true)
+        val shown = graph.shown.last() as Banner.Private
+        assertEquals(PrivateStyle.SLOTH, shown.contact.privateStyle)
+        assertTrue(shown.sample)
         compose.tap("When they write", scroll = true)
         compose.onNodeWithText("Never a sound, only vibration.").assertExists()
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.onNodeWithText("Keep them hidden").assertExists()
+    }
+
+    @Test fun `a person's animation can be chosen, tried and is kept`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.tapLabel("Edit Aman")
+        compose.onNodeWithText("On your screen").assert(says("Collapsed") and hasText("Marble"))
+        compose.tap("On your screen", scroll = true)
+        compose.onNodeWithContentDescription("Preview").assertExists()
+        compose.tap("Cat", scroll = true)
+        compose.tap("Play it at the top", scroll = true)
+        val shown = graph.shown.last()
+        assertEquals(BannerStyle.CAT, shown.contact.bannerStyle)
+        assertTrue(shown.sample)
+        compose.tapLabel("Save")
+        assertEquals(BannerStyle.CAT, graph.repository.contacts.value.first { it.name == "Aman" }.bannerStyle)
+    }
+
+    @Test fun `delete can be scrolled clear of the navigation bar`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Edit Aman")
+        compose.onNodeWithText("Delete").performScrollTo()
+        val bottom = compose.onNodeWithText("Delete").getUnclippedBoundsInRoot().bottom
+        assertTrue("Delete ends at $bottom", bottom <= 809.dp)
+    }
+
+    private fun top(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)
+        .filter(!hasAnyAncestor(isSelectable())).onFirst().getUnclippedBoundsInRoot().top
+
+    private fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    private fun title() = compose.onNode(hasText("Inbox") and isHeading(), useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    @Test fun `the inbox starts near the top, 4 from a name to its message and 28 to the next name`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Inbox tab")
+        assertEquals(56f, title().top.value, 1f)
+        assertTrue(top("Rahul") <= 230.dp)
+        val name = compose.onAllNodesWithText("Rahul", useUnmergedTree = true).filter(!hasAnyAncestor(isSelectable())).onFirst().getUnclippedBoundsInRoot()
+        val message = bounds("bro are you coming to the library or should I keep the seat")
+        assertEquals(4f, (message.top - name.bottom).value, 1f)
+        assertEquals(28f, (top("College Gang") - message.bottom).value, 1f)
+    }
+
+    @Test fun `the inbox title stays put with nobody picked or nothing to read`() {
+        val graph = FakeGraph()
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        fun corner() = title().let { it.left to it.top }
+        val bare = corner()
+        graph.repository.contacts.value = Demo.graph().repository.contacts.value
+        compose.waitForIdle()
+        assertEquals(bare, corner())
+        graph.repository.stored.value = Demo.messages
+        compose.waitForIdle()
+        assertEquals(bare, corner())
+    }
+
+    @Test fun `the usual app is the most frequent one, and the newest on a tie`() {
+        fun from(id: Long, app: String, time: Long) = Demo.messages.first().copy(id = time, contactId = id, packageName = app, time = time)
+        val usual = usualApps(listOf(from(1, "a", 1), from(1, "b", 2), from(1, "a", 3), from(2, "a", 1), from(2, "b", 2)))
+        assertEquals(mapOf<Long?, String>(1L to "a", 2L to "b"), usual)
+    }
+
+    @Test fun `a new person gets the colour fewest people have`() {
+        fun people(vararg auras: Aura) = auras.mapIndexed { i, a -> Contact(id = i + 1L, name = "n$i", aura = a) }
+        assertEquals(Aura.entries[0], nextAura(emptyList()))
+        assertEquals(Aura.entries[1], nextAura(people(Aura.entries[0])))
+        // All taken once, the first twice: the second is the first of the fewest.
+        assertEquals(Aura.entries[1], nextAura(people(*Aura.entries.toTypedArray(), Aura.entries[0])))
     }
 
     @Test fun `a typed symbol keeps one whole emoji`() {

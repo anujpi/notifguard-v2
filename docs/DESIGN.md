@@ -24,7 +24,7 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
    path, never a second drawing that stands for the first. Cords never cross text, and stay still unless
    something just changed.
 7. **No cord, no socket, where nothing connects.** The cord is for Home, the Inbox, a person, the vault, setup and banners. The ring round the
-   camera is drawn only on a page where a cord leaves it. A choice is an open ring that fills with a tick, not a socket.
+   camera is drawn only on a page where a cord leaves it, and goes as the cord scrolls away. A choice is an open ring that fills with a tick, not a socket.
    **Loud where somebody is connected right now, quiet everywhere else.** The full cord, thick with light and shadow, is for Home, a banner, the
    private animations, Welcome and the top of a person's page. A cord that only passes through (Inbox lanes, the vault, setup's steps) is one
    flat thin line, `drawPassing`, 3.5 to 4 dp.
@@ -190,7 +190,8 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch, on/off switch, Delete.
-Private people get "On your screen" (the animations, the preview, "Play it at the top") as a third closed line after 3. Opening one line
+A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
+groups choose between Marble, Cat and Sloth; private people between Plug in, Wind and Draw as well, in two rows of three. Opening one line
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
@@ -226,25 +227,39 @@ cord, which goes into a socket on the plate's left.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.
-- In: the cord drops (120 ms), the plate falls after it and swings once around the camera, 3° at
+- In: the plate is there on the first frame, already hung on its cord; it falls the last 10 dp and swings once around the camera, 1.5° at
   most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
 - The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge tapers off in the
   first few dp on the plate.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
   2 to 4 dp between name and message.
+- How it arrives is chosen per person or group. Name and message are there from the plate's first frame in all three; only the face takes its time.
+
+| Called | What happens | A group | Again within 3 minutes |
+|---|---|---|---|
+| Marble (everyone, until changed) | The face rolls out of the camera along the plate's edge pulling its cord, drops into the socket by 0.6 s and rattles to rest. The plate leans 1° at most | Two faces, one after the other | Only the drop |
+| Cat | A cat in their colour looks over the plate, pushes the face, looks at you, and pushes it off the edge into its socket by 0.9 s. It stays, pleased, and ducks when the banner leaves. The cord is its tail, along the edge from the camera to the cat | Each push gets rid of one face | It is done already and just comes up |
+| Sloth | The plate comes down as always with a sloth holding on below. It waves once, slowly, and climbs up behind the plate by 1.7 s, claws last | Three of them | Only the claws, for a moment |
+
+- Nothing may pass over the clock. Whoever is drawn outside the plate has a white edge, so they hold on any app.
+- The sloth hangs over the app in use, so it has its own window that takes no touches, at the strength the system allows for that. The window goes when it has climbed up.
+- Reduced motion: the finished picture at once.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
 ## 7. The private animations
 
 Same cord, in their colour, with a white edge, and nothing else on screen. Nobody watching may learn who it is
 or what kind of person: no hearts, no words, no "private", no "just for you". Without a symbol the cord
-ties a plain loop. He may choose any symbol himself.
+ties a plain loop. The last three are the same characters as on the banners, but with no plate, letter or symbol. He may choose any symbol himself.
 
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
 | AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
-| HEARTBEAT | Pluck (being replaced, still two beats) | A cord shoots from the camera to the right edge and is pulled tight. It is plucked twice, both ends held, and the wave dies between them. The far end lets go and it whips back into the camera. 1.5 s, sharp | A short live end hanging out of the camera, still swinging once |
+| HEARTBEAT | Wind | A cord flies in from the right edge, catches the camera and is thrown round it, one turn on each of two beats, with a snap and a small give. 1.6 s, fast then sudden | Two tight turns round the camera with a short end hanging |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
+| MARBLE | Marble | A marble drops out of the camera on its cord, is caught, and swings out. 1.6 s | The marble hanging still |
+| CAT | Cat | A cat comes down sitting in a loop of cord, looks left and right, blinks and settles. 1.9 s | The cat in its loop, pleased |
+| SLOTH | Sloth | A sloth comes down on a loop of cord, waves once, slowly, and is drawn up. 2.0 s | The sloth asleep under the camera |
 
 The symbols the app offers are drawn by hand as one line each; `Symbols.kt` holds both the list
 and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
@@ -254,7 +269,7 @@ Nothing in a drawing bends tighter than the cord is wide, and no two lines of it
 piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
 so that over black it lands near the real one.
 
-Three different endings, all inside the small handle window. Every frame has to look finished when
+Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a
 count if there is more than one, and no name. Reduced motion: only the ending.
 
@@ -287,7 +302,7 @@ a comma, or put it elsewhere.
 | Apps that still ring | Allowed apps (on the row and as the page title) | may still ping, still allowed |
 | Everyone else, choice 1 | Leave in the shade | Keep silently |
 | Everyone else, choice 2 | Move to the Quiet box | Tuck away |
-| Opening a private message | Animation only, Tap to read, Show the message | Tap to peek |
+| Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in) | Tap to peek |
 
 Spoken labels stay as they are (tests and habits rely on them): "Guard", "Edit <name>", "Open private
 messages", "Add someone", "Inbox tab", "Back", "Name", "Close", "Private message".

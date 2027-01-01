@@ -51,7 +51,7 @@ class BannerScreenshotTest {
 
     private val person = Banner.Person(Contact(1, "Aarav", aura = Aura.OCEAN, symbol = "🎸"), "WhatsApp", "bro are you coming tonight? we saved you a seat near the front, don't be late again", {})
     private val group = Banner.Group(Contact(2, "College", aura = Aura.GOLD, symbol = "🎓"), "CSE Third Year 2027", "Priya", "WhatsApp", "Lab moved to 2 PM tomorrow", {})
-    private val secret = Banner.Private(Contact(3, "SecretName", tier = Tier.PRIVATE, aura = Aura.ROSE, symbol = "🌙"), "miss you. call me when you're free?", 2, PrivateReveal.TAP_TO_PEEK, {})
+    private val secret = Banner.Private(Contact(3, "SecretName", tier = Tier.PRIVATE, aura = Aura.ROSE, symbol = "🌙"), "miss you. call me when you're free?", 2, PrivateReveal.TAP_TO_PEEK) {}
 
     @Composable
     private fun Screen(light: Boolean, content: @Composable (Stage) -> Unit) {

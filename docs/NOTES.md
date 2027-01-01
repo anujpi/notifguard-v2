@@ -194,7 +194,7 @@ and nothing makes a sound.
 | Groups by their real name | Our own banner shows group, sender and text. Android doesn't let us edit WhatsApp's row in the shade | `Banner.Group`, `CapsuleBanner` |
 | Hide one person | Cancel at once, keep the text in the encrypted vault, open it with fingerprint or PIN. Screens and overlays with her on them can't be screenshotted (`FLAG_SECURE`) | `DefaultGuardEngine`, `VaultLock`, `PrivateMentions` |
 | Not leak her by accident | Summaries naming her go too, the debug log masks her, old messages move to the vault when you mark her private | `Redactor`, `hideHistory` |
-| Her animation | A see-through window above other apps. Each frame is drawn by hand on a canvas from one number, how far through it is | `PlugIn`, `Pluck`, `Draw` |
+| Her animation | A see-through window above other apps. Each frame is drawn by hand on a canvas from one number, how far through it is | `PlugIn`, `Wind`, `Draw` |
 | Touches still reach the app below | The animation runs in a window that takes no touches. Only the small piece of cord it leaves by the camera can be tapped | `OverlayBannerPresenter` |
 
 ## 9. The screens
@@ -219,6 +219,8 @@ routes between them.
 ./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
 
+- `ContactPhones` turns the contact link WhatsApp sends into phone numbers; its chat id, `...@lid`, holds none.
+  `ContactLinkTest` and `ContactPhonesTest` replay that shape.
 - `core` tests feed in notifications shaped like WhatsApp, Instagram and phone ones and check the
   decision.
 - `app` tests build real Android notifications and check what happened: cancelled? pinged? stored where?
@@ -242,4 +244,5 @@ private person is masked, other people's messages are not.
 | A new column or table | `GuardDatabase.kt`: raise `version`, add a `Migration` |
 | How anything looks or is worded | Read DESIGN.md first |
 | Colours, fonts | `ui/theme/Theme.kt` |
-| Her animations | `overlay/PlugIn.kt`, `Pluck.kt`, `Draw.kt` |
+| Her animations | `overlay/PlugIn.kt`, `Wind.kt`, `Draw.kt` |
+| How everyone else arrives (Marble, Cat, Sloth) | timing in `overlay/Act.kt`, the animals in `overlay/Creatures.kt`; for private people `overlay/Lone.kt` |

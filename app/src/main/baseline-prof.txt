@@ -1,0 +1,3 @@
+# Everything here is small and most of it runs for the first banner, so let Android compile all of it ahead of time.
+HSPLcom/anuj/notifguard/**;->**(**)**
+Lcom/anuj/notifguard/**;

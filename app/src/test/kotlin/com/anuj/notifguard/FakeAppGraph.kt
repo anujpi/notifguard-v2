@@ -51,7 +51,8 @@ class FakeRepository : GuardRepository {
     override suspend fun markRead(box: Box, contactId: Long?) = stored.update { all ->
         all.map { if (it.box == box && (contactId == null || it.contactId == contactId)) it.copy(read = true) else it }
     }
-    override suspend fun clear(box: Box) = stored.update { all -> all.filter { it.box != box } }
+    override suspend fun clear(box: Box, contactId: Long?) =
+        stored.update { all -> all.filter { it.box != box || (contactId != null && it.contactId != contactId) } }
     override fun seenSenders(): Flow<List<SeenSender>> = seen.asStateFlow()
     override suspend fun recordSeen(sender: SeenSender) = seen.update { it + sender }
     override fun debugLog(): Flow<List<DebugEntry>> = log.asStateFlow()

@@ -2,6 +2,7 @@ package com.anuj.notifguard.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -40,14 +41,27 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.center
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.anuj.notifguard.ui.components.drawPassing
+import com.anuj.notifguard.ui.theme.Rubber
+import com.anuj.notifguard.ui.theme.Steel
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -57,6 +71,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,25 +93,21 @@ import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LaneRow
 import com.anuj.notifguard.ui.components.Lanes
 import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.TAIL
-import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.dissolve
-import com.anuj.notifguard.ui.components.drawCord
-import com.anuj.notifguard.ui.components.drawCordShadow
-import com.anuj.notifguard.ui.components.drawPlug
-import com.anuj.notifguard.ui.components.drawShutter
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.lanePage
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.singleLane
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
+import com.anuj.notifguard.ui.stamp
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.WhiteCord
@@ -145,96 +157,191 @@ private fun LockedDoor(
             unlock()
         }
     }
-    // Somebody's cord goes in behind the cover. It is white, so it says nothing about whose.
-    Column(Modifier.fillMaxSize().background(board.ground)) {
+    // Somebody's cord goes in under the cover. It is white, so it says nothing about whose.
+    var cover by remember { mutableStateOf(Offset.Unspecified) }
+    Column(Modifier.fillMaxSize().background(board.ground).cordTo { cover }) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Box(Modifier.fillMaxWidth().height(DoorY + DoorRadius + 8.dp).behindTheCover(board.line, lift)) {
-                    Spacer(
-                        Modifier.padding(start = Side, top = DoorY - DoorRadius).size(DoorRadius * 2).clip(CircleShape)
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                // Everything sits low, by the button, and the cord has the room above to come down in.
+                Column(
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = Side),
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    Spacer(Modifier.height(CordRoom))
+                    Cover(
+                        lift,
+                        Modifier
+                            .size(CoverSize)
+                            .onGloballyPositioned { cover = it.boundsInRoot().center }
+                            .clip(CircleShape)
                             .clickable(remember { MutableInteractionSource() }, null, possible, "Unlock", Role.Button) { unlock() },
                     )
+                    Text(
+                        "Private",
+                        Modifier.padding(top = 28.dp).semantics { heading() },
+                        style = MaterialTheme.typography.displayMedium,
+                        color = board.ink,
+                    )
+                    Note(
+                        if (possible) error ?: "Your fingerprint or PIN opens this."
+                        else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
+                        Modifier.padding(top = 8.dp, bottom = 32.dp),
+                    )
                 }
-                Text(
-                    "Private",
-                    Modifier.padding(start = Side, end = Side, top = 28.dp).semantics { heading() },
-                    style = MaterialTheme.typography.displayMedium,
-                    color = board.ink,
-                )
-                Note(
-                    if (possible) error ?: "Your fingerprint or PIN opens this."
-                    else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
-                    Modifier.padding(start = Side, end = Side, top = 8.dp, bottom = 24.dp),
-                )
             }
             TopBar(onBack)
         }
         PlateButton(
             if (possible) "Unlock" else "Open security settings",
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side).padding(bottom = 24.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side).padding(bottom = 20.dp),
         ) {
             if (possible) unlock() else runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
         }
     }
 }
 
-/** The one thing on the page, so it takes the middle of it. */
-private val DoorY = 356.dp
-private val DoorRadius = 120.dp
+private val CoverSize = 140.dp
+/** Kept above the cover on a short screen or at large text, so the cord still has somewhere to turn. */
+private val CordRoom = 136.dp
 
-/** A cord from the camera, round in one wide curve to a plug whose socket is under a locked cover. */
-private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = composed {
+/** The socket with its steel cover shut over it. [lift] 0..1 slides the cover up and out. */
+@Composable
+private fun Cover(lift: State<Float>, modifier: Modifier = Modifier) {
+    val rim = LocalBoard.current.line
+    Spacer(
+        modifier.drawWithCache {
+            val r = size.minDimension / 2
+            val c = size.center
+            val round = Path().apply { addOval(Rect(c, r)) }
+            val u = r / 70f
+            // A round head and a slot that widens a little, as tall together as a third of the cover.
+            val head = Path().apply { addOval(Rect(Offset(c.x, c.y - 10 * u), 12 * u)) }
+            val slot = Path().apply {
+                moveTo(c.x - 4.5f * u, c.y - 2 * u)
+                lineTo(c.x + 4.5f * u, c.y - 2 * u)
+                lineTo(c.x + 7.5f * u, c.y + 24 * u)
+                lineTo(c.x - 7.5f * u, c.y + 24 * u)
+                close()
+            }
+            onDrawBehind {
+                val up = lift.value
+                if (up > 0f) drawSocket(c, r, rim)
+                if (up < 1f) clipPath(round) {
+                    translate(top = -size.height * up) {
+                        drawCircle(Steel, r, c)
+                        drawPath(head, Rubber)
+                        drawPath(slot, Rubber)
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** One thin cord from the camera, out to the right and round in one wide curve into the side of the cover at [to]. */
+private fun Modifier.cordTo(to: () -> Offset): Modifier = composed {
     val camera = LocalCamera.current
     drawWithCache {
         val dp = 1.dp.toPx()
-        val unit = 2.1f * dp
-        val r = DoorRadius.toPx()
-        val at = Offset(Side.toPx() + r, DoorY.toPx())
-        // Set forward of the middle, or the cover would hide all of the plug.
-        val seat = Offset(at.x + 58 * dp, at.y)
-        val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
-        val shadow = CordStroke(TAIL_WIDTH * unit)
-        val cx = camera.x.toPx()
-        val cy = camera.y.toPx()
-        val far = size.width - 34 * dp
-        val turn = at.y - 110 * dp
-        val tail = seat.x + (TAIL - 3) * unit
-        val path = Path().apply {
-            moveTo(cx, cy)
-            cubicTo(cx + 4 * dp, cy + 72 * dp, far, cy + 40 * dp, far, turn)
-            cubicTo(far, turn + 70 * dp, far - (far - tail) * 0.35f, at.y, tail, at.y)
-        }
+        val stroke = CordStroke(4 * dp, StrokeCap.Butt)
+        val path = Path()
         onDrawBehind {
-            drawSocket(at, r, rim)
-            drawCordShadow(path, shadow)
-            drawCord(path, WhiteCord, stroke, lift = 0f)
-            drawPlug(seat, WhiteCord, unit, seated = true)
-            drawShutter(at, r, rim, lift.value, socket = false)
+            val at = to()
+            if (!at.isSpecified) return@onDrawBehind
+            val cx = camera.x.toPx()
+            val cy = camera.y.toPx()
+            val far = size.width - Side.toPx()
+            // Just inside the edge, so the cover hides the end.
+            val end = at.x + CoverSize.toPx() / 2 - 2 * dp
+            val turn = cy + (at.y - cy) * 0.55f
+            path.rewind()
+            path.moveTo(cx, cy)
+            path.cubicTo(cx, cy + (turn - cy) * 0.5f, far, turn - (turn - cy) * 0.6f, far, turn)
+            path.cubicTo(far, turn + (at.y - turn) * 0.65f, end + (far - end) * 0.55f, at.y, end, at.y)
+            drawPassing(path, WhiteCord, stroke)
         }
     }
 }
 
 @Composable
 fun VaultScreen(graph: AppGraph, vault: VaultLock, back: () -> Unit, go: (String) -> Unit) {
-    Gate(vault, back) { Timeline(graph, back, go) }
+    Gate(vault, back) { Opened(graph, back, go) }
 }
 
+/** One private person opens straight on their messages. With several, the list of them comes first. */
 @Composable
-private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
+private fun Opened(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
-    val contact = contacts.firstOrNull { it.tier == Tier.PRIVATE }
     val messages by remember(graph) { graph.repository.messages(MessageBox.VAULT) }.collectAsStateWithLifecycle(null)
-    LaunchedEffect(messages?.size) { if (messages?.any { !it.read } == true) graph.repository.markRead(MessageBox.VAULT) }
-    val board = LocalBoard.current
-
-    if (contact == null) {
-        Column(Modifier.fillMaxSize().background(board.ground)) {
+    val people = contacts.filter { it.tier == Tier.PRIVATE }
+    var chosen by rememberSaveable { mutableStateOf<Long?>(null) }
+    val contact = people.singleOrNull() ?: people.firstOrNull { it.id == chosen }
+    when {
+        contact != null -> {
+            val close = { if (people.size > 1) chosen = null else back() }
+            BackHandler(people.size > 1, close)
+            // Each has their own place in their own messages.
+            key(contact.id) { Timeline(graph, contact, messages?.filter { it.contactId == contact.id }, close, go) }
+        }
+        people.isEmpty() -> Column(Modifier.fillMaxSize().background(LocalBoard.current.ground)) {
             TopBar(back)
             Empty("No private contact", "Add someone and choose Private to keep them in here.")
         }
-        return
+        else -> People(people, messages.orEmpty(), back) { chosen = it }
     }
+}
+
+/** Everyone kept in here, whoever wrote last first. */
+@Composable
+private fun People(people: List<Contact>, messages: List<StoredMessage>, back: () -> Unit, open: (Long) -> Unit) {
+    val board = LocalBoard.current
+    RingFollows { 100_000f }
+    // Newest first from the store.
+    val latest = remember(messages) { messages.groupBy { it.contactId }.mapValues { it.value.first() } }
+    val unread = remember(messages) { messages.filter { !it.read }.groupingBy { it.contactId }.eachCount() }
+    Column(Modifier.fillMaxSize().background(board.ground)) {
+        TopBar(back)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 20.dp)) {
+            Text(
+                "Private",
+                Modifier.padding(start = Side, end = Side, top = 12.dp, bottom = 12.dp).semantics { heading() },
+                style = MaterialTheme.typography.displayMedium,
+                color = board.ink,
+            )
+            people.sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id }).forEach { c ->
+                val last = latest[c.id]
+                val new = unread[c.id] ?: 0
+                Row(
+                    Modifier.fillMaxWidth().pressable(label = "Open messages") { open(c.id) }
+                        .semantics(mergeDescendants = true) { if (new > 0) stateDescription = "$new unread" }
+                        .padding(horizontal = Side, vertical = 12.dp),
+                ) {
+                    Face(c, 44.dp)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Row {
+                            NameText(c.name, Modifier.weight(1f))
+                            if (last != null) Time(stamp(last.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = new > 0)
+                        }
+                        Text(
+                            last?.text ?: "Nothing yet",
+                            style = if (new > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                            color = if (new > 0) board.ink else board.sub,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMessage>?, back: () -> Unit, go: (String) -> Unit) {
+    LaunchedEffect(messages?.size) { if (messages?.any { !it.read } == true) graph.repository.markRead(MessageBox.VAULT, contact.id) }
+    val board = LocalBoard.current
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
+    val usual = remember(messages) { usualApps(messages.orEmpty())[messages?.firstOrNull()?.contactId] }
     Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
@@ -265,7 +372,7 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                             Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
                         }
                     }
-                    Message(lanes, m) { graph.chats.open(m.notificationKey, m.packageName) }
+                    Message(lanes, m, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                 }
             }
         }
@@ -291,7 +398,7 @@ private fun Who(lanes: Lanes, contact: Contact) {
 }
 
 @Composable
-private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
+private fun Message(lanes: Lanes, m: StoredMessage, app: String?, onOpen: () -> Unit) {
     val top = 10.dp
     // The one page that is only for reading, so its words are larger than elsewhere.
     val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
@@ -302,7 +409,7 @@ private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
             Text(m.text, style = type, color = LocalBoard.current.ink)
             Row(Modifier.padding(top = 4.dp)) {
                 Time(clock(m.time))
-                Time(appLabel(m.packageName), Modifier.padding(start = 12.dp))
+                if (app != null) Time(appLabel(app), Modifier.padding(start = 12.dp))
             }
         }
     }

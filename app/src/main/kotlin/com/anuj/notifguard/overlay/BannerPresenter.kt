@@ -2,17 +2,22 @@ package com.anuj.notifguard.overlay
 
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PrivateReveal
+import kotlinx.coroutines.Deferred
 
 /** What to show at the top of the screen. [onOpen] opens the original chat. */
 sealed interface Banner {
     val contact: Contact
     val onOpen: () -> Unit
 
+    /** Asked for from the editor: plays its whole animation every time, over the sample before it. */
+    val sample: Boolean get() = false
+
     data class Person(
         override val contact: Contact,
         val appLabel: String,
         val text: String,
         override val onOpen: () -> Unit,
+        override val sample: Boolean = false,
     ) : Banner
 
     /** [groupName] is the group's real name; [senderName] wrote [text]. */
@@ -23,6 +28,7 @@ sealed interface Banner {
         val appLabel: String,
         val text: String,
         override val onOpen: () -> Unit,
+        override val sample: Boolean = false,
     ) : Banner
 
     /** [count] messages waiting; more than one after an unlock. */
@@ -31,6 +37,7 @@ sealed interface Banner {
         val text: String,
         val count: Int,
         val reveal: PrivateReveal,
+        override val sample: Boolean = false,
         override val onOpen: () -> Unit,
     ) : Banner
 }
@@ -41,4 +48,10 @@ interface BannerPresenter {
     /** Safe from any thread. Queues behind the current banner; the same contact's banner is updated in place. */
     fun show(banner: Banner)
     fun dismissAll()
+
+    /** Does the slow first-time work of drawing banners for [contacts] before a message needs it. */
+    fun warm(contacts: List<Contact>) {}
+
+    /** Milliseconds from [show] until the phone had the picture, or null if the last [show] opened nothing. Asked once per [show]. */
+    fun takeFirstFrame(): Deferred<Long>? = null
 }

@@ -23,11 +23,14 @@ internal class PrivateMentions(private val contact: Contact, private val package
 
     fun inText(value: String?): Boolean {
         if (value == null) return false
-        val key = TextCleaner.key(value)
+        val key = TextCleaner.key(value).replace(hiddenId, "")
         if (ignoresGroups && " @ " in key.substringBefore(": ")) return false
         return words.any { it.containsMatchIn(key) } ||
             number.findAll(key).any { TextCleaner.phone(it.value)?.let { p -> p in phones } == true }
     }
+
+    /** Their number is among the ones the phone's contacts hold for [person]. */
+    fun hasNumber(person: RawPerson): Boolean = person.phones.any { TextCleaner.phone(it) in phones }
 
     /** Strict: they are the chat or the sender, compared whole. Text others wrote is not searched. */
     private fun names(value: String?): Boolean {
@@ -57,24 +60,26 @@ internal class PrivateMentions(private val contact: Contact, private val package
             usernames.any { part.startsWith("$it,") }
 
     fun inSummary(raw: RawNotification): Boolean =
-        raw.shortcutId in ids ||
-            raw.people.any { it.key in ids || it.uri in ids || names(it.name) } ||
+        raw.shortcutId in ids || raw.instagramSender in ids ||
+            raw.people.any { it.key in ids || it.uri in ids || names(it.name) || hasNumber(it) } ||
             (listOf(raw.title, raw.bigTitle, raw.conversationTitle, raw.text, raw.bigText, raw.subText, raw.summaryText) +
                 raw.textLines).any { field -> field.orEmpty().lines().any(::names) }
 
     /** She is the one doing it: "priya_x liked your photo". */
-    fun asActor(raw: RawNotification): Boolean = listOf(raw.title, raw.text, raw.bigText).any(::names)
+    fun asActor(raw: RawNotification): Boolean = raw.instagramSender in ids || listOf(raw.title, raw.text, raw.bigText).any(::names)
 
     /** Every string that identifies this contact, for scrubbing logs. */
     val needles: List<String>
         get() = (spoken + ids + handles.map { it.value }).filter { it.length > 1 }
 
     private companion object {
+        /** WhatsApp's id for one person. Its digits are not a phone number. */
+        val hiddenId = Regex("\\d+(:\\d+)?@lid")
         val number = Regex("\\+?\\d[\\d ()\\-]{5,}\\d")
         val fromPhrase = Regex("^(?:.*\\b(?:snap|chat|message|photo|call)s? )?from (.+?)[.!…]*$")
         val activity = Regex(
             "(?:and |sent |reacted|liked |mentioned |replied |shared |started |wants |requested |tagged |added |" +
-                "commented|posted |followed |is (?:typing|live|calling)).*",
+                "commented|posted |followed |just |recently |invited |accepted |is (?:typing|live|calling|now|going)).*",
         )
     }
 }

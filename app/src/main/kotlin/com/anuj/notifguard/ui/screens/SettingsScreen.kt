@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -24,10 +28,10 @@ import com.anuj.notifguard.ui.components.Choice
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
-import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.coverStatusBar
+import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
 
 @Composable
@@ -44,8 +48,13 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
     }
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
-        Spacer(Modifier.height(28.dp))
-        ScreenTitle("Settings")
+        // Where the Inbox has its title, in the same size: both tabs say their word below already.
+        Text(
+            "Settings",
+            Modifier.padding(start = Side, top = 19.dp).semantics { heading() },
+            style = MaterialTheme.typography.headlineLarge,
+            color = LocalBoard.current.ink,
+        )
         Section("Everyone else")
         PickOne(
             listOf(
@@ -75,7 +84,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
             listOf(
                 Choice(PrivateReveal.ANIMATION_ONLY, "Animation only", "No words on screen"),
                 Choice(PrivateReveal.TAP_TO_PEEK, "Tap to read", "Tap the animation to see the words"),
-                Choice(PrivateReveal.SHOW_MESSAGE, "Show the message", "The words come with the animation"),
+                Choice(PrivateReveal.SHOW_MESSAGE, "Show the message", "The words at once. Only Marble, Cat and Sloth play with them"),
             ),
             settings.privateReveal,
             { reveal -> update { it.copy(privateReveal = reveal) } },

@@ -24,6 +24,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.anuj.notifguard.ui.components.BarFade
+import com.anuj.notifguard.ui.components.TextReach
+import com.anuj.notifguard.ui.components.fitsBeside
+import com.anuj.notifguard.ui.theme.AnekTight
+import com.anuj.notifguard.ui.theme.PlateShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,11 +68,9 @@ import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Face
-import com.anuj.notifguard.ui.components.Hairline
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LaneRow
 import com.anuj.notifguard.ui.components.Lanes
-import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Side
@@ -82,19 +106,21 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     }
     val people = contacts.filter { it.tier == Tier.PICKED }.sortedBy { it.id }
     val all = discreet(stored.orEmpty(), contacts)
-    val visible = all.filter { filter == null || it.contactId == filter }
+    val usual = remember(all) { usualApps(all) }
+    // One person needs no filter.
+    val chosen = people.takeIf { it.size > 1 }?.firstOrNull { it.id == filter }
+    val visible = all.filter { chosen == null || it.contactId == chosen.id }
     val days = visible.groupBy { dayOf(it.time) }
-    // With nobody picked there is nothing to hang a cord on, and the text takes the ordinary edge.
-    val bare = people.isEmpty()
     // Reading doesn't change a time, so the order only moves when a message arrives.
     val newest = people.sortedByDescending { c -> all.firstOrNull { it.contactId == c.id }?.time ?: 0L }
-    val chosen = people.firstOrNull { it.id == filter }
     // Not before the messages are in, or the lanes would be seen swapping places.
-    val everyone = rememberLanes(if (stored == null) emptyList() else newest)
-    // A lone lane stands where the nearest one did, so filtering moves neither the text nor the filters.
-    val lanes = if (chosen == null || people.size == 1) everyone else remember(chosen.id, chosen.aura) { Lanes(listOf(chosen.aura.cord), listOf(chosen.id), Lanes.Gutter) }
-    val edge = if (bare) Side else lanes.gutter
+    val shown = if (stored == null) emptyList() else chosen?.let(::listOf) ?: newest
+    val own = rememberLanes(shown)
+    // Text keeps one edge however many lanes there are, so the title never moves.
+    val lanes = remember(own) { Lanes(own.cords, shown.map { it.id }, Lanes.Gutter) }
+    val edge = lanes.gutter
     val list = rememberLazyListState()
+    val filters = rememberLazyListState()
 
     Box(
         Modifier.fillMaxSize()
@@ -111,45 +137,40 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
         ) {
             item(key = "top") {
                 Column(Modifier.fillMaxWidth()) {
-                    // Low enough that the bend of the cords passes above it.
-                    Text(
-                        "Inbox",
-                        Modifier.padding(start = edge, end = Side, top = if (bare) 28.dp else 76.dp, bottom = 8.dp),
-                        style = MaterialTheme.typography.displayMedium,
-                        color = LocalBoard.current.ink,
-                    )
-                    val count = discreet(quiet, contacts).size
-                    LinkRow(
-                        "Quiet box",
-                        null,
-                        Modifier.padding(start = edge - Side),
-                        value = if (count == 1) "1 message" else if (count > 1) "$count messages" else null,
-                    ) { go(Routes.QUIET) }
-                    Hairline(Modifier.padding(start = edge, end = Side))
-                    if (!bare && all.isNotEmpty()) LazyRow(
+                    Row(Modifier.fillMaxWidth().padding(start = edge, end = Side - TextReach, top = TitleTop)) {
+                        Text(
+                            "Inbox",
+                            Modifier.weight(1f).alignByBaseline().semantics { heading() },
+                            style = MaterialTheme.typography.headlineLarge,
+                            color = LocalBoard.current.ink,
+                        )
+                        QuietLink(discreet(quiet, contacts).size, Modifier.alignByBaseline()) { go(Routes.QUIET) }
+                    }
+                    if (people.size > 1 && all.isNotEmpty()) LazyRow(
                         // Clipped at the text edge, so filters never slide across the cords.
-                        Modifier.padding(start = edge, top = 12.dp, bottom = 8.dp),
+                        Modifier.padding(start = edge, top = 4.dp).fadeSides({ filters.canScrollBackward }, { filters.canScrollForward }),
+                        state = filters,
                         contentPadding = PaddingValues(end = Side),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        item { Chip("All", filter == null) { filter = null } }
-                        items(newest, key = { it.id }) { c -> Chip(c.name.short(), filter == c.id) { filter = if (filter == c.id) null else c.id } }
+                        item { Chip("All", chosen == null) { filter = null } }
+                        items(newest, key = { it.id }) { c -> Chip(c.name.short(), chosen?.id == c.id) { filter = if (chosen?.id == c.id) null else c.id } }
                     }
                 }
             }
             if (stored != null && visible.isEmpty()) item {
                 Box(Modifier.padding(start = edge - Side)) {
-                    if (filter == null) Empty("Nothing to read", if (bare) "Messages from chats that can reach you collect here." else "Their messages collect here.")
+                    if (chosen == null) Empty("Nothing to read", if (people.isEmpty()) "Messages from chats that can reach you collect here." else "Their messages collect here.")
                     else Empty("Nothing from them yet", "Their next message will show up here.")
                 }
             }
             days.forEach { (day, messages) ->
                 item(key = "day-$day") {
-                    Heading(dayLabel(day), Modifier.padding(start = edge, end = Side, top = 20.dp, bottom = 8.dp))
+                    Heading(dayLabel(day), Modifier.padding(start = edge, end = Side, top = 12.dp))
                 }
                 items(messages, key = { it.id }) { m ->
                     val contact = contacts.firstOrNull { it.id == m.contactId }
-                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh) {
+                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh, app = m.packageName.takeIf { it != usual[m.contactId] }) {
                         graph.chats.open(m.notificationKey, m.packageName)
                         scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
                     }
@@ -159,15 +180,68 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     }
 }
 
-/** A filter is a way in, not the place to read a whole name. */
-private fun String.short() = if (length <= 18) this else take(16).trimEnd() + "…"
+/** Puts the top of the title 56 dp down a phone with a 34 dp status bar. */
+private val TitleTop = 19.dp
+
+/** The app each person usually writes from: the one most of their messages came through, the newest of them on a tie. */
+internal fun usualApps(messages: List<StoredMessage>): Map<Long?, String> =
+    messages.sortedByDescending { it.time }.groupBy { it.contactId }.mapValues { (_, theirs) ->
+        theirs.groupingBy { it.packageName }.eachCount().maxBy { it.value }.key
+    }
+
+/** Whole words only, and never less than the first one. */
+private fun String.short(): String {
+    if (length <= 18) return this
+    val words = split(' ')
+    var n = 1
+    while (n < words.size && words.take(n + 1).joinToString(" ").length <= 16) n++
+    val kept = words.take(n).joinToString(" ")
+    return if (n == words.size) kept else kept.trimEnd { !it.isLetterOrDigit() } + "…"
+}
+
+/** The way to everyone else's messages, as words beside the title. Looks and presses like a text button. */
+@Composable
+private fun QuietLink(count: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val board = LocalBoard.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    Box(
+        modifier
+            .clickable(source, null, role = Role.Button, onClick = onClick)
+            .background(if (pressed) board.low else Color.Transparent, PlateShape)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = TextReach),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.drawBehind { drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx())) }) {
+            val style = MaterialTheme.typography.titleMedium
+            Text("Quiet box", style = style, color = board.ink, maxLines = 1)
+            if (count > 0) Text("$count", Modifier.padding(start = 4.dp), style = style, color = board.ink, maxLines = 1)
+        }
+    }
+}
+
+/** Fades a row out at whichever end has more to scroll to. */
+private fun Modifier.fadeSides(start: () -> Boolean, end: () -> Boolean): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+        val fade = BarFade.toPx()
+        val from = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
+        val to = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width)
+        onDrawWithContent {
+            drawContent()
+            if (start()) drawRect(from, size = Size(fade, size.height), blendMode = BlendMode.DstIn)
+            if (end()) drawRect(to, Offset(size.width - fade, 0f), Size(fade, size.height), blendMode = BlendMode.DstIn)
+        }
+    }
 
 @Composable
-private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
+private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, app: String?, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val type = MaterialTheme.typography
-    val top = 10.dp
-    val stopAt = top + with(LocalDensity.current) { type.titleLarge.lineHeight.toDp() } / 2
+    val density = LocalDensity.current
+    // 28 between one row's last line and the next name: 8 above and 20 below.
+    val top = 8.dp
+    val stopAt = top + with(density) { type.titleLarge.lineHeight.toDp() } / 2
     val title = if (contact?.kind == ContactKind.GROUP) contact.name else m.groupName ?: contact?.name ?: m.senderName
     // The plug already carries their symbol.
     val name = contact?.symbol?.let { title.replace(it, "").trim() }?.ifEmpty { title } ?: title
@@ -180,24 +254,27 @@ private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: 
             else Face(WhiteCord, mark(m.senderName), 32.dp)
         },
     ) {
-        Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
-            // At large text the time would squeeze the name, so it moves under it.
-            if (LocalDensity.current.fontScale > 1.15f) {
-                NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
-                Time(clock(m.time), Modifier.padding(top = 2.dp), strong = unread)
-            } else Row {
-                NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
-                Time(clock(m.time), Modifier.alignByBaseline(), strong = unread)
+        BoxWithConstraints(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = 20.dp)) {
+            val large = density.fontScale > 1.15f
+            val time = clock(m.time)
+            val under = large || !fitsBeside(name, time, type.titleLarge, constraints.maxWidth)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (under) {
+                    NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
+                } else Row {
+                    NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
+                    Time(time, Modifier.alignByBaseline(), strong = unread)
+                }
+                Text(
+                    if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
+                    style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
+                    color = if (unread) board.ink else board.sub,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (under) Time(time, strong = unread)
+                if (app != null) Time(appLabel(app))
             }
-            Text(
-                if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
-                Modifier.padding(top = 2.dp),
-                style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
-                color = if (unread) board.ink else board.sub,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Time(appLabel(m.packageName), Modifier.padding(top = 6.dp))
         }
     }
 }

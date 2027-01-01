@@ -7,7 +7,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.NotifGuardApp
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +67,8 @@ class HomeScreenshotTest {
         compose.shot("setup-1-welcome-on")
         compose.tap("Set it up", scroll = true)
         compose.shot("setup-2-steps")
+        compose.tap("Allow access")
+        compose.shot("setup-8-refused")
         scrollTo("Instagram")
         compose.shot("setup-3-steps-bottom")
     }
@@ -83,12 +88,54 @@ class HomeScreenshotTest {
         compose.tapLabel("Inbox tab")
         compose.tap("Quiet box")
         compose.shot("quiet-1")
-        compose.tap("Hostel B Wing")
+        compose.tap("WhatsApp")
         compose.shot("quiet-2-open")
         compose.tap("Clear all")
-        compose.shot("quiet-3-confirm")
-        compose.tap("Clear")
+        compose.shot("quiet-3-undo")
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
         compose.shot("quiet-4-empty")
+    }
+
+    /** Nine apps, one of them with a very long day, a group that won't stop and Hindi. */
+    @Test fun quietStress() {
+        val graph = Demo.graph()
+        val apps = listOf(
+            AppNames.WHATSAPP, AppNames.INSTAGRAM, "in.swiggy.android", "com.phonepe.app", "com.ubercab", AppNames.GMAIL,
+            AppNames.SAMSUNG_DIALER, "org.telegram.messenger", "com.linkedin.android",
+        )
+        val now = System.currentTimeMillis()
+        var id = 0L
+        fun quiet(app: String, sender: String, text: String, minutes: Int, group: String? = null) =
+            StoredMessage(++id, Box.QUIET, null, app, group, sender, text, now - minutes * 60_000L, true, "key-$id")
+        val day = List(214) { i ->
+            when {
+                i < 175 -> quiet(apps[0], "Nikhil", "forwarded as received, part ${175 - i}", 2 + i, Demo.names[1])
+                else -> quiet(apps[0], "Sender $i", "message number $i", 2 + i, "Group number ${i - 175}")
+            }
+        }
+        graph.repository.stored.value = day + listOf(
+            quiet(apps[1], "अनुष्का शर्मा", "कल सुबह नौ बजे लाइब्रेरी के बाहर मिलना, नोट्स लेकर आना", 300),
+            quiet(apps[2], "Swiggy", "Flat 50% off till midnight. Your cart misses you.", 320),
+            quiet(apps[3], "PhonePe", "₹240 received from Karan", 340),
+            quiet(apps[4], "Uber", "Your ride is 4 minutes away", 360),
+            quiet(apps[5], "Placement Cell", "Drive moved to Seminar Hall 2", 380),
+            quiet(apps[6], "+91 98765 43210", "Missed call", 400),
+            quiet(apps[7], "Venkatanarasimharajuvaripeta Subramaniam", "hi", 420),
+            quiet(apps[8], "Sneha Iyer", "viewed your profile", 60 * 26),
+        )
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.tap("Quiet box")
+        // Icons load off the main thread; give them a moment so the picture has them.
+        Thread.sleep(500)
+        compose.waitForIdle()
+        compose.shot("quiet-6-stress")
+        compose.tap("WhatsApp")
+        compose.shot("quiet-7-stress-open")
+        compose.tap(Demo.names[1])
+        compose.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 500.dp.toPx()), 2000) }
+        compose.shot("quiet-8-stress-scrolled")
     }
 
     @Test fun homeWarningBanners() {
@@ -122,6 +169,15 @@ class HomeScreenshotTest {
         compose.shot("setup-5-welcome-large")
         compose.tap("Set it up", scroll = true)
         compose.shot("setup-6-steps-large")
+    }
+
+    @Test fun contactsMissing() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, true, true, true, contacts = false)
+        compose.launch(graph)
+        compose.shot("home-12-contacts")
+        compose.tap("Fix")
+        compose.shot("setup-7-contacts")
     }
 
     @Test fun quietLarge() {

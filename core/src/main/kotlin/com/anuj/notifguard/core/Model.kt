@@ -34,12 +34,43 @@ data class RawNotification(
     val people: List<RawPerson> = emptyList(),
     val selfName: String? = null,
     val shortcutId: String? = null,
-    /** Remaining extras as text, for debugging only. The engine never reads this. */
+    /** Remaining extras as text, for debugging. The engine reads only [instagramSender] from them. */
     val extras: Map<String, String> = emptyMap(),
 )
 
+/**
+ * Instagram's own number for the account that caused this, the same as the key of its sender. It stays when the
+ * shown name is a username one time and a full name the next, and on activity that carries no sender at all.
+ */
+val RawNotification.instagramSender: String?
+    get() {
+        if (packageName != AppNames.INSTAGRAM) return null
+        val sender = extras["$INSTAGRAM_LOG.sender_id"]
+        return sender?.takeIf { it.length > 3 && it.all(Char::isDigit) && it != extras["$INSTAGRAM_LOG.intended_recipient_id"] }
+    }
+
+private const val INSTAGRAM_LOG = "com.instagram.android.igns.logging"
+
 @Serializable
-data class RawPerson(val name: String? = null, val key: String? = null, val uri: String? = null)
+data class RawPerson(
+    val name: String? = null,
+    val key: String? = null,
+    val uri: String? = null,
+    /** Numbers the phone's own contacts hold for [uri]. Apps don't send these; see [withPhones]. */
+    val phones: List<String> = emptyList(),
+)
+
+/** Fills in the numbers behind every contact link, as [find] knows them. */
+fun RawNotification.withPhones(find: (uri: String) -> List<String>): RawNotification {
+    fun RawPerson.known(): RawPerson {
+        val numbers = uri?.takeIf { it.startsWith("content:") }?.let(find).orEmpty()
+        return if (numbers.isEmpty()) this else copy(phones = numbers)
+    }
+    return copy(people = people.map { it.known() }, messages = messages.map { it.copy(sender = it.sender?.known()) })
+}
+
+/** Linked by a number, which most chat apps only give as a link into the phone's contacts. */
+val Contact.linkedByNumber: Boolean get() = enabled && handles.any { it.type == HandleType.PHONE }
 
 /** [sender] is null when the message was written by the phone's owner. */
 @Serializable
@@ -73,7 +104,10 @@ data class Handle(val packageName: String?, val type: HandleType, val value: Str
 @Serializable enum class Aura { EMBER, ROSE, GOLD, JADE, OCEAN, ORCHID, ICE, LIME }
 @Serializable enum class PingSound { DEFAULT, SOFT, BELL, NONE }
 @Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
-@Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST }
+@Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST, MARBLE, CAT, SLOTH }
+
+/** How a picked person's or group's banner arrives. */
+@Serializable enum class BannerStyle { MARBLE, CAT, SLOTH }
 
 @Serializable
 data class Contact(
@@ -92,6 +126,7 @@ data class Contact(
     val sound: PingSound = PingSound.DEFAULT,
     val vibration: PingVibration = PingVibration.DOUBLE,
     val privateStyle: PrivateStyle = PrivateStyle.AFTERGLOW,
+    val bannerStyle: BannerStyle = BannerStyle.MARBLE,
 )
 
 @Serializable enum class OthersMode { SILENCE, TUCK_AWAY }

@@ -16,6 +16,7 @@ import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -28,6 +29,7 @@ class FakeShade : ShadeControl {
 
     override fun cancel(key: String) {
         cancelled += key
+        if (ignores-- > 0) return
         val gone = shown.remove(key) ?: return
         // Android drops a summary's children with it.
         if (gone.isGroupSummary) shown.values.removeAll { it.groupKey == gone.groupKey }
@@ -35,12 +37,21 @@ class FakeShade : ShadeControl {
 
     var reads = 0
 
+    /** How many removals Android drops before it obeys. */
+    var ignores = 0
+
     override fun active() = shown.values.toList().also { reads++ }
+
+    override fun shows(key: String, postTime: Long) = shown[key]?.postTime == postTime
 }
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings = { it }) {
+class Rig(
+    vararg contacts: Contact,
+    private val phonesOf: (String) -> List<String> = { emptyList() },
+    settings: (GuardSettings) -> GuardSettings = { it },
+) {
     val context: Context = ApplicationProvider.getApplicationContext()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     val repository = RoomGuardRepository(context, FakeCrypto(), io)
@@ -51,6 +62,7 @@ class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings =
     val pinged = mutableListOf<String>()
     val opened = mutableListOf<String>()
     var locked = false
+    var firstFrame: Deferred<Long>? = null
 
     init {
         runBlocking {
@@ -67,6 +79,7 @@ class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings =
         }
 
         override fun dismissAll() = banners.clear()
+        override fun takeFirstFrame() = firstFrame
     }
 
     private val player = object : PingPlayer {
@@ -88,7 +101,7 @@ class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings =
     /** A new processor and engine remember nothing, like a restarted app process. */
     fun newProcessor(source: GuardRepository = repository) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
-        CoroutineScope(Dispatchers.Unconfined), io,
+        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
     )
 
     val processor = newProcessor()

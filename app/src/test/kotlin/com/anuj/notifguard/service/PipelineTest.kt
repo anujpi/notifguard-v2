@@ -1,9 +1,13 @@
 package com.anuj.notifguard.service
 
+import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
+import com.anuj.notifguard.core.Handle
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
@@ -367,5 +371,108 @@ class PipelineTest {
         val rig = Rig(PRIYA) { it.copy(privateReveal = PrivateReveal.ANIMATION_ONLY, bannersOn = false) }
         rig.post(Fake.dm("Priya", "psst"))
         assertEquals(PrivateReveal.ANIMATION_ONLY, rig.onlyBanner<Banner.Private>().reveal)
+    }
+
+    private val zoya = Contact(
+        name = "Zoya", tier = Tier.PRIVATE, privateStyle = PrivateStyle.STARDUST, symbol = "🌙",
+        handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Zoya")),
+    )
+
+    @Test
+    fun `each private person is hidden, filed and animated as their own`() {
+        val rig = Rig(PRIYA, zoya, COLLEGE)
+        assertTrue(rig.post(Fake.dm("Priya", "one")))
+        assertTrue(rig.post(Fake.dm("Zoya", "two", time = 5001)))
+        val shown = rig.banners.map { it as Banner.Private }
+        assertEquals(listOf("Priya Sharma" to PrivateStyle.AFTERGLOW, "Zoya" to PrivateStyle.STARDUST), shown.map { it.contact.name to it.contact.privateStyle })
+        assertEquals(mapOf("one" to shown[0].contact.id, "two" to shown[1].contact.id), rig.box(Box.VAULT).associate { it.text to it.contactId })
+        assertTrue(rig.seen().isEmpty())
+        // A summary naming either of them goes, and neither is named in someone else's group.
+        listOf("Priya", "Zoya").forEach { assertTrue(it, rig.post(Fake.whatsAppSummary("$it: hi"))) }
+        rig.banners.clear()
+        rig.post(Fake.whatsAppGroup("CSE B 2027", "Zoya", "notes are up"))
+        assertEquals("Someone", (rig.banners.single() as Banner.Group).senderName)
+    }
+
+    @Test
+    fun `everyone private who wrote while locked plays after unlocking`() {
+        val rig = Rig(PRIYA, zoya)
+        rig.locked = true
+        rig.post(Fake.dm("Priya", "one"))
+        rig.post(Fake.dm("Zoya", "two", time = 5001))
+        rig.post(Fake.dm("Priya", "three", time = 5002))
+        assertTrue(rig.banners.isEmpty())
+        rig.locked = false
+        rig.processor.unlocked()
+        assertEquals(listOf(Triple("Priya Sharma", "three", 2), Triple("Zoya", "two", 1)), rig.banners.map { it as Banner.Private }.map { Triple(it.contact.name, it.text, it.count) })
+        rig.processor.unlocked()
+        assertEquals(2, rig.banners.size)
+    }
+
+    @Test
+    fun `the log of a ping says where the time went`() {
+        val rig = Rig(RAHUL) { it.copy(debugLogging = true) }
+        rig.post(Fake.dm("Rahul", "hey"))
+        rig.post(Fake.dm("Somebody", "hi", time = 5001))
+        val reasons = rig.log().map { it.reason }
+        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms").matches(it) })
+        assertTrue(reasons.toString(), "silenced" in reasons)
+    }
+
+    @Test
+    fun `the log of a ping says when it was on screen`() {
+        val rig = Rig(RAHUL) { it.copy(debugLogging = true) }
+        rig.firstFrame = CompletableDeferred(42L)
+        rig.post(Fake.dm("Rahul", "hey"))
+        val reason = rig.log().single().reason
+        assertTrue(reason, reason.endsWith("ms. On screen: 42 ms"))
+    }
+
+    private val linked = PRIYA.copy(handles = listOf(Handle(AppNames.INSTAGRAM, HandleType.NAME, "Priya N")))
+
+    private fun instagram(title: String, time: Long, sender: String = "60000000001") = RawNotification(
+        key = "0|${AppNames.INSTAGRAM}|64278|direct|1|10352", packageName = AppNames.INSTAGRAM, postTime = time, category = "msg",
+        title = title, text = "hey $time",
+        extras = mapOf("com.instagram.android.igns.logging.sender_id" to sender),
+    )
+
+    private fun Rig.postRaw(raw: RawNotification): Boolean {
+        shade.shown[raw.key] = raw
+        processor.process(raw, shade)
+        runBlocking { processor.flush() }
+        return raw.key !in shade.shown
+    }
+
+    @Test
+    fun `a private person on Instagram stays hidden when the name it shows changes`() {
+        val rig = Rig(linked)
+        assertTrue(rig.postRaw(instagram("Priya N", 1)))
+        assertTrue(rig.postRaw(instagram("priya_n.07", 2)))
+        assertEquals(listOf("hey 1", "hey 2"), rig.box(Box.VAULT).map { it.text }.sorted())
+        assertFalse(rig.postRaw(instagram("kabir", 3, sender = "60000000002")))
+        // The first account stays, so somebody else with the same name is not taken for them later.
+        assertEquals(
+            listOf("60000000001"),
+            rig.repository.contacts.value.single().handles.filter { it.type == HandleType.PERSON_KEY }.map { it.value },
+        )
+    }
+
+    @Test
+    fun `an account is not learned from the name he made up for them`() {
+        val rig = Rig(PRIYA.copy(name = "Aarav", handles = emptyList()))
+        assertTrue(rig.postRaw(instagram("Aarav", 1)))
+        assertTrue(rig.repository.contacts.value.single().handles.isEmpty())
+    }
+
+    @Test
+    fun `a removal that Android drops is asked for again, and the log says so`() {
+        val rig = Rig(linked) { it.copy(debugLogging = true) }
+        rig.shade.ignores = 2
+        assertTrue(rig.postRaw(instagram("Priya N", 1).copy(importance = 4)))
+        val reason = rig.log().single().reason
+        assertTrue(reason, reason.endsWith(". Instagram's own pop-up is on and may flash first. Its notification is gone, after 3 tries"))
+        rig.shade.ignores = 100
+        assertFalse(rig.postRaw(instagram("Priya N", 2)))
+        assertTrue(rig.log().any { it.reason.endsWith("Its notification would not go") })
     }
 }

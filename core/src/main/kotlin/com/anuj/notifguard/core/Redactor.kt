@@ -8,6 +8,9 @@ internal class Redactor(needles: List<String>) {
 
     private fun scrub(value: String): String = pattern?.replace(value, HIDDEN) ?: value
 
+    /** Account and chat numbers say who it is as surely as a name; an app's own short ids may stay. */
+    private fun ids(value: String) = scrub(value).replace(longNumber) { "x".repeat(it.value.length) }
+
     private fun mask(value: String): String =
         String(CharArray(value.length) { if (value[it].isLetterOrDigit() || value[it].isSurrogate()) 'x' else value[it] })
 
@@ -19,10 +22,10 @@ internal class Redactor(needles: List<String>) {
     private val hidden = RawPerson(HIDDEN)
 
     fun all(raw: RawNotification) = raw.copy(
-        key = scrub(raw.key),
+        key = ids(raw.key),
         tag = raw.tag?.let { HIDDEN },
         shortcutId = raw.shortcutId?.let { HIDDEN },
-        groupKey = raw.groupKey?.let(::scrub),
+        groupKey = raw.groupKey?.let(::ids),
         channelId = raw.channelId?.let(::scrub),
         title = raw.title?.let { HIDDEN },
         bigTitle = raw.bigTitle?.let { HIDDEN },
@@ -37,7 +40,22 @@ internal class Redactor(needles: List<String>) {
         extras = raw.extras.mapValues { mask(it.value) },
     )
 
-    fun partial(raw: RawNotification, summary: Boolean, namesHer: (String?) -> Boolean): RawNotification {
+    /** Looked-up numbers stay out of the log, all but their last two digits: enough to see the lookup worked. */
+    fun withoutNumbers(raw: RawNotification): RawNotification {
+        fun RawPerson.masked() =
+            if (phones.isEmpty()) this else copy(phones = phones.map { "x".repeat((it.length - 2).coerceAtLeast(0)) + it.takeLast(2) })
+        return raw.copy(
+            people = raw.people.map { it.masked() },
+            messages = raw.messages.map { it.copy(sender = it.sender?.masked()) },
+        )
+    }
+
+    fun partial(
+        raw: RawNotification,
+        summary: Boolean,
+        isHer: (RawPerson) -> Boolean,
+        namesHer: (String?) -> Boolean,
+    ): RawNotification {
         fun field(value: String?) = if (value != null && summary && namesHer(value)) line(value) else value
         val safe = raw.copy(
             title = field(raw.title),
@@ -48,9 +66,9 @@ internal class Redactor(needles: List<String>) {
             summaryText = field(raw.summaryText),
             textLines = raw.textLines.map { if (namesHer(it)) line(it) else it },
             messages = raw.messages.map {
-                if (namesHer(it.sender?.name)) it.copy(text = it.text?.let(::mask), sender = hidden) else it
+                if (it.sender?.let(isHer) == true) it.copy(text = it.text?.let(::mask), sender = hidden) else it
             },
-            people = raw.people.map { if (namesHer(it.name)) hidden else it },
+            people = raw.people.map { if (isHer(it)) hidden else it },
             extras = raw.extras.mapValues { if (namesHer(it.value)) line(it.value) else it.value },
         )
         // Someone else's words may still name her.
@@ -67,5 +85,6 @@ internal class Redactor(needles: List<String>) {
 
     private companion object {
         const val HIDDEN = "Private"
+        val longNumber = Regex("\\d{9,}")
     }
 }

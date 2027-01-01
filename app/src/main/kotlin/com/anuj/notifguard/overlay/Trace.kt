@@ -3,6 +3,7 @@ package com.anuj.notifguard.overlay
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -21,8 +22,13 @@ private const val STEPS = 16
  */
 fun sampleSymbol(symbol: String?): FloatArray? {
     if (symbol.isNullOrBlank()) return null
-    return handDrawn(symbol)?.points() ?: trace(symbol)
+    return traced.getOrPut(symbol) { Traced(handDrawn(symbol)?.points() ?: trace(symbol)) }.line
 }
+
+private class Traced(val line: FloatArray?)
+
+/** Lines already found. Nobody has more than a handful of symbols. */
+private val traced = ConcurrentHashMap<String, Traced>()
 
 private fun Line.points(): FloatArray {
     val out = FloatArray(2 + curves.size * STEPS * 2)

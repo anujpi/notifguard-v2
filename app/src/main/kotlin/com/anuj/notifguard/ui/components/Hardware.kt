@@ -25,6 +25,9 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,6 +71,25 @@ class Camera(val x: Dp, val y: Dp, val hole: Boolean)
 
 val LocalCamera = staticCompositionLocalOf { Camera(192.dp, 17.dp, true) }
 
+/** What the page on show says about its cord: how many pixels it has scrolled away from the camera. */
+internal class Cords {
+    val pages = mutableStateListOf<() -> Float>()
+}
+
+internal val LocalCords = staticCompositionLocalOf { Cords() }
+
+/** The camera's ring goes as this page's cord scrolls away from it; a page with no cord at all gives something huge. */
+@Composable
+fun RingFollows(scrolled: () -> Float) {
+    val cords = LocalCords.current
+    val latest by rememberUpdatedState(scrolled)
+    DisposableEffect(cords) {
+        val page = { latest() }
+        cords.pages += page
+        onDispose { cords.pages -= page }
+    }
+}
+
 @Composable
 fun rememberCamera(): Camera {
     val view = LocalView.current
@@ -91,10 +113,12 @@ private fun View.camera(density: Float, width: Dp, bar: Int): Camera {
 @Composable
 fun CameraSocket(modifier: Modifier = Modifier, shown: () -> Float = { 1f }) {
     val camera = LocalCamera.current
+    val cords = LocalCords.current
     val rim = LocalBoard.current.line
     if (!camera.hole) return
     Canvas(modifier.size(camera.x + 20.dp, camera.y + 20.dp)) {
-        val alpha = shown()
+        val away = cords.pages.lastOrNull()?.invoke() ?: 0f
+        val alpha = shown() * (1 - away / 40.dp.toPx()).coerceIn(0f, 1f)
         if (alpha == 0f) return@Canvas
         val at = Offset(camera.x.toPx(), camera.y.toPx())
         drawCircle(rim, 18.dp.toPx(), at, alpha)

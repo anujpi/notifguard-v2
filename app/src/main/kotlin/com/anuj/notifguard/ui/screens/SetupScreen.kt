@@ -1,8 +1,11 @@
 package com.anuj.notifguard.ui.screens
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,9 +64,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Camera
 import com.anuj.notifguard.ui.components.CordStroke
@@ -82,6 +87,7 @@ import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawCordShadow
+import com.anuj.notifguard.ui.components.drawPassing
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.fadeIntoBoard
@@ -243,16 +249,17 @@ private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float)
 }
 
 /** What the most important step still open costs him, or null when none is. */
-internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean): String? = when {
+internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true): String? = when {
     !listening -> "The guard can't work until notification access is allowed."
-    !overlay -> "Banners won't show until drawing over other apps is allowed."
+    !overlay -> "Banners won't show until Show over other apps is allowed."
+    !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
     !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."
     else -> null
 }
 
-/** One thing to switch on. [done] null = Android can't tell us, so it is never ticked off. */
-private class StepSpec(val title: String, val done: Boolean?, val content: @Composable (next: Boolean) -> Unit)
+/** One thing to switch on. [optional] ones don't hold up the rest. [done] null = Android can't tell us, so it is never ticked off. */
+private class StepSpec(val title: String, val done: Boolean?, val optional: Boolean = false, val content: @Composable (next: Boolean) -> Unit)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -276,7 +283,13 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     }
     val restricted = Build.VERSION.SDK_INT >= 33
     val listening = status.notificationAccess && status.listenerConnected
-    val ready = listening && status.overlay && status.unrestrictedBattery
+    val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
+    val byNumber = contacts.any { it.linkedByNumber }
+    val numbers = status.contacts || !byNumber
+    val ready = listening && status.overlay && status.unrestrictedBattery && numbers
+    var refused by rememberSaveable { mutableStateOf(false) }
+    var tried by rememberSaveable { mutableStateOf(false) }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refused = !it }
 
     val steps = buildList {
         add(
@@ -285,23 +298,37 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                     Note("Allowed, but Android isn't delivering yet. Switch it off and on again.")
                 } else {
                     Note("Lets NotifGuard see who is writing. Nothing leaves your phone.")
-                    if (restricted) {
-                        Note("Try Allow access first. Android will refuse, because this app was installed from a file.", color = LocalBoard.current.ink)
-                        Note("Then open App info, tap ⋮ at the top right, choose Allow restricted settings, and try again.", color = LocalBoard.current.ink)
+                    if (restricted && tried) {
+                        Note("Android refused? It does that once to apps installed from a file. Open App info, tap ⋮ at the top right, choose Allow restricted settings, and try again.", color = LocalBoard.current.ink)
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlateButton("Allow access", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.notificationAccessIntent()) }
-                    if (restricted && !status.notificationAccess) {
+                    PlateButton("Allow access", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
+                        tried = true
+                        open(graph.access.notificationAccessIntent())
+                    }
+                    if (restricted && tried && !status.notificationAccess) {
                         PlateButton("Open App info", tone = ButtonTone.TEXT) { open(graph.access.appInfoIntent()) }
                     }
                 }
             },
         )
         add(
-            StepSpec("Draw over other apps", status.overlay) { next ->
+            StepSpec("Show over other apps", status.overlay) { next ->
                 Note("For the banner that names who wrote.")
-                PlateButton("Allow drawing", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.overlayIntent()) }
+                PlateButton("Allow", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.overlayIntent()) }
+            },
+        )
+        add(
+            StepSpec("Contacts", status.contacts, optional = !byNumber) { next ->
+                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. Nothing leaves your phone.")
+                if (refused) Note("If Android no longer asks, open App info, then Permissions, and allow Contacts.", color = LocalBoard.current.ink)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlateButton("Allow contacts", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
+                        askContacts.launch(Manifest.permission.READ_CONTACTS)
+                    }
+                    if (refused) PlateButton("Open App info", tone = ButtonTone.TEXT) { open(graph.access.appInfoIntent()) }
+                }
             },
         )
         add(
@@ -333,10 +360,12 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
             },
         )
     }
-    val next = steps.indexOfFirst { it.done != true }.let { if (it < 0) steps.lastIndex else it }
+    val next = steps.indexOfFirst { it.done != true && !it.optional }
+        .let { if (it < 0) steps.indexOfFirst { step -> step.done != true } else it }
+        .let { if (it < 0) steps.lastIndex else it }
     val scroll = rememberScrollState()
     val cord = remember { SetupCord() }
-    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps)
+    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps, numbers)
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -367,7 +396,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     }
 }
 
-private val CordWidth = 9.dp
+private val CordWidth = 4.dp
 private val SocketSize = 32.dp
 /** Middle of the cord and of every socket on it. */
 private val CordX = Side + 16.dp
@@ -407,7 +436,7 @@ private fun Modifier.setupCord(cord: SetupCord, camera: Camera, plugged: Boolean
         val cx = camera.x.toPx()
         val road = camera.y.toPx() + 22 * dp
         val turn = road + 92 * dp
-        val unit = CordWidth.toPx() / TAIL_WIDTH
+        val unit = 0.5f * dp
         val stroke = CordStroke(CordWidth.toPx(), StrokeCap.Butt)
         val path = Path()
         onDrawWithContent {
@@ -421,7 +450,7 @@ private fun Modifier.setupCord(cord: SetupCord, camera: Camera, plugged: Boolean
             path.cubicTo(cx - 6 * dp, road, x, road - 8 * dp, x, turn)
             // A plug takes the cord in a little way up its tail.
             path.lineTo(x, if (plugged) end - (TAIL - 3) * unit else end)
-            drawCord(path, WhiteCord, stroke, lift = 0f)
+            drawPassing(path, WhiteCord, stroke)
             drawContent()
             if (plugged) drawPlug(Offset(x, end), WhiteCord, unit, degrees = -90f, seated = true)
         }

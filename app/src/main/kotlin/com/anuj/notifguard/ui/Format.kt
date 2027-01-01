@@ -43,12 +43,12 @@ fun mark(name: String): String {
     return String(Character.toChars(first)).uppercase()
 }
 
-/** Words that would give the private contact away. */
+/** Words that would give a private contact away. */
 private fun secrets(contacts: List<Contact>): List<String> = contacts.filter { it.tier == Tier.PRIVATE }.flatMap { c ->
     listOf(c.name) + c.handles.filter { it.type in setOf(HandleType.NAME, HandleType.USERNAME, HandleType.PHONE) }.map { it.value }
 }.map { it.trim() }.filter { it.isNotEmpty() }
 
-/** Messages safe to show outside the vault: nothing filed under the private contact, and their name blanked. */
+/** Messages safe to show outside the vault: nothing filed under a private contact, and their name blanked. */
 fun discreet(messages: List<StoredMessage>, contacts: List<Contact>): List<StoredMessage> {
     val hidden = contacts.filter { it.tier == Tier.PRIVATE }.map { it.id }.toSet()
     val words = secrets(contacts)

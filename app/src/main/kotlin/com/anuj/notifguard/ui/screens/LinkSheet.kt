@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -95,15 +96,13 @@ fun LinkSheet(
                 }
                 if (shown.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
             }
-            PlateButton(
-                when (chosen.size) {
-                    0 -> "Tick who it is"
-                    1 -> "Link 1 chat"
-                    else -> "Link ${chosen.size} chats"
-                },
-                Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp),
-                enabled = chosen.isNotEmpty(),
-            ) { onLink(seen.filter { it.id in chosen }) }
+            // The room is kept, so the list doesn't move under his finger when the first one is ticked.
+            Box(Modifier.fillMaxWidth().heightIn(min = 63.dp).padding(horizontal = Side).padding(top = 12.dp)) {
+                if (chosen.isNotEmpty()) PlateButton(
+                    if (chosen.size == 1) "Link 1 chat" else "Link ${chosen.size} chats",
+                    Modifier.fillMaxWidth(),
+                ) { onLink(seen.filter { it.id in chosen }) }
+            }
         }
     }
 }

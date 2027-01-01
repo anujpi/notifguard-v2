@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +32,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.InstalledApp
+import com.anuj.notifguard.ui.LocalInstalledApps
+import com.anuj.notifguard.ui.components.AppIcon
 import com.anuj.notifguard.ui.components.Field
+import com.anuj.notifguard.ui.components.dissolve
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
@@ -46,18 +50,19 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    val apps = remember { graph.access.launchableApps() }
+    val apps = LocalInstalledApps.current
     // Sorted on entry and on a new search only, so a row doesn't jump away from the finger that switched it.
     val pinned = remember(query) { settings.allowedPackages }
     val (first, rest) = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.partition { it.packageName in pinned }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(back)
-        LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        val list = rememberLazyListState()
+        LazyColumn(Modifier.weight(1f).navigationBarsPadding().dissolve(bottom = { list.canScrollForward }), list, contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 ScreenTitle("Allowed apps")
                 Note(allowedLine(settings.allowedPackages.size), Modifier.padding(horizontal = Side, vertical = 8.dp))
                 Field(query, { query = it }, "Search apps", Modifier.padding(horizontal = Side, vertical = 8.dp))
-                if (first.isEmpty() && rest.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
+                if (apps.isNotEmpty() && first.isEmpty() && rest.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
             }
             fun rows(heading: String?, apps: List<InstalledApp>) {
                 if (heading != null) item(key = heading) {
@@ -65,7 +70,7 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
                 }
                 items(apps, key = { it.packageName }) { app ->
                     val on = app.packageName in settings.allowedPackages
-                    AppRow(app.label, on) {
+                    AppRow(app, on) {
                         scope.launch {
                             graph.repository.updateSettings { s ->
                                 s.copy(allowedPackages = if (on) s.allowedPackages - app.packageName else s.allowedPackages + app.packageName)
@@ -89,7 +94,7 @@ private fun allowedLine(count: Int) = when (count) {
 }
 
 @Composable
-private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
+private fun AppRow(app: InstalledApp, allowed: Boolean, toggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(
         Modifier
@@ -98,16 +103,17 @@ private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
                 haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                 toggle()
             }
-            .heightIn(min = 56.dp)
+            .heightIn(min = 64.dp)
             .padding(horizontal = Side),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        AppIcon(app.packageName, app.label, size = 36.dp)
         Text(
-            name,
-            Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 16.dp),
+            app.label,
+            Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 12.dp),
             style = if (allowed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
             color = LocalBoard.current.ink,
         )
-        if (allowed) SocketCheck(true, size = 28.dp)
+        SocketCheck(allowed, size = 28.dp)
     }
 }

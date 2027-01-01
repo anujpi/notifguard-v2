@@ -37,15 +37,16 @@ class Stage(
     val restHeight = statusBar + 70 * dp
 
     internal val plugIn by lazy { PlugInScene(this) }
-    internal val pluck by lazy { PluckScene(this) }
+    internal val wind by lazy { WindScene(this) }
     internal val draw by lazy { DrawScene(this) }
 
     /** Works out the geometry for [style] ahead of the first frame. Call it off the main thread. */
     fun prepare(style: PrivateStyle) {
         when (style) {
             PrivateStyle.AFTERGLOW -> plugIn.prepare()
-            PrivateStyle.HEARTBEAT -> pluck
+            PrivateStyle.HEARTBEAT -> wind
             PrivateStyle.STARDUST -> draw
+            PrivateStyle.MARBLE, PrivateStyle.CAT, PrivateStyle.SLOTH -> Unit
         }
     }
 
@@ -83,6 +84,9 @@ internal class Strand(val size: Int) {
     val y = FloatArray(size)
     private val path = Path()
 
+    /** How many points hold something; a cord still on its way in has not filled them all. */
+    var filled = size
+
     /** A line through the points from [from] to [to]; both may fall between two points. */
     fun path(from: Float = 0f, to: Float = size - 1f, smooth: Boolean = true): Path {
         path.rewind()
@@ -99,7 +103,7 @@ internal class Strand(val size: Int) {
                 continue
             }
             val before = maxOf(i - 1, 0)
-            val after = minOf(i + 2, size - 1)
+            val after = minOf(i + 2, filled - 1)
             path.cubicTo(
                 x[i] + (x[i + 1] - x[before]) / 6, y[i] + (y[i + 1] - y[before]) / 6,
                 x[i + 1] - (x[after] - x[i]) / 6, y[i + 1] - (y[after] - y[i]) / 6,

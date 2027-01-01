@@ -34,12 +34,19 @@ class GuardListenerService : NotificationListenerService() {
         }
 
         override fun active(): List<RawNotification> = current().map(::extract)
+
+        override fun shows(key: String, postTime: Long): Boolean =
+            runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
     }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // With no screen lock there is no USER_PRESENT, only SCREEN_ON.
-            if (intent.action == Intent.ACTION_USER_PRESENT || !graph.isLocked()) graph.processor.unlocked()
+            if (intent.action == Intent.ACTION_USER_PRESENT || !graph.isLocked()) {
+                graph.processor.unlocked()
+                // In case the app started behind a dark screen.
+                graph.banners.warm(graph.repository.contacts.value)
+            }
         }
     }
     private var watchingScreen = false
@@ -56,7 +63,10 @@ class GuardListenerService : NotificationListenerService() {
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.
-            repository.contacts.collect { sweep() }
+            repository.contacts.collect {
+                sweep()
+                graph.banners.warm(it)
+            }
         }
     }
 
@@ -113,7 +123,13 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     private fun current(): List<StatusBarNotification> =
-        runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
+        (runCatching { activeNotifications }.getOrNull() ?: inParts()).filter { it.packageName != packageName }
+
+    /** A full shade can be too big for Android to hand over at once. */
+    private fun inParts(): Array<StatusBarNotification> =
+        runCatching { currentRanking.orderedKeys }.getOrNull().orEmpty().toList().chunked(10)
+            .flatMap { keys -> runCatching { getActiveNotifications(keys.toTypedArray()) }.getOrNull().orEmpty().toList() }
+            .toTypedArray()
 
     private fun extract(sbn: StatusBarNotification): RawNotification {
         val ranking = Ranking()

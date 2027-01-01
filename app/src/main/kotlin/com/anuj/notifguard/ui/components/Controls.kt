@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
@@ -149,6 +150,19 @@ fun NameText(name: String, modifier: Modifier = Modifier, style: TextStyle = Mat
     }
 }
 
+/** Whether every word of [name] fits on a line [room] wide with [time] at its end. If not, the time goes under the message. */
+@Composable
+fun fitsBeside(name: String, time: String, style: TextStyle, room: Int): Boolean {
+    val measurer = rememberTextMeasurer()
+    val timeStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+    val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
+    return remember(name, time, room, measurer, style, timeStyle, gap) {
+        fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+        val beside = room - width(time, timeStyle) - gap
+        name.split(' ').all { width(it, style.copy(fontFamily = AnekTight)) <= beside }
+    }
+}
+
 private class ShownName(val text: String, val style: TextStyle, val lines: Int)
 
 private fun fitName(name: String, style: TextStyle, small: TextStyle, maxLines: Int, room: Int, measurer: TextMeasurer): ShownName {
@@ -181,7 +195,7 @@ fun IconTap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Co
 @Composable
 fun TopBar(onBack: (() -> Unit)?, action: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = Side - TextReach, top = 8.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = Side - TextReach, top = 8.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconTap(Glyph.BACK, "Back", onClick = onBack)
@@ -299,39 +313,36 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
 
 /** Two or three exclusive options sharing one track. The chosen one is a white plate. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, disabled: Set<T> = emptySet()) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val board = LocalBoard.current
-    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val chosen = options.indexOfFirst { it.first == selected }
+    val index = chosen.coerceAtLeast(0)
     val at by animateFloatAsState(index.toFloat(), moving(spring(0.85f, 700f)), label = "segment")
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).background(board.low, PlateShape).selectableGroup()
             .drawBehind {
                 val w = size.width / options.size
                 val gap = 4.dp.toPx()
-                drawRoundRect(board.ink, Offset(w * at + gap, gap), Size(w - gap * 2, size.height - gap * 2), CornerRadius(5.dp.toPx()))
+                // None of these when the choice is in another row of them.
+                if (chosen >= 0) drawRoundRect(board.ink, Offset(w * at + gap, gap), Size(w - gap * 2, size.height - gap * 2), CornerRadius(5.dp.toPx()))
             },
     ) {
         options.forEach { (value, label) ->
             val on = value == selected
-            val off = value in disabled
             Row(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .selectable(on, remember { MutableInteractionSource() }, null, !off, Role.RadioButton) { onSelect(value) }
+                    .selectable(on, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onSelect(value) }
                     .heightIn(min = 50.dp)
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (off) {
-                    GlyphIcon(Glyph.LOCK, tint = board.sub, size = 18.dp)
-                    Spacer(Modifier.width(5.dp))
-                }
                 Text(
                     label,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (on) board.onInk else if (off) board.sub else board.ink,
+                    color = if (on) board.onInk else board.ink,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

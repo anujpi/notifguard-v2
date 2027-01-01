@@ -132,7 +132,7 @@ class PartsScreenshotTest {
                 PlateButton("Delete", tone = ButtonTone.DANGER) {}
                 PlateButton("Save", enabled = false) {}
             }
-            Segmented(listOf(0 to "Person", 1 to "Group", 2 to "Private"), 0, {}, Modifier.padding(horizontal = 24.dp), setOf(2))
+            Segmented(listOf(0 to "Person", 1 to "Group", 2 to "Private"), 0, {}, Modifier.padding(horizontal = 24.dp))
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("All", true) {}
                 Chip("Rahul", false, dot = Aura.EMBER) {}
