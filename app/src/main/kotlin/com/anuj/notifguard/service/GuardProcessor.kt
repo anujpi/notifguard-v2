@@ -1,0 +1,250 @@
+package com.anuj.notifguard.service
+
+import com.anuj.notifguard.ChatOpener
+import com.anuj.notifguard.PingPlayer
+import com.anuj.notifguard.core.AlertKind
+import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ConversationKind
+import com.anuj.notifguard.core.Decision
+import com.anuj.notifguard.core.DefaultIdentityMatcher
+import com.anuj.notifguard.core.GuardEngine
+import com.anuj.notifguard.core.IdentityMatcher
+import com.anuj.notifguard.core.ParsedMessage
+import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.Shade
+import com.anuj.notifguard.core.StoreIn
+import com.anuj.notifguard.core.TextCleaner
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.SeenSender
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.BannerPresenter
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+
+/** The part of the notification shade the processor may touch. */
+interface ShadeControl {
+    fun cancel(key: String)
+    fun active(): List<RawNotification>
+}
+
+/**
+ * Carries out the engine's decisions. All entry points run on one thread (main), in arrival order.
+ * Shade changes happen before anything that does IO; storage is queued behind them.
+ */
+class GuardProcessor(
+    private val engine: GuardEngine,
+    private val repository: GuardRepository,
+    private val banners: BannerPresenter,
+    private val pings: PingPlayer,
+    private val chats: ChatOpener,
+    private val isLocked: () -> Boolean,
+    main: CoroutineScope,
+    io: CoroutineScope,
+    private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
+) {
+    private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
+
+    private class Missed(val contactId: Long, val text: String, val key: String, val packageName: String, val count: Int)
+
+    private val waiting = ArrayDeque<Waiting>()
+    private var ready = false
+    private var missed: Missed? = null
+    private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    init {
+        io.launch {
+            for (write in writes) {
+                // One failed write must not stop the ones behind it.
+                runCatching { write() }
+            }
+        }
+        main.launch {
+            repository.awaitReady()
+            ready = true
+            while (waiting.isNotEmpty()) waiting.removeFirst().let { handle(it.raw, it.shade, it.replay) }
+        }
+    }
+
+    fun process(raw: RawNotification, shade: ShadeControl, replay: Boolean = false) {
+        // Before contacts are loaded nobody would count as private, so hold on to it.
+        if (!ready) waiting.addLast(Waiting(raw, shade, replay)) else handle(raw, shade, replay)
+    }
+
+    /** A bundle summary that names the private person can go once its other chats have. */
+    fun removed(shade: ShadeControl) {
+        if (!ready) return
+        val contacts = repository.contacts.value
+        if (contacts.none { it.enabled && it.tier == Tier.PRIVATE }) return
+        engine.leakingSummaries(shade.active(), contacts).forEach(shade::cancel)
+    }
+
+    /** Shows what arrived from the private person while the phone was locked. */
+    fun unlocked() {
+        val waited = missed ?: return
+        missed = null
+        val contact = repository.contacts.value.firstOrNull { it.id == waited.contactId && it.tier == Tier.PRIVATE }
+            ?: return
+        showPrivate(contact, waited.text, waited.count, waited.key, waited.packageName)
+    }
+
+    /** Returns once everything queued for storage so far has been written. */
+    suspend fun flush() {
+        val done = CompletableDeferred<Unit>()
+        writes.send { done.complete(Unit) }
+        done.await()
+    }
+
+    private fun handle(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
+        val contacts = repository.contacts.value
+        val settings = repository.settings.value
+        // Only bundle handling looks at the rest of the shade, and reading it is not free: every
+        // notification there is copied again, so it happens only if the engine actually asks.
+        val active = object : AbstractList<RawNotification>() {
+            private val read by lazy { shade.active() }
+            override val size get() = read.size
+            override fun get(index: Int) = read[index]
+        }
+        val decision = engine.decide(raw, contacts, settings, active, replay)
+
+        if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
+        announce(decision)
+        store(decision)
+        remember(decision)
+        val noise = raw.category == "progress" || raw.category == "transport"
+        if (settings.debugLogging && !noise) {
+            val safe = engine.redactForLog(raw, contacts)
+            writes.trySend { repository.logRaw(safe, decision.reason) }
+        }
+    }
+
+    private fun announce(decision: Decision) {
+        val contact = decision.contact
+        if (decision.showBanner && contact != null) banner(decision, contact)
+        when (decision.alert) {
+            AlertKind.PICKED, AlertKind.PRIVATE -> contact?.let(pings::ping)
+            AlertKind.DEFAULT -> pings.pingDefault()
+            AlertKind.NONE -> Unit
+        }
+    }
+
+    private fun banner(decision: Decision, contact: Contact) {
+        val parsed = decision.parsed
+        val raw = parsed.raw
+        val message = decision.newMessages.lastOrNull() ?: return
+        val locked = isLocked()
+        if (contact.tier == Tier.PRIVATE) {
+            val count = decision.newMessages.size
+            if (locked) {
+                val before = missed?.count ?: 0
+                missed = Missed(contact.id, message.text, raw.key, raw.packageName, before + count)
+            } else {
+                showPrivate(contact, message.text, count, raw.key, raw.packageName)
+            }
+            return
+        }
+        if (locked) return
+        val app = AppNames.label(raw.packageName)
+        val open = { chats.open(raw.key, raw.packageName) }
+        banners.show(
+            if (parsed.kind == ConversationKind.GROUP) {
+                Banner.Group(
+                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message)), app,
+                    message.text, open,
+                )
+            } else {
+                Banner.Person(contact, app, message.text, open)
+            },
+        )
+    }
+
+    private fun showPrivate(contact: Contact, text: String, count: Int, key: String, packageName: String) {
+        val reveal = repository.settings.value.privateReveal
+        banners.show(Banner.Private(contact, text, count, reveal) { chats.open(key, packageName) })
+    }
+
+    private fun senderName(decision: Decision, message: ParsedMessage): String {
+        val parsed = decision.parsed
+        val name = TextCleaner.display(message.sender?.name ?: parsed.sender?.name)
+        return name.ifEmpty {
+            parsed.conversationName.takeIf { parsed.kind != ConversationKind.GROUP }
+                ?: decision.contact?.takeIf { it.tier == Tier.PRIVATE }?.name
+                ?: parsed.raw.title
+                ?: AppNames.label(parsed.raw.packageName)
+        }
+    }
+
+    /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
+    private fun discreetName(name: String): String {
+        val key = TextCleaner.key(name)
+        val phone = TextCleaner.phone(name)
+        val private = repository.contacts.value.any { contact ->
+            contact.enabled && contact.tier == Tier.PRIVATE &&
+                (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
+                    TextCleaner.key(it) == key || (phone != null && TextCleaner.phone(it) == phone)
+                }
+        }
+        return if (private) "Someone" else name
+    }
+
+    private fun store(decision: Decision) {
+        val box = when (decision.storeIn) {
+            StoreIn.NONE -> return
+            StoreIn.INBOX -> Box.INBOX
+            StoreIn.QUIET -> Box.QUIET
+            StoreIn.VAULT -> Box.VAULT
+        }
+        val parsed = decision.parsed
+        val raw = parsed.raw
+        val group = parsed.conversationName.takeIf { parsed.kind == ConversationKind.GROUP }
+        val messages = decision.newMessages.map {
+            StoredMessage(
+                id = 0,
+                box = box,
+                contactId = decision.contact?.id,
+                packageName = raw.packageName,
+                groupName = group,
+                senderName = senderName(decision, it),
+                text = it.text,
+                time = if (it.time > 0) it.time else raw.postTime,
+                read = false,
+                notificationKey = raw.key,
+            )
+        }
+        writes.trySend { repository.addMessages(messages) }
+    }
+
+    /** Records who can be linked to a contact with a tap. The repository drops the private person. */
+    private fun remember(decision: Decision) {
+        val parsed = decision.parsed
+        val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||
+            parsed.kind == ConversationKind.MISSED_CALL
+        if (!chat || decision.contact?.tier == Tier.PRIVATE) return
+        val raw = parsed.raw
+        val handles = matcher.handlesFor(parsed)
+        fun seen(name: String?, isGroup: Boolean, own: (String) -> Boolean) {
+            val display = TextCleaner.display(name)
+            if (display.isEmpty()) return
+            val sender = SeenSender(0, raw.packageName, display, isGroup, handles.filter { own(it.value) }, raw.postTime)
+            writes.trySend { repository.recordSeen(sender) }
+        }
+        if (parsed.kind == ConversationKind.GROUP) {
+            val person = parsed.sender
+            val group = TextCleaner.key(parsed.conversationName)
+            val mine = setOfNotNull(person?.key, person?.uri)
+            val spoken = TextCleaner.key(person?.name)
+            val phone = TextCleaner.phone(person?.name)
+                ?: TextCleaner.jidPhone(person?.key)
+                ?: person?.uri?.takeIf { it.startsWith("tel:") }?.let(TextCleaner::phone)
+            seen(parsed.conversationName, true) { it == raw.shortcutId || TextCleaner.key(it) == group }
+            seen(person?.name, false) { it in mine || TextCleaner.key(it) == spoken || it == phone }
+        } else {
+            seen(parsed.conversationName ?: parsed.sender?.name, false) { true }
+        }
+    }
+}

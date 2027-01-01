@@ -1,0 +1,201 @@
+package com.anuj.notifguard
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
+import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.ui.discreet
+import com.anuj.notifguard.ui.discreetLog
+import com.anuj.notifguard.ui.screens.openStepLine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Home, setup, Settings, the debug log, and what may never show outside the vault. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = PHONE)
+class HomeBehaviourTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun count(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().size
+
+    private fun assertNoSecret() {
+        assertEquals(0, count("Priya"))
+        assertEquals(0, count("window seat"))
+        assertEquals(0, compose.onAllNodesWithContentDescription("Priya", substring = true).fetchSemanticsNodes().size)
+        assertEquals(0, count("🌙"))
+    }
+
+    @Test fun `the lever switches the guard`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.onNodeWithContentDescription("Guard").assertIsOn()
+        compose.tapLabel("Guard")
+        compose.onNodeWithContentDescription("Guard").assertIsOff()
+        assertFalse(graph.repository.settings.value.guardOn)
+        compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
+        compose.tapLabel("Guard")
+        assertTrue(graph.repository.settings.value.guardOn)
+    }
+
+    @Test fun `the lever stays put whatever Home says`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        fun place() = compose.onNodeWithContentDescription("Guard").fetchSemanticsNode().positionInRoot
+        val all = place()
+        compose.tapLabel("Guard")
+        assertEquals("guard off", all, place())
+        graph.repository.contacts.value = listOf(Demo.rahul)
+        compose.waitForIdle()
+        assertEquals("one chat, guard off", all, place())
+        compose.tapLabel("Guard")
+        assertEquals("one chat", all, place())
+        graph.repository.contacts.value = emptyList()
+        compose.waitForIdle()
+        assertEquals("nobody", all, place())
+    }
+
+    @Test fun `a person's message opens the chat and their name opens the editor`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.onNodeWithText("match at 7, don't be late this time").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("key-3"), graph.opened)
+        compose.tapLabel("Edit Rahul")
+        compose.onNodeWithContentDescription("Name").assertExists()
+    }
+
+    @Test fun `home claims no guard while Android is not listening`() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, false, true, true)
+        compose.launch(graph)
+        compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
+        compose.onNodeWithText("The guard stopped").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Guard").assertDoesNotExist()
+        compose.onNodeWithText("Fix").assertIsDisplayed()
+    }
+
+    @Test fun `the private contact is nowhere outside the vault`() {
+        val graph = Demo.graph()
+        // Old rows from before they were made private must not surface either.
+        graph.repository.stored.value += Demo.messages[0].copy(id = 90, contactId = 4, senderName = Demo.PRIVATE_NAME)
+        graph.repository.stored.value += Demo.messages[5].copy(id = 91, senderName = Demo.PRIVATE_NAME, text = "from before")
+        graph.repository.settings.value = graph.repository.settings.value.copy(debugLogging = true)
+        compose.launch(graph)
+        assertNoSecret()
+        compose.onNodeWithText("Private").performScrollTo().assertIsDisplayed()
+        compose.tapLabel("Inbox tab")
+        assertNoSecret()
+        compose.tap("Quiet box")
+        assertNoSecret()
+        assertEquals(0, count("from before"))
+        compose.tapLabel("Back")
+        compose.tapLabel("Settings tab")
+        assertNoSecret()
+        compose.tap("Debug log", scroll = true)
+        assertNoSecret()
+        assertEquals(0, count("secret-entry"))
+    }
+
+    @Test fun `settings changes are saved`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.tapLabel("Settings tab")
+        compose.tap("Move to the Quiet box")
+        compose.tap("Allowed apps", scroll = true)
+        compose.tap("PhonePe")
+        assertEquals(setOf("com.phonepe.app"), graph.repository.settings.value.allowedPackages)
+        compose.onNodeWithText("PhonePe").assertIsOn()
+        compose.tap("PhonePe")
+        compose.onNodeWithText("PhonePe").assertIsOff()
+        assertTrue(graph.repository.settings.value.allowedPackages.isEmpty())
+        compose.tap("PhonePe")
+        assertEquals("TUCK_AWAY", graph.repository.settings.value.othersMode.name)
+    }
+
+    @Test fun `debug entries can be read and cleared`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.tapLabel("Settings tab")
+        compose.tap("Debug log", scroll = true)
+        compose.onNodeWithText("From a chat that can reach you").assertIsDisplayed()
+        compose.tap("Rahul Sharma")
+        compose.onNodeWithText("\"packageName\": \"com.whatsapp\"", substring = true).assertExists()
+        compose.tap("Copy JSON")
+        compose.tapLabel("Back")
+        compose.tap("Clear")
+        compose.onAllNodesWithText("Clear")[1].performClick()
+        compose.waitForIdle()
+        assertTrue(graph.repository.log.value.isEmpty())
+    }
+
+    @Test fun `setup can be skipped and marks itself done`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(setupDone = false)
+        graph.access.current = AccessStatus(false, false, false, false)
+        compose.launch(graph)
+        compose.tap("Set it up", scroll = true)
+        compose.tap("I've added it", scroll = true)
+        compose.onNodeWithContentDescription("Never put it to sleep: done").assertExists()
+        compose.tap("Skip for now")
+        assertTrue(graph.repository.settings.value.setupDone)
+        compose.onNodeWithText("The guard can't work").assertIsDisplayed()
+    }
+
+    @Test fun `a switched app stays put until the search changes`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(allowedPackages = setOf("com.ubercab"))
+        compose.launch(graph)
+        compose.tapLabel("Settings tab")
+        compose.tap("Allowed apps", scroll = true)
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("Uber") < top("Everything else"))
+        val before = top("WhatsApp")
+        compose.tap("WhatsApp")
+        assertEquals(before, top("WhatsApp"), 0.5f)
+        compose.onNodeWithContentDescription("Search apps").performTextInput("a")
+        compose.waitForIdle()
+        assertTrue(top("WhatsApp") < top("Everything else"))
+    }
+
+    @Test fun `setup names the open step that matters most`() {
+        assertEquals("The guard can't work until notification access is allowed.", openStepLine(false, false, false, false))
+        assertEquals("Banners won't show until drawing over other apps is allowed.", openStepLine(true, false, false, false))
+        assertEquals("The phone may stop the guard until its battery use is unrestricted.", openStepLine(true, true, false, false))
+        assertEquals("Samsung may stop the guard until NotifGuard is on its never sleeping list.", openStepLine(true, true, true, false))
+        assertEquals(null, openStepLine(true, true, true, true))
+    }
+
+    @Test fun `setup says ready once nothing is open`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(setupDone = false)
+        compose.launch(graph)
+        compose.tap("Set it up", scroll = true)
+        compose.onNodeWithText("Ready to guard").assertIsDisplayed()
+        compose.tap("I've added it", scroll = true)
+        compose.onNodeWithText("never sleeping list", substring = true).assertDoesNotExist()
+    }
+
+    @Test fun `filters for the private contact`() {
+        val contacts = listOf(Demo.rahul, Demo.private)
+        val inbox = discreet(Demo.messages.filter { it.box == Box.INBOX } + Demo.messages.filter { it.box == Box.VAULT }, contacts)
+        assertTrue(inbox.none { it.senderName == Demo.PRIVATE_NAME || it.contactId == 4L })
+        val inGroup = Demo.messages[1].copy(senderName = Demo.PRIVATE_NAME)
+        assertEquals("Someone", discreet(listOf(inGroup), contacts).single().senderName)
+        assertEquals(3, discreetLog(Demo.log, contacts).size)
+    }
+}

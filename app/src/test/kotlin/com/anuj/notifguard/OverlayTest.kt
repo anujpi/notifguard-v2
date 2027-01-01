@@ -1,0 +1,308 @@
+package com.anuj.notifguard
+
+import android.content.Context
+import android.content.Intent
+import android.os.Looper
+import android.view.View
+import android.view.WindowManager
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ApplicationProvider
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.PrivateReveal
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.BannerQueue
+import com.anuj.notifguard.overlay.CapsuleBanner
+import com.anuj.notifguard.overlay.OverlayBannerPresenter
+import com.anuj.notifguard.overlay.PrivateHandle
+import com.anuj.notifguard.overlay.Stage
+import com.anuj.notifguard.ui.theme.GuardTheme
+import org.junit.After
+import org.junit.Before
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
+
+private fun person(id: Long, text: String = "hi", onOpen: () -> Unit = {}) =
+    Banner.Person(Contact(id, "P$id"), "WhatsApp", text, onOpen)
+
+private fun secret(reveal: PrivateReveal, onOpen: () -> Unit = {}, count: Int = 1) =
+    Banner.Private(Contact(99, "Hidden Name", tier = Tier.PRIVATE), "the secret text", count, reveal, onOpen)
+
+class BannerQueueTest {
+    private val queue = BannerQueue()
+
+    @Test
+    fun aMessageDuringTheExitGetsItsOwnBanner() {
+        queue.offer(person(1, "a"))
+        val id = queue.current!!.id
+        queue.leaving(id)
+        queue.offer(person(1, "b"))
+        assertEquals("a", (queue.current!!.banner as Banner.Person).text)
+        val next = queue.advance()!!
+        assertEquals("b", (next.banner as Banner.Person).text)
+        queue.offer(person(1, "c"))
+        assertEquals(next.id, queue.current!!.id)
+    }
+
+    @Test
+    fun sameContactUpdatesInPlaceAndCounts() {
+        queue.offer(person(1, "a"))
+        val id = queue.current!!.id
+        queue.offer(person(1, "b"))
+        assertEquals(id, queue.current!!.id)
+        assertEquals(2, queue.current!!.count)
+        assertEquals("b", (queue.current!!.banner as Banner.Person).text)
+        assertEquals(0, queue.waitingCount)
+    }
+
+    @Test
+    fun othersWaitInOrderAndMergeWhileWaiting() {
+        listOf(1L, 2L, 3L, 2L).forEach { queue.offer(person(it)) }
+        assertEquals(2, queue.waitingCount)
+        assertEquals(2L, queue.advance()!!.banner.contact.id)
+        assertEquals(2, queue.current!!.count)
+        assertEquals(3L, queue.advance()!!.banner.contact.id)
+        assertNull(queue.advance())
+    }
+
+    @Test
+    fun overflowReplacesTheNewestButNeverThePrivateOne() {
+        (1L..5L).forEach { queue.offer(person(it)) }
+        queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
+        assertEquals(5, queue.waitingCount)
+        queue.offer(person(7))
+        queue.offer(person(8))
+        assertEquals(5, queue.waitingCount)
+        assertEquals(listOf(2L, 3L, 4L, 8L, 99L), queue.pending.map { it.banner.contact.id })
+    }
+
+    @Test
+    fun privateCountsAccumulate() {
+        queue.offer(secret(PrivateReveal.TAP_TO_PEEK, count = 3))
+        queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
+        assertEquals(4, (queue.current!!.banner as Banner.Private).count)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class BannerBehaviourTest {
+    @get:Rule val compose = createComposeRule()
+    private val stage = Stage(1080f, 3f, 540f, 51f, 18f, 102f)
+    private var opened = 0
+    private var gone = 0
+    private var unfolded = 0
+
+    private fun private(reveal: PrivateReveal) {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            GuardTheme {
+                PrivateHandle(BannerQueue.Entry(1, secret(reveal, { opened++ }), 1), stage, true, { unfolded++ }, { gone++ })
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+    }
+
+    private fun tap() {
+        compose.onNodeWithContentDescription("Private message").performClick()
+        compose.mainClock.advanceTimeBy(800)
+    }
+
+    private fun showsText() = compose.onAllNodes(hasText("the secret text", substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun peekThenOpen() {
+        private(PrivateReveal.TAP_TO_PEEK)
+        assertTrue(!showsText())
+        tap()
+        assertTrue(showsText())
+        assertEquals(1, unfolded)
+        assertEquals(0, opened)
+        tap()
+        assertEquals(1, opened)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun animationOnlyOpensOnFirstTap() {
+        private(PrivateReveal.ANIMATION_ONLY)
+        tap()
+        assertEquals(1, opened)
+        assertTrue(!showsText())
+    }
+
+    @Test
+    fun showMessageUnfoldsByItselfAndClosesLater() {
+        private(PrivateReveal.SHOW_MESSAGE)
+        compose.mainClock.advanceTimeBy(600)
+        assertTrue(showsText())
+        compose.mainClock.advanceTimeBy(7_000)
+        assertEquals(1, gone)
+        assertEquals(0, opened)
+    }
+
+    @Test
+    fun peekClosesAfterSixSeconds() {
+        private(PrivateReveal.TAP_TO_PEEK)
+        tap()
+        compose.mainClock.advanceTimeBy(4_000)
+        assertEquals(0, gone)
+        compose.mainClock.advanceTimeBy(3_000)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun privateBannerNeverNamesAnyone() {
+        private(PrivateReveal.TAP_TO_PEEK)
+        tap()
+        compose.onNodeWithText("Hidden Name", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun capsule() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            GuardTheme { CapsuleBanner(BannerQueue.Entry(1, person(1, "hello there") { opened++ }, 1), stage, { gone++ }) }
+        }
+        compose.mainClock.advanceTimeBy(1_200)
+    }
+
+    @Test
+    fun capsuleTapOpens() {
+        capsule()
+        compose.onNodeWithText("hello there").performClick()
+        compose.mainClock.advanceTimeBy(800)
+        assertEquals(1, opened)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun capsuleSwipeUpDismissesWithoutOpening() {
+        capsule()
+        compose.onNodeWithText("hello there").performTouchInput { swipeUp(startY = centerY, endY = centerY - 200f) }
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(0, opened)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun capsuleLeavesByItselfButWaitsWhileHeld() {
+        capsule()
+        compose.onRoot().performTouchInput { down(center.copy(y = 180f)) }
+        compose.mainClock.advanceTimeBy(9_000)
+        assertEquals(0, gone)
+        compose.onRoot().performTouchInput { cancel() }
+        compose.mainClock.advanceTimeBy(7_000)
+        assertEquals(1, gone)
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class OverlayWindowTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val presenter = OverlayBannerPresenter(context)
+
+    private fun views(): List<Pair<View, WindowManager.LayoutParams>> {
+        val type = Class.forName("android.view.WindowManagerGlobal")
+        val global = type.getMethod("getInstance").invoke(null)
+        fun field(name: String) = type.getDeclaredField(name).apply { isAccessible = true }.get(global) as List<*>
+        @Suppress("UNCHECKED_CAST")
+        return (field("mViews") as List<View>).zip(field("mParams") as List<WindowManager.LayoutParams>)
+            .filter { it.second.type == WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    // Frames only when asked for, or idling would play the banner's whole life in one go.
+    @Before
+    fun holdFrames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    @After
+    fun tearDown() {
+        presenter.dismissAll()
+        idle()
+    }
+
+    @Test
+    fun nothingIsShownWithoutPermission() {
+        ShadowSettings.setCanDrawOverlays(false)
+        presenter.show(person(1))
+        idle()
+        assertEquals(0, views().size)
+    }
+
+    @Test
+    fun oneWindowForAPersonRemovedOnDismiss() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        presenter.show(person(1, "again"))
+        presenter.show(person(2))
+        idle()
+        assertEquals(1, views().size)
+        assertEquals(0, views()[0].second.flags and WindowManager.LayoutParams.FLAG_SECURE)
+        presenter.dismissAll()
+        idle()
+        assertEquals(0, views().size)
+    }
+
+    /** Status bar 24 dp and no cut-out here: camera at 12 dp, 9 dp socket, 10 dp gap, then plate and swing. */
+    @Test
+    fun theBannerWindowHugsItsPlate() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+        val view = views().single().first
+        val density = context.resources.displayMetrics.density
+        val height = view.measuredHeight / density
+        println("WINDOW person=$height width=${view.measuredWidth / density}")
+        val plate = 78f
+        val swing = (view.measuredWidth / density - 20) / 2 * 0.0524f
+        assertTrue("$height", height >= 31 + plate + swing && height <= 31 + plate + swing + 5)
+    }
+
+    @Test
+    fun screenOffRemovesEverything() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        idle()
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        // A frame has to pass to lift the window's sync barrier.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        assertEquals(0, views().size)
+    }
+
+    @Test
+    fun privateUsesSecureWindowsAndAPassThroughLightLayer() {
+        ShadowSettings.setCanDrawOverlays(true)
+        Thread { presenter.show(secret(PrivateReveal.TAP_TO_PEEK)) }.apply { start(); join() }
+        idle()
+        val views = views()
+        assertEquals(2, views.size)
+        assertTrue(views.all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+        val light = views.single { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0 }.second
+        assertTrue(light.alpha <= 0.8f)
+        presenter.dismissAll()
+        idle()
+        assertEquals(0, views().size)
+    }
+}

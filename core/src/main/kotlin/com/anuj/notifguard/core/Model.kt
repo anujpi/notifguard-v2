@@ -1,0 +1,112 @@
+package com.anuj.notifguard.core
+
+import kotlinx.serialization.Serializable
+
+/** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
+@Serializable
+data class RawNotification(
+    val key: String,
+    val packageName: String,
+    val id: Int = 0,
+    val tag: String? = null,
+    val postTime: Long = 0,
+    val category: String? = null,
+    val channelId: String? = null,
+    val groupKey: String? = null,
+    val isGroupSummary: Boolean = false,
+    /** FLAG_ONGOING_EVENT or FLAG_FOREGROUND_SERVICE. */
+    val isOngoing: Boolean = false,
+    val isClearable: Boolean = true,
+    val onlyAlertOnce: Boolean = false,
+    /** NotificationManager.IMPORTANCE_*; 4 or more means the system shows its own popup. */
+    val importance: Int = 3,
+    val template: String? = null,
+    val title: String? = null,
+    val bigTitle: String? = null,
+    val text: String? = null,
+    val bigText: String? = null,
+    val subText: String? = null,
+    val summaryText: String? = null,
+    val textLines: List<String> = emptyList(),
+    val conversationTitle: String? = null,
+    val isGroupConversation: Boolean = false,
+    val messages: List<RawMessage> = emptyList(),
+    val people: List<RawPerson> = emptyList(),
+    val selfName: String? = null,
+    val shortcutId: String? = null,
+    /** Remaining extras as text, for debugging only. The engine never reads this. */
+    val extras: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class RawPerson(val name: String? = null, val key: String? = null, val uri: String? = null)
+
+/** [sender] is null when the message was written by the phone's owner. */
+@Serializable
+data class RawMessage(val text: String? = null, val time: Long = 0, val sender: RawPerson? = null)
+
+enum class ConversationKind { DIRECT, GROUP, BUNDLE_SUMMARY, INCOMING_CALL, MISSED_CALL, OTHER }
+
+data class ParsedMessage(val text: String, val time: Long, val sender: RawPerson?)
+
+data class ParsedNotification(
+    val raw: RawNotification,
+    val kind: ConversationKind,
+    /** Cleaned group name for GROUP, person name/number for DIRECT and calls; null when unknown. */
+    val conversationName: String?,
+    /** Who wrote the latest message (or who called). */
+    val sender: RawPerson?,
+    /** Oldest first, without the owner's own messages. */
+    val messages: List<ParsedMessage>,
+) {
+    val latestText: String get() = messages.lastOrNull()?.text.orEmpty()
+}
+
+@Serializable enum class ContactKind { PERSON, GROUP }
+@Serializable enum class Tier { PICKED, PRIVATE }
+@Serializable enum class HandleType { SHORTCUT_ID, PERSON_KEY, CONTACT_URI, PHONE, USERNAME, NAME }
+
+/** One way a contact shows up in one app. [packageName] null = any app. */
+@Serializable
+data class Handle(val packageName: String?, val type: HandleType, val value: String)
+
+@Serializable enum class Aura { EMBER, ROSE, GOLD, JADE, OCEAN, ORCHID, ICE, LIME }
+@Serializable enum class PingSound { DEFAULT, SOFT, BELL, NONE }
+@Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
+@Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST }
+
+@Serializable
+data class Contact(
+    /** 0 = not saved yet. */
+    val id: Long = 0,
+    val name: String,
+    val kind: ContactKind = ContactKind.PERSON,
+    val tier: Tier = Tier.PICKED,
+    val handles: List<Handle> = emptyList(),
+    val enabled: Boolean = true,
+    /** PICKED: also ping when they write in a group. PRIVATE: also hide groups where they spoke last. */
+    val includeGroups: Boolean = false,
+    val aura: Aura = Aura.EMBER,
+    /** Emoji shown in the orb; for the private person, the shape Stardust gathers into. */
+    val symbol: String? = null,
+    val sound: PingSound = PingSound.DEFAULT,
+    val vibration: PingVibration = PingVibration.DOUBLE,
+    val privateStyle: PrivateStyle = PrivateStyle.AFTERGLOW,
+)
+
+@Serializable enum class OthersMode { SILENCE, TUCK_AWAY }
+@Serializable enum class PrivateReveal { ANIMATION_ONLY, TAP_TO_PEEK, SHOW_MESSAGE }
+
+@Serializable
+data class GuardSettings(
+    val guardOn: Boolean = true,
+    val othersMode: OthersMode = OthersMode.SILENCE,
+    val allowedPackages: Set<String> = emptySet(),
+    val allowReminders: Boolean = true,
+    val bannersOn: Boolean = true,
+    /** Skip our banner when the app's own popup is already showing. */
+    val skipBannerWhenAppPopsUp: Boolean = false,
+    val privateReveal: PrivateReveal = PrivateReveal.TAP_TO_PEEK,
+    val debugLogging: Boolean = false,
+    val setupDone: Boolean = false,
+)

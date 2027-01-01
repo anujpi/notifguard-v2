@@ -1,0 +1,61 @@
+package com.anuj.notifguard.service
+
+import androidx.core.graphics.drawable.toBitmap
+import android.graphics.Bitmap
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
+import com.anuj.notifguard.AccessStatus
+import com.anuj.notifguard.InstalledApp
+import com.anuj.notifguard.SystemAccess
+import java.util.concurrent.ConcurrentHashMap
+
+class AndroidSystemAccess(private val context: Context) : SystemAccess {
+    private val self get() = Uri.fromParts("package", context.packageName, null)
+
+    override fun status() = AccessStatus(
+        notificationAccess = context.getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(context, GuardListenerService::class.java)),
+        listenerConnected = GuardListenerService.connected,
+        overlay = Settings.canDrawOverlays(context),
+        unrestrictedBattery = context.getSystemService(PowerManager::class.java)
+            .isIgnoringBatteryOptimizations(context.packageName),
+    )
+
+    override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    override fun appInfoIntent() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)
+
+    override fun overlayIntent() = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self)
+
+    override fun batteryIntent() = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, self)
+
+    override fun neverSleepingIntent(): Intent? =
+        Intent("com.samsung.android.sm.ACTION_OPEN_CHECKABLE_LISTACTIVITY")
+            .setPackage("com.samsung.android.lool")
+            .putExtra("activity_type", 2)
+            .takeIf { context.packageManager.resolveActivity(it, 0) != null }
+
+    override fun notificationSettingsIntent(packageName: String) =
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+
+    // Reading a label opens that app's file, so each is read once.
+    private val labels = ConcurrentHashMap<String, String>()
+
+    override fun launchableApps(): List<InstalledApp> {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val packages = context.packageManager
+        return packages.queryIntentActivities(launcher, 0)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { it.activityInfo.packageName }
+            .map { InstalledApp(it.activityInfo.packageName, labels.getOrPut(it.activityInfo.packageName) { it.loadLabel(packages).toString() }) }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    override fun appIcon(packageName: String, side: Int): Bitmap? =
+        runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(side, side) }.getOrNull()
+}

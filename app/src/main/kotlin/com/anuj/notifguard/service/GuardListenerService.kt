@@ -1,0 +1,139 @@
+package com.anuj.notifguard.service
+
+import android.app.Notification
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import androidx.core.content.ContextCompat
+import com.anuj.notifguard.GuardApp
+import com.anuj.notifguard.RealAppGraph
+import com.anuj.notifguard.core.RawNotification
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+/** Wires Android's callbacks to [GuardProcessor]; it holds no policy. */
+class GuardListenerService : NotificationListenerService() {
+    private val graph: RealAppGraph get() = (application as GuardApp).graph
+    private var scope: CoroutineScope? = null
+    private var tidying: Job? = null
+
+    private val shade = object : ShadeControl {
+        override fun cancel(key: String) {
+            runCatching { cancelNotification(key) }
+        }
+
+        override fun active(): List<RawNotification> = current().map(::extract)
+    }
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // With no screen lock there is no USER_PRESENT, only SCREEN_ON.
+            if (intent.action == Intent.ACTION_USER_PRESENT || !graph.isLocked()) graph.processor.unlocked()
+        }
+    }
+    private var watchingScreen = false
+
+    override fun onListenerConnected() {
+        connected = true
+        watchScreen()
+        scope?.cancel()
+        val scope = MainScope().also { scope = it }
+        val repository = graph.repository
+        scope.launch {
+            repository.settings.map { it.guardOn }.distinctUntilChanged().collect(::silence)
+        }
+        scope.launch {
+            repository.awaitReady()
+            // And again on every change: someone may become private with their notification still showing.
+            repository.contacts.collect { sweep() }
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        stop()
+        requestRebind(ComponentName(this, GuardListenerService::class.java))
+    }
+
+    override fun onDestroy() {
+        stop()
+        super.onDestroy()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn != null) handle(sbn, replay = false)
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn == null || sbn.packageName == packageName) return
+        // "Clear all" removes dozens at once, and each look reads the whole shade: one look for all.
+        if (tidying?.isActive == true) return
+        tidying = scope?.launch {
+            delay(100)
+            runCatching { graph.processor.removed(shade) }
+        }
+    }
+
+    private fun stop() {
+        connected = false
+        scope?.cancel()
+        scope = null
+        if (watchingScreen) {
+            unregisterReceiver(screen)
+            watchingScreen = false
+        }
+    }
+
+    private fun watchScreen() {
+        if (watchingScreen) return
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_ON) }
+        ContextCompat.registerReceiver(this, screen, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        watchingScreen = true
+    }
+
+    /** Stops every app's sound and vibration while the guard is on; NotifGuard plays its own. */
+    private fun silence(on: Boolean) {
+        runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
+    }
+
+    private fun sweep() {
+        // Children before summaries, so a summary is judged after its chats.
+        current().sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }
+            .forEach { handle(it, replay = true) }
+    }
+
+    private fun current(): List<StatusBarNotification> =
+        runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
+
+    private fun extract(sbn: StatusBarNotification): RawNotification {
+        val ranking = Ranking()
+        val found = runCatching { currentRanking?.getRanking(sbn.key, ranking) == true }.getOrDefault(false)
+        val shortcut = if (found && Build.VERSION.SDK_INT >= 30) ranking.conversationShortcutInfo?.id else null
+        return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut)
+    }
+
+    private fun handle(sbn: StatusBarNotification, replay: Boolean) {
+        if (sbn.packageName == packageName) return
+        // A crash here would unbind the listener and let everything through.
+        runCatching {
+            graph.actions.remember(sbn.key, sbn.notification.contentIntent)
+            graph.processor.process(extract(sbn), shade, replay)
+        }.onFailure { android.util.Log.e("NotifGuard", "Could not handle a notification", it) }
+    }
+
+    companion object {
+        @Volatile
+        var connected = false
+            private set
+    }
+}

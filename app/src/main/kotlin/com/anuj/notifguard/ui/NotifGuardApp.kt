@@ -1,0 +1,344 @@
+package com.anuj.notifguard.ui
+
+import com.anuj.notifguard.ui.components.LocalAppIcons
+import com.anuj.notifguard.ui.components.AppIcons
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.InstalledApp
+import com.anuj.notifguard.ui.components.fadeIntoBoard
+import com.anuj.notifguard.ui.components.BarFade
+import android.app.Activity
+import android.view.WindowManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.ui.components.CameraSocket
+import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.screens.AppsScreen
+import com.anuj.notifguard.ui.screens.DebugDetailScreen
+import com.anuj.notifguard.ui.screens.DebugScreen
+import com.anuj.notifguard.ui.screens.EditorScreen
+import com.anuj.notifguard.ui.screens.HomeScreen
+import com.anuj.notifguard.ui.screens.InboxScreen
+import com.anuj.notifguard.ui.screens.QuietScreen
+import com.anuj.notifguard.ui.screens.SettingsScreen
+import com.anuj.notifguard.ui.screens.SetupScreen
+import com.anuj.notifguard.ui.screens.VaultScreen
+import com.anuj.notifguard.ui.screens.rememberAccess
+import com.anuj.notifguard.ui.theme.Board
+import com.anuj.notifguard.ui.theme.GreenBoard
+import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.YellowBoard
+import com.anuj.notifguard.ui.theme.moving
+import kotlin.math.hypot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Implemented by the Application so the activity can reach the shared objects. */
+interface GraphOwner {
+    val graph: AppGraph
+}
+
+/** Draws the private contact's chosen animation inside the editor. */
+typealias PrivatePreview = @Composable (PrivateStyle, Aura, String?, Modifier) -> Unit
+
+object Routes {
+    const val HOME = "home"
+    const val INBOX = "inbox"
+    const val QUIET = "quiet"
+    const val SETTINGS = "settings"
+    const val SETUP = "setup"
+    const val APPS = "apps"
+    const val VAULT = "vault"
+    const val DEBUG = "debug"
+    const val ENTRY = "debug/{id}"
+    const val EDITOR = "editor/{id}"
+    fun editor(id: Long) = "editor/$id"
+    fun entry(id: Long) = "debug/$id"
+}
+
+private val LocalAppLabels = compositionLocalOf { emptyMap<String, String>() }
+
+/** Every app that can be opened, by name. Read once, off the main thread; empty until then. */
+val LocalInstalledApps = compositionLocalOf { emptyList<InstalledApp>() }
+
+/** The known apps keep our short names; anything else uses what the phone calls it. */
+@Composable
+fun appLabel(packageName: String): String =
+    LocalAppLabels.current[packageName]?.takeIf { packageName !in AppNames.social } ?: AppNames.label(packageName)
+
+@Composable
+fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePreview) {
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(graph) {
+        graph.repository.awaitReady()
+        ready = true
+    }
+    Box(Modifier.fillMaxSize().background(GreenBoard.ground)) {
+        if (ready) {
+            val apps by produceState(emptyList<InstalledApp>(), graph) {
+                value = withContext(Dispatchers.IO) { graph.access.launchableApps() }
+            }
+            val labels = remember(apps) { apps.associate { it.packageName to it.label } }
+            val icons = remember(graph) { AppIcons(graph.access::appIcon) }
+            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, privatePreview) }
+        }
+    }
+}
+
+@Composable
+private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) {
+    val nav = rememberNavController()
+    val start = rememberSaveable { if (graph.repository.settings.value.setupDone) Routes.HOME else Routes.SETUP }
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+
+    val unlocked by vault.unlocked.collectAsStateWithLifecycle()
+    LaunchedEffect(route) {
+        if (route != null && route != Routes.VAULT && route != Routes.EDITOR) vault.lock()
+    }
+    val window = (LocalContext.current as? Activity)?.window
+    // Not only once unlocked: a new or newly private person is typed into the editor with no lock yet.
+    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR
+    LaunchedEffect(secure) {
+        if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    val reduced = LocalReducedMotion.current
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    // Only Home shows the board's state, so only Home is ever yellow.
+    val access = rememberAccess(graph)
+    val home = if (settings.guardOn && access.guards) GreenBoard else YellowBoard
+    val board = if (route == Routes.HOME) home else GreenBoard
+    if (window != null) LaunchedEffect(board) {
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = board.isLight
+            isAppearanceLightNavigationBars = board.isLight
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        // A page is pulled in from the right, where the cords go, and let back out the same way.
+        // Tabs lie side by side in the bar's order.
+        NavHost(
+            nav,
+            startDestination = start,
+            enterTransition = { if (reduced) EnterTransition.None else slideInHorizontally(travel) { it * toward(initialState.route, targetState.route) } },
+            exitTransition = {
+                if (reduced) ExitTransition.None
+                else slideOutHorizontally(travel) { -it * toward(initialState.route, targetState.route) / if (areTabs(initialState.route, targetState.route)) 1 else 4 }
+            },
+            popEnterTransition = {
+                if (reduced) EnterTransition.None
+                else slideInHorizontally(travel) { -it * toward(targetState.route, initialState.route) / if (areTabs(initialState.route, targetState.route)) 1 else 4 }
+            },
+            popExitTransition = { if (reduced) ExitTransition.None else slideOutHorizontally(travel) { it * toward(targetState.route, initialState.route) } },
+        ) {
+            fun NavGraphBuilder.screen(path: String, content: @Composable (String?) -> Unit) = composable(path) { entry ->
+                Box(Modifier.fillMaxSize().background(GreenBoard.ground).then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) { content(entry.arguments?.getString("id")) }
+            }
+            val back: () -> Unit = { nav.popBackStack() }
+            screen(Routes.SETUP) {
+                SetupScreen(graph, first = nav.previousBackStackEntry == null) {
+                    if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
+                }
+            }
+            composable(Routes.HOME) {
+                CompositionLocalProvider(LocalBoard provides home) {
+                    Box(Modifier.fillMaxSize().flood(home).aboveTabBar()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                }
+            }
+            screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
+            screen(Routes.QUIET) { QuietScreen(graph, back) }
+            screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
+            screen(Routes.APPS) { AppsScreen(graph, back) }
+            screen(Routes.VAULT) { VaultScreen(graph, vault, back, nav::navigate) }
+            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.toLongOrNull() ?: 0, preview, back) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
+            screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
+        }
+    }
+
+    CompositionLocalProvider(LocalBoard provides board) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            AnimatedVisibility(
+                route in tabs.map { it.first },
+                enter = slideInVertically(moving(tween(220))) { it },
+                exit = slideOutVertically(moving(tween(180))) { it },
+            ) { TabBar(route) { nav.tab(it) } }
+        }
+        // Without a cord in it the ring is only a black button at the top of the page.
+        val people by graph.repository.contacts.collectAsStateWithLifecycle()
+        val corded = when (route) {
+            Routes.HOME, Routes.SETUP, Routes.EDITOR, Routes.VAULT -> true
+            Routes.INBOX -> people.any { it.tier == Tier.PICKED }
+            else -> false
+        }
+        val ring = animateFloatAsState(if (corded) 1f else 0f, moving(tween(200)), label = "ring")
+        CameraSocket { ring.value }
+    }
+}
+
+private val travel = spring(0.95f, 480f, IntOffset(1, 1))
+
+private val NavBackStackEntry.route get() = destination.route
+
+private fun areTabs(a: String?, b: String?) = tabs.any { it.first == a } && tabs.any { it.first == b }
+
+/** 1 when [to] lies to the right of [from], -1 to the left. Anything that isn't a tab is further right. */
+private fun toward(from: String?, to: String?): Int {
+    if (!areTabs(from, to)) return 1
+    return if (tabs.indexOfFirst { it.first == to } > tabs.indexOfFirst { it.first == from }) 1 else -1
+}
+
+private val tabs = listOf(Routes.HOME to "Home", Routes.INBOX to "Inbox", Routes.SETTINGS to "Settings")
+
+private fun NavHostController.tab(route: String) = navigate(route) {
+    popUpTo(Routes.HOME) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+/** Three words, and a bar over the one you are on. */
+@Composable
+private fun TabBar(current: String?, onSelect: (String) -> Unit) {
+    val board = LocalBoard.current
+    val index = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    val at by animateFloatAsState(index.toFloat(), moving(spring(0.8f, 600f)), label = "tab")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                drawRect(board.low)
+                val w = 40.dp.toPx()
+                drawRect(board.ink, Offset(size.width / tabs.size * (at + 0.5f) - w / 2, 0f), Size(w, 3.dp.toPx()))
+            }
+            .navigationBarsPadding(),
+    ) {
+        tabs.forEach { (route, label) ->
+            val on = route == current
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(route) }
+                    .semantics {
+                        selected = on
+                        contentDescription = "$label tab"
+                    }
+                    .height(TabBarHeight),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.titleMedium, color = if (on) board.ink else board.sub, maxLines = 1) }
+        }
+    }
+}
+
+/** Paints the board. A new colour spreads from the camera, the way the cords come. */
+internal fun Modifier.flood(board: Board): Modifier = composed {
+    val camera = LocalCamera.current
+    val reduced = LocalReducedMotion.current
+    var under by remember { mutableStateOf(board) }
+    val reach = remember { Animatable(1f) }
+    LaunchedEffect(board) {
+        if (under === board) return@LaunchedEffect
+        if (!reduced) {
+            reach.snapTo(0f)
+            reach.animateTo(1f, tween(420))
+        }
+        under = board
+    }
+    drawBehind {
+        drawRect(under.ground)
+        // Until the effect has run there is a frame where the new colour has reached nowhere yet.
+        val r = if (under === board || (reach.value == 1f && !reduced)) 0f else reach.value
+        if (r > 0f) drawCircle(board.ground, hypot(size.width, size.height) * r, Offset(camera.x.toPx(), camera.y.toPx()))
+    }
+}
+
+private val TabBarHeight = 60.dp
+
+/** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
+@Composable
+private fun Modifier.aboveTabBar(): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).fadeIntoBoard()
+
+/** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
+val TabBarSpace = 24.dp
+
+/**
+ * Keeps the status bar readable once a page has scrolled under it. Put it outside the scroll.
+ * @param scrolled pixels the page has moved up. The cover comes in over the first 40 dp, while the cords are still
+ *   joined to the camera; anything huge once the top is gone.
+ */
+fun Modifier.coverStatusBar(scrolled: () -> Float): Modifier = composed {
+    val ground = LocalBoard.current.ground
+    val bar = WindowInsets.statusBars
+    drawWithCache {
+        val height = bar.getTop(this).toFloat()
+        val end = height + BarFade.toPx()
+        val cover = Brush.verticalGradient(0f to ground, height / end to ground, 1f to ground.copy(alpha = 0f), startY = 0f, endY = end)
+        onDrawWithContent {
+            drawContent()
+            val shown = (scrolled() / 40.dp.toPx()).coerceIn(0f, 1f)
+            if (shown > 0f) drawRect(cover, size = Size(size.width, end), alpha = shown)
+        }
+    }
+}

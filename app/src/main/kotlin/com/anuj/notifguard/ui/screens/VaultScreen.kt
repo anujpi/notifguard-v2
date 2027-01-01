@@ -1,0 +1,309 @@
+package com.anuj.notifguard.ui.screens
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.data.Box as MessageBox
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.Routes
+import com.anuj.notifguard.ui.VaultLock
+import com.anuj.notifguard.ui.appLabel
+import com.anuj.notifguard.ui.clock
+import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.CordStroke
+import com.anuj.notifguard.ui.components.Empty
+import com.anuj.notifguard.ui.components.Face
+import com.anuj.notifguard.ui.components.Heading
+import com.anuj.notifguard.ui.components.LaneRow
+import com.anuj.notifguard.ui.components.Lanes
+import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.NameText
+import com.anuj.notifguard.ui.components.Note
+import com.anuj.notifguard.ui.components.PlateButton
+import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TAIL
+import com.anuj.notifguard.ui.components.TAIL_WIDTH
+import com.anuj.notifguard.ui.components.Time
+import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.dissolve
+import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawCordShadow
+import com.anuj.notifguard.ui.components.drawPlug
+import com.anuj.notifguard.ui.components.drawShutter
+import com.anuj.notifguard.ui.components.drawSocket
+import com.anuj.notifguard.ui.components.lanePage
+import com.anuj.notifguard.ui.components.pressable
+import com.anuj.notifguard.ui.components.singleLane
+import com.anuj.notifguard.ui.dayLabel
+import com.anuj.notifguard.ui.dayOf
+import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.cord
+
+/** Shows [content] only after the phone's owner proves it is them. */
+@Composable
+fun Gate(vault: VaultLock, onBack: () -> Unit, content: @Composable () -> Unit) {
+    // Not lifecycle-aware: a lock taken on the way out must be known before the first frame back.
+    val unlocked by vault.unlocked.collectAsState()
+    // Ask by itself once, on the way in. Leaving locks again, and that must not bring the prompt back.
+    var asked by rememberSaveable { mutableStateOf(vault.unlocked.value) }
+    val reduced = LocalReducedMotion.current
+    // Unlocking lifts the shutter, then shows what is behind it. Locking cuts, so nothing private lingers on screen.
+    val transition: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform = {
+        if (targetState && !reduced) fadeIn(tween(200, delayMillis = 220)) togetherWith fadeOut(tween(100, delayMillis = 220))
+        else EnterTransition.None togetherWith ExitTransition.None
+    }
+    AnimatedContent(unlocked, transitionSpec = transition, label = "gate") { open ->
+        if (open) content()
+        else {
+            val lift = this.transition.animateFloat({ tween(if (reduced) 0 else 240) }, label = "shutter") { if (it == EnterExitState.PostExit) 1f else 0f }
+            LockedDoor(vault, onBack, lift, askNow = !asked) { asked = true }
+        }
+    }
+}
+
+@Composable
+private fun LockedDoor(
+    vault: VaultLock,
+    onBack: () -> Unit,
+    lift: State<Float>,
+    askNow: Boolean,
+    onAsked: () -> Unit,
+) {
+    val context = LocalContext.current
+    val board = LocalBoard.current
+    val possible = remember { vault.available() }
+    var error by remember { mutableStateOf<String?>(null) }
+    val unlock = {
+        error = null
+        vault.unlock { error = it }
+    }
+    LaunchedEffect(Unit) {
+        if (possible && askNow) {
+            onAsked()
+            unlock()
+        }
+    }
+    // Somebody's cord goes in behind the cover. It is white, so it says nothing about whose.
+    Column(Modifier.fillMaxSize().background(board.ground)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Box(Modifier.fillMaxWidth().height(DoorY + DoorRadius + 8.dp).behindTheCover(board.line, lift)) {
+                    Spacer(
+                        Modifier.padding(start = Side, top = DoorY - DoorRadius).size(DoorRadius * 2).clip(CircleShape)
+                            .clickable(remember { MutableInteractionSource() }, null, possible, "Unlock", Role.Button) { unlock() },
+                    )
+                }
+                Text(
+                    "Private",
+                    Modifier.padding(start = Side, end = Side, top = 28.dp).semantics { heading() },
+                    style = MaterialTheme.typography.displayMedium,
+                    color = board.ink,
+                )
+                Note(
+                    if (possible) error ?: "Your fingerprint or PIN opens this."
+                    else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
+                    Modifier.padding(start = Side, end = Side, top = 8.dp, bottom = 24.dp),
+                )
+            }
+            TopBar(onBack)
+        }
+        PlateButton(
+            if (possible) "Unlock" else "Open security settings",
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side).padding(bottom = 24.dp),
+        ) {
+            if (possible) unlock() else runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
+    }
+}
+
+/** The one thing on the page, so it takes the middle of it. */
+private val DoorY = 356.dp
+private val DoorRadius = 120.dp
+
+/** A cord from the camera, round in one wide curve to a plug whose socket is under a locked cover. */
+private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = composed {
+    val camera = LocalCamera.current
+    drawWithCache {
+        val dp = 1.dp.toPx()
+        val unit = 2.1f * dp
+        val r = DoorRadius.toPx()
+        val at = Offset(Side.toPx() + r, DoorY.toPx())
+        // Set forward of the middle, or the cover would hide all of the plug.
+        val seat = Offset(at.x + 58 * dp, at.y)
+        val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
+        val shadow = CordStroke(TAIL_WIDTH * unit)
+        val cx = camera.x.toPx()
+        val cy = camera.y.toPx()
+        val far = size.width - 34 * dp
+        val turn = at.y - 110 * dp
+        val tail = seat.x + (TAIL - 3) * unit
+        val path = Path().apply {
+            moveTo(cx, cy)
+            cubicTo(cx + 4 * dp, cy + 72 * dp, far, cy + 40 * dp, far, turn)
+            cubicTo(far, turn + 70 * dp, far - (far - tail) * 0.35f, at.y, tail, at.y)
+        }
+        onDrawBehind {
+            drawSocket(at, r, rim)
+            drawCordShadow(path, shadow)
+            drawCord(path, WhiteCord, stroke, lift = 0f)
+            drawPlug(seat, WhiteCord, unit, seated = true)
+            drawShutter(at, r, rim, lift.value, socket = false)
+        }
+    }
+}
+
+@Composable
+fun VaultScreen(graph: AppGraph, vault: VaultLock, back: () -> Unit, go: (String) -> Unit) {
+    Gate(vault, back) { Timeline(graph, back, go) }
+}
+
+@Composable
+private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
+    val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
+    val contact = contacts.firstOrNull { it.tier == Tier.PRIVATE }
+    val messages by remember(graph) { graph.repository.messages(MessageBox.VAULT) }.collectAsStateWithLifecycle(null)
+    LaunchedEffect(messages?.size) { if (messages?.any { !it.read } == true) graph.repository.markRead(MessageBox.VAULT) }
+    val board = LocalBoard.current
+
+    if (contact == null) {
+        Column(Modifier.fillMaxSize().background(board.ground)) {
+            TopBar(back)
+            Empty("No private contact", "Add someone and choose Private to keep them in here.")
+        }
+        return
+    }
+    val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
+    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
+        TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
+        Who(lanes, contact)
+        val list = messages ?: return@Column
+        if (list.isEmpty()) {
+            Box(Modifier.padding(start = Lanes.Single - Side)) {
+                Empty("Nothing yet", "When they write, it is taken out of your notifications and kept here.")
+            }
+            return@Column
+        }
+        // Newest first from the store; reverseLayout puts the newest at the bottom.
+        val scroll = rememberLazyListState()
+        LazyColumn(
+            // Laid out from the bottom, so "forward" is upwards.
+            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            state = scroll,
+            contentPadding = PaddingValues(bottom = 20.dp),
+            reverseLayout = true,
+            // A few messages start under the name; a long run opens at the newest.
+            verticalArrangement = Arrangement.Top,
+        ) {
+            items(list.size, key = { list[it].id }) { i ->
+                val m = list[i]
+                val older = list.getOrNull(i + 1)
+                Column {
+                    if (older == null || dayOf(older.time) != dayOf(m.time)) {
+                        LaneRow(lanes) {
+                            Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
+                        }
+                    }
+                    Message(lanes, m) { graph.chats.open(m.notificationKey, m.packageName) }
+                }
+            }
+        }
+    }
+}
+
+/** Their name, with the cord plugged into it. */
+@Composable
+private fun Who(lanes: Lanes, contact: Contact) {
+    val style = MaterialTheme.typography.displayMedium
+    val line = with(LocalDensity.current) { style.lineHeight.toDp() }
+    LaneRow(
+        lanes,
+        // Low enough for the cord to come round under Back.
+        Modifier.padding(top = 64.dp, bottom = 12.dp),
+        stop = 0,
+        stopAt = line / 2 + 2.dp,
+        faceSize = 44.dp,
+        face = { Face(contact, 44.dp) },
+    ) {
+        NameText(contact.name, Modifier.fillMaxWidth().padding(end = Side).semantics { heading() }, style = style)
+    }
+}
+
+@Composable
+private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
+    val top = 10.dp
+    // The one page that is only for reading, so its words are larger than elsewhere.
+    val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
+    val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
+    LaneRow(lanes, stop = 0, stopAt = stopAt) {
+        Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
+            if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
+            Text(m.text, style = type, color = LocalBoard.current.ink)
+            Row(Modifier.padding(top = 4.dp)) {
+                Time(clock(m.time))
+                Time(appLabel(m.packageName), Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}

@@ -1,0 +1,142 @@
+package com.anuj.notifguard.core
+
+class DefaultIdentityMatcher : IdentityMatcher {
+
+    /** Everything a notification says about one party. */
+    private class Identity(
+        val shortcutId: String?,
+        persons: List<RawPerson>,
+        names: List<String?>,
+    ) {
+        val keys = persons.mapNotNull { it.key }.toSet()
+        val uris = persons.mapNotNull { it.uri }.toSet()
+        private val allNames = (names + persons.map { it.name }).filterNotNull()
+        val names = allNames.map(TextCleaner::key).filter { it.isNotEmpty() }.toSet()
+        val phones = (
+            allNames.mapNotNull(TextCleaner::phone) +
+                uris.filter { it.startsWith("tel:") }.mapNotNull(TextCleaner::phone) +
+                (keys + listOfNotNull(shortcutId)).mapNotNull(TextCleaner::jidPhone)
+            ).toSet()
+
+        fun has(handle: Handle): Boolean {
+            val value = handle.value
+            return when (handle.type) {
+                HandleType.SHORTCUT_ID -> value == shortcutId
+                HandleType.PERSON_KEY -> value in keys
+                HandleType.CONTACT_URI -> value in uris
+                HandleType.PHONE -> TextCleaner.phone(value) in phones
+                HandleType.USERNAME -> TextCleaner.key(value.removePrefix("@")) in names
+                HandleType.NAME -> TextCleaner.key(value) in names || TextCleaner.phone(value)?.let { it in phones } == true
+            }
+        }
+    }
+
+    override fun match(parsed: ParsedNotification, contacts: List<Contact>): Match? {
+        if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) return null
+        val enabled = contacts.filter { it.enabled }
+        val people = enabled.filter { it.kind == ContactKind.PERSON }
+        if (parsed.kind != ConversationKind.GROUP) {
+            return best(people, parsed.raw.packageName, party(parsed), inGroup = false)
+        }
+        val certain = parsed.raw.isGroupConversation || parsed.raw.shortcutId.orEmpty().let { it.endsWith("@g.us") || it.startsWith("ndid_-") }
+        if (!certain) {
+            // Only guessed to be a group. A chat titled with the private person's name may well be theirs.
+            val private = people.filter { it.tier == Tier.PRIVATE }
+            best(private, parsed.raw.packageName, group(parsed), inGroup = false)?.let { return it }
+        }
+        val inside = best(people, parsed.raw.packageName, speaker(parsed), inGroup = true)
+        if (inside != null && inside.contact.tier == Tier.PRIVATE && inside.contact.includeGroups) return inside
+        return best(enabled.filter { it.kind == ContactKind.GROUP }, parsed.raw.packageName, group(parsed), inGroup = false)
+            ?: inside?.takeIf { it.contact.tier == Tier.PICKED }
+    }
+
+    private fun best(contacts: List<Contact>, packageName: String, identity: Identity, inGroup: Boolean): Match? {
+        var found: Match? = null
+        for (contact in contacts) {
+            // A private contact's own name always counts: over-hiding beats leaking.
+            val handles = if (contact.tier == Tier.PRIVATE || contact.handles.isEmpty()) {
+                contact.handles + Handle(null, HandleType.NAME, contact.name)
+            } else {
+                contact.handles
+            }
+            val via = handles
+                .filter { AppNames.handleApplies(it, packageName, contact.tier) }
+                .filter(identity::has)
+                .minOfOrNull { it.type } ?: continue
+            val current = found
+            if (current == null || via < current.via ||
+                (via == current.via && contact.tier == Tier.PRIVATE && current.contact.tier != Tier.PRIVATE)
+            ) {
+                found = Match(contact, via, inGroup)
+            }
+        }
+        return found
+    }
+
+    /** The other side of a one-to-one notification. */
+    private fun party(parsed: ParsedNotification): Identity {
+        val raw = parsed.raw
+        val self = TextCleaner.key(raw.selfName)
+        val persons = (raw.people + raw.messages.mapNotNull { it.sender } + listOfNotNull(parsed.sender))
+            .filter { it.name == null || TextCleaner.key(it.name) != self }
+        val names = buildList {
+            add(parsed.conversationName)
+            if (parsed.kind == ConversationKind.MISSED_CALL) {
+                raw.textLines.forEach { add(it.substringBefore(',').replace(callCount, "")) }
+                // "2 missed calls: Mom, Priya": every caller counts. One caller may have "and" in their name.
+                val fields = listOfNotNull(raw.title, raw.text)
+                if (fields.any(severalCalls::containsMatchIn)) {
+                    (fields + raw.textLines).forEach { field ->
+                        field.split(callerList).forEach { add(it.replace(callCount, "")) }
+                    }
+                }
+            }
+        }
+        return Identity(raw.shortcutId, persons, names)
+    }
+
+    private fun speaker(parsed: ParsedNotification): Identity {
+        val sender = parsed.sender ?: return Identity(null, emptyList(), emptyList())
+        val listed = parsed.raw.people.filter { TextCleaner.key(it.name) == TextCleaner.key(sender.name) }
+        return Identity(null, listed + sender, emptyList())
+    }
+
+    private fun group(parsed: ParsedNotification) =
+        Identity(parsed.raw.shortcutId, emptyList(), listOf(parsed.conversationName))
+
+    override fun handlesFor(parsed: ParsedNotification): List<Handle> {
+        if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) return emptyList()
+        val found = if (parsed.kind == ConversationKind.GROUP) {
+            handles(parsed, group(parsed)) + handles(parsed, speaker(parsed))
+        } else {
+            handles(parsed, party(parsed))
+        }
+        return found.distinct().sortedBy { it.type }
+    }
+
+    private fun handles(parsed: ParsedNotification, identity: Identity): List<Handle> {
+        val packageName = parsed.raw.packageName
+        fun handle(type: HandleType, value: String) = Handle(packageName, type, value)
+        val shownNames = listOfNotNull(
+            parsed.conversationName.takeIf { TextCleaner.key(it) in identity.names },
+            parsed.sender?.name.takeIf { TextCleaner.key(it) in identity.names },
+        ).map(TextCleaner::display).distinctBy(TextCleaner::key).filter { TextCleaner.phone(it) == null }
+        return buildList {
+            identity.shortcutId?.let { add(handle(HandleType.SHORTCUT_ID, it)) }
+            identity.keys.forEach { add(handle(HandleType.PERSON_KEY, it)) }
+            identity.uris.filterNot { it.startsWith("tel:") }.forEach { add(handle(HandleType.CONTACT_URI, it)) }
+            identity.phones.forEach { add(handle(HandleType.PHONE, it)) }
+            shownNames.forEach {
+                val isUsername = packageName == AppNames.INSTAGRAM && username.matches(it)
+                add(handle(if (isUsername) HandleType.USERNAME else HandleType.NAME, it))
+            }
+        }
+    }
+
+    private companion object {
+        val username = Regex("[a-z0-9._]{2,30}")
+        val severalCalls = Regex("\\d+\\s+missed|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
+        val callerList = Regex(",\\s*|\\s+(?:and|&)\\s+")
+        val callCount = Regex("\\s*\\(\\d+\\)\\s*$")
+    }
+}

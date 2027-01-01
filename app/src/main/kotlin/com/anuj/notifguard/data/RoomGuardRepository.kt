@@ -1,0 +1,283 @@
+package com.anuj.notifguard.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.room.withTransaction
+import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
+import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.Handle
+import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.TextCleaner
+import com.anuj.notifguard.core.Tier
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+@Serializable
+private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String)
+
+@Serializable
+private class SeenPayload(val packageName: String, val name: String, val isGroup: Boolean, val handles: List<Handle>)
+
+@Serializable
+private class DebugPayload(val raw: RawNotification, val reason: String)
+
+private val json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+}
+
+class RoomGuardRepository(
+    context: Context,
+    private val crypto: Crypto,
+    scope: CoroutineScope,
+    databaseName: String = "guard.db",
+) : GuardRepository {
+    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).build()
+    private val dao = db.dao()
+    private val prefs = context.applicationContext.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
+    private val ready = CompletableDeferred<Unit>()
+    private val writing = Mutex()
+
+    private val contactState = MutableStateFlow<List<Contact>>(emptyList())
+    private val settingsState = MutableStateFlow(
+        prefs.getString(SETTINGS, null)?.let { decode(GuardSettings.serializer(), it) } ?: GuardSettings(),
+    )
+    override val contacts: StateFlow<List<Contact>> = contactState
+    override val settings: StateFlow<GuardSettings> = settingsState
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            try {
+                // Without the key nobody loads, and the private person would not be hidden. Wait a
+                // little for it; after that let the app start, and keep trying behind it.
+                var tries = 0
+                while (!crypto.available()) {
+                    if (++tries == KEY_TRIES) ready.complete(Unit)
+                    delay(if (tries < KEY_TRIES) 200 else 5_000)
+                }
+                writing.withLock { contactState.value = loadContacts() }
+            } finally {
+                ready.complete(Unit)
+            }
+        }
+    }
+
+    override suspend fun awaitReady() = ready.await()
+
+    fun close() = db.close()
+
+    private fun <T> decode(serializer: KSerializer<T>, text: String): T? =
+        runCatching { json.decodeFromString(serializer, text) }.getOrNull()
+
+    private fun <T> seal(serializer: KSerializer<T>, value: T) =
+        crypto.encrypt(json.encodeToString(serializer, value))
+
+    private fun <T> open(serializer: KSerializer<T>, data: ByteArray): T? =
+        crypto.decrypt(data)?.let { decode(serializer, it) }
+
+    private suspend fun loadContacts() = dao.contacts().mapNotNull { row ->
+        open(Contact.serializer(), row.data)?.copy(id = row.id)
+    }
+
+    // Off the main thread: hiding history decrypts every stored row.
+    // Not cancellable: leaving the screen mid-save must not leave them saved but unknown, or unhidden.
+    override suspend fun saveContact(contact: Contact): Long = withContext(Dispatchers.Default + NonCancellable) {
+        awaitReady()
+        writing.withLock {
+            val before = contactState.value.firstOrNull { it.id == contact.id }
+            val inserted = dao.upsertContact(ContactRow(contact.id, seal(Contact.serializer(), contact)))
+            val id = if (contact.id == 0L) inserted else contact.id
+            val saved = contact.copy(id = id)
+            contactState.value = loadContacts()
+            if (saved.tier == Tier.PRIVATE) hideHistory(saved, newlyPrivate = before?.tier != Tier.PRIVATE)
+            id
+        }
+    }
+
+    override suspend fun deleteContact(id: Long): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock {
+            dao.deleteContact(id)
+            contactState.value = loadContacts()
+        }
+    }
+
+    /** What was stored before someone became private must not stay in the open. */
+    private suspend fun hideHistory(contact: Contact, newlyPrivate: Boolean) {
+        val names = Names(contact)
+        db.withTransaction {
+            val rows = dao.messagesOutside(Box.VAULT.name).filter { row ->
+                if (row.contactId == contact.id) return@filter true
+                val message = open(MessagePayload.serializer(), row.data) ?: return@filter false
+                if (contact.kind == ContactKind.GROUP) {
+                    names.matches(row.packageName, message.group)
+                } else {
+                    // Their lines in other groups stay, as the engine would treat new ones.
+                    (message.group == null || contact.includeGroups) && names.matches(row.packageName, message.sender)
+                }
+            }
+            rows.map { it.id }.chunked(500).forEach { dao.move(it, Box.VAULT.name) }
+            val seen = dao.allSeen().filter { row ->
+                open(SeenPayload.serializer(), row.data)?.let(names::matches) == true
+            }
+            seen.map { it.id }.chunked(500).forEach { dao.deleteSeen(it) }
+            if (newlyPrivate) dao.clearDebug()
+        }
+    }
+
+    override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
+        writing.withLock {
+            val next = change(settingsState.value)
+            prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), next)).apply()
+            settingsState.value = next
+        }
+    }
+
+    override fun messages(box: Box): Flow<List<StoredMessage>> = dao.messages(box.name).map { rows ->
+        rows.mapNotNull { row ->
+            val message = open(MessagePayload.serializer(), row.data) ?: return@mapNotNull null
+            StoredMessage(
+                row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
+                row.time, row.read, message.key,
+            )
+        }
+    }.flowOn(Dispatchers.Default)
+
+    override fun unreadCount(box: Box): Flow<Int> = dao.unread(box.name)
+
+    override suspend fun addMessages(messages: List<StoredMessage>) {
+        if (messages.isEmpty()) return
+        val rows = messages.map {
+            val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
+            MessageRow(
+                hash = crypto.fingerprint(hash.joinToString("\u0000")),
+                box = it.box.name,
+                contactId = it.contactId,
+                packageName = it.packageName,
+                time = it.time,
+                read = it.read,
+                data = seal(
+                    MessagePayload.serializer(),
+                    MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey),
+                ),
+            )
+        }
+        db.withTransaction {
+            dao.insertMessages(rows)
+            messages.map { it.box }.distinct().forEach { box ->
+                when (box) {
+                    Box.QUIET -> dao.trimMessages(box.name, QUIET_CAP)
+                    Box.INBOX -> dao.trimMessages(box.name, INBOX_CAP)
+                    Box.VAULT -> Unit
+                }
+            }
+        }
+    }
+
+    override suspend fun markRead(box: Box, contactId: Long?) = dao.markRead(box.name, contactId)
+
+    override suspend fun clear(box: Box) = dao.clear(box.name)
+
+    override fun seenSenders(): Flow<List<SeenSender>> = combine(dao.seen(), contactState) { rows, contacts ->
+        val private = contacts.filter { it.tier == Tier.PRIVATE }.map(::Names)
+        rows.mapNotNull { row ->
+            val seen = open(SeenPayload.serializer(), row.data) ?: return@mapNotNull null
+            if (private.any { it.matches(seen) }) return@mapNotNull null
+            SeenSender(row.id, seen.packageName, seen.name, seen.isGroup, seen.handles, row.lastSeen)
+        }
+    }.flowOn(Dispatchers.Default)
+
+    override suspend fun recordSeen(sender: SeenSender) {
+        awaitReady()
+        writing.withLock {
+            val payload = SeenPayload(sender.packageName, sender.displayName, sender.isGroup, sender.handles)
+            if (contactState.value.any { it.tier == Tier.PRIVATE && Names(it).matches(payload) }) return
+            val fingerprint = crypto.fingerprint(
+                "${sender.packageName}\u0000${sender.isGroup}\u0000${TextCleaner.key(sender.displayName)}",
+            )
+            val old = dao.seenBy(fingerprint)
+            val handles = (sender.handles + old?.let { open(SeenPayload.serializer(), it.data) }?.handles.orEmpty())
+                .distinct().sortedBy { it.type }.take(12)
+            val merged = SeenPayload(sender.packageName, sender.displayName, sender.isGroup, handles)
+            dao.upsertSeen(
+                SeenRow(old?.id ?: 0, fingerprint, sender.lastSeen, seal(SeenPayload.serializer(), merged)),
+            )
+            dao.trimSeen(SEEN_CAP)
+        }
+    }
+
+    override fun debugLog(): Flow<List<DebugEntry>> = dao.debug().map { rows ->
+        rows.mapNotNull { row ->
+            val entry = open(DebugPayload.serializer(), row.data) ?: return@mapNotNull null
+            DebugEntry(row.id, row.time, entry.raw, entry.reason)
+        }
+    }.flowOn(Dispatchers.Default)
+
+    override suspend fun logRaw(raw: RawNotification, reason: String) {
+        val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason))
+        db.withTransaction {
+            dao.insertDebug(DebugRow(time = System.currentTimeMillis(), data = data))
+            dao.trimDebug(DEBUG_CAP)
+        }
+    }
+
+    override suspend fun clearDebugLog() = dao.clearDebug()
+
+    /** Every way a contact can be written down, for matching what is already stored. */
+    private class Names(private val contact: Contact) {
+        private val handles = contact.handles + Handle(null, HandleType.NAME, contact.name)
+
+        private fun applying(packageName: String) =
+            handles.filter { it.packageName == null || AppNames.samePackage(it.packageName!!, packageName) }
+
+        fun matches(packageName: String, shown: String?): Boolean {
+            if (shown == null) return false
+            val key = TextCleaner.key(shown)
+            val phone = TextCleaner.phone(shown)
+            return applying(packageName).any {
+                TextCleaner.key(it.value.removePrefix("@")) == key ||
+                    (phone != null && TextCleaner.phone(it.value) == phone)
+            }
+        }
+
+        fun matches(seen: SeenPayload): Boolean {
+            if (seen.isGroup != (contact.kind == ContactKind.GROUP)) return false
+            val own = applying(seen.packageName)
+            return matches(seen.packageName, seen.name) || seen.handles.any { handle ->
+                when (handle.type) {
+                    // Written differently from place to place, so compared like names.
+                    HandleType.NAME, HandleType.USERNAME, HandleType.PHONE -> matches(seen.packageName, handle.value)
+                    else -> own.any { it.type == handle.type && it.value == handle.value }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val QUIET_CAP = 1000
+        const val INBOX_CAP = 2000
+        const val DEBUG_CAP = 200
+        const val SEEN_CAP = 200
+        private const val KEY_TRIES = 15
+        private const val SETTINGS = "settings"
+    }
+}

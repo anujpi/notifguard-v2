@@ -1,0 +1,43 @@
+package com.anuj.notifguard
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.os.PowerManager
+import com.anuj.notifguard.core.DefaultGuardEngine
+import com.anuj.notifguard.data.Crypto
+import com.anuj.notifguard.data.KeystoreCrypto
+import com.anuj.notifguard.data.RoomGuardRepository
+import com.anuj.notifguard.overlay.BannerPresenter
+import com.anuj.notifguard.overlay.OverlayBannerPresenter
+import com.anuj.notifguard.service.ActionStore
+import com.anuj.notifguard.service.Alerter
+import com.anuj.notifguard.service.AndroidSystemAccess
+import com.anuj.notifguard.service.GuardProcessor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) : AppGraph {
+    private val app = context.applicationContext
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
+
+    override val repository = RoomGuardRepository(app, crypto, io)
+    override val access = AndroidSystemAccess(app)
+    override val banners: BannerPresenter = OverlayBannerPresenter(app)
+    val actions = ActionStore(app)
+    override val chats: ChatOpener = actions
+    override val pings: PingPlayer = Alerter(app)
+
+    val processor = GuardProcessor(
+        DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io,
+    )
+
+    fun isLocked(): Boolean {
+        val keyguard = app.getSystemService(KeyguardManager::class.java)
+        return keyguard.isDeviceLocked || keyguard.isKeyguardLocked ||
+            !app.getSystemService(PowerManager::class.java).isInteractive
+    }
+}
