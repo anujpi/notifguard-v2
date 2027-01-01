@@ -66,6 +66,7 @@ class Rig(
     var opens = Opened.ACTION
     var locked = false
     var firstFrame: Deferred<Long>? = null
+    var animation: Deferred<String>? = null
 
     init {
         runBlocking {
@@ -83,6 +84,7 @@ class Rig(
 
         override fun dismissAll() = banners.clear()
         override fun takeFirstFrame() = firstFrame
+        override fun takeAnimation() = animation
     }
 
     private val player = object : PingPlayer {

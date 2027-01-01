@@ -34,11 +34,14 @@ import com.anuj.notifguard.overlay.PrivateHandle
 import com.anuj.notifguard.overlay.Repeats
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.ui.theme.GuardTheme
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.junit.After
 import org.junit.Before
 import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -278,6 +281,8 @@ class BannerBehaviourTest {
     }
 }
 
+private fun tall(params: WindowManager.LayoutParams) = params.width == WindowManager.LayoutParams.MATCH_PARENT && params.height > 0
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class OverlayWindowTest {
@@ -431,21 +436,26 @@ class OverlayWindowTest {
     }
 
     @Test
-    fun privateUsesSecureWindowsAndAPassThroughLightLayer() {
+    fun privateUsesPlainSecureWindows() {
         ShadowSettings.setCanDrawOverlays(true)
         Thread { presenter.show(secret(PrivateReveal.TAP_TO_PEEK)) }.apply { start(); join() }
         idle()
         val views = views()
         assertEquals(2, views.size)
         assertTrue(views.all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
-        val light = views.single { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0 }.second
-        assertTrue(light.alpha <= 0.8f)
+        val light = views.single { it.second.playsAnimation }.second
+        // On a phone an animation in a see-through window that lets touches past was at times not seen at all.
+        val spot = views.single { !it.second.playsAnimation }.second
+        assertEquals("the same plain window as the one that shows", spot.flags to spot.alpha, light.flags to light.alpha)
         presenter.dismissAll()
         idle()
         assertEquals(0, views().size)
     }
 
-    private fun handle() = views().single { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0 }.first
+    private fun handle() = views().single { !it.second.playsAnimation }.first
+
+    /** The private animation has a fixed height across the whole screen; what is left to tap is small, or as tall as its plate. */
+    private val WindowManager.LayoutParams.playsAnimation get() = tall(this)
 
     private var downAt = 0L
 
@@ -487,7 +497,7 @@ class OverlayWindowTest {
         presenter.show(secret(reveal))
     }
 
-    private fun light() = views().filter { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0 }
+    private fun light() = views().filter { it.second.playsAnimation }
 
     @Test
     fun hersPlaysWithThePhonesAnimationsOff() {
@@ -507,7 +517,7 @@ class OverlayWindowTest {
         private val real = base.getSystemService(WindowManager::class.java)
         private val windows = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(WindowManager::class.java)) { _, method, args ->
             val params = args?.getOrNull(1) as? WindowManager.LayoutParams
-            if (method.name == "addView" && params!!.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+            if (method.name == "addView" && tall(params!!)) {
                 refused++
                 throw WindowManager.BadTokenException("refused")
             }
@@ -526,8 +536,40 @@ class OverlayWindowTest {
         presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
         frames(500)
         assertEquals(1, phone.refused)
+        assertEquals("Animation: the phone refused its window, BadTokenException", said(presenter))
         assertEquals("what stays by the camera", 1, views().size)
         assertTrue(goesWithin(9_000))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun said(presenter: OverlayBannerPresenter) = presenter.takeAnimation()!!.let { if (it.isCompleted) it.getCompleted() else null }
+
+    /** When only the spot by the camera is seen, the debug log has to tell what became of the animation. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun anAnimationSaysHowItWent() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        val first = presenter.takeAnimation()!!
+        val frame = presenter.takeFirstFrame()
+        assertNotNull(frame)
+        assertNull("asked once", presenter.takeAnimation())
+        frames(300)
+        assertFalse(first.isCompleted)
+        frames(3_500)
+        assertTrue(first.getCompleted(), Regex("Animation: \\d{2,} pictures in \\d{4} ms").matches(first.getCompleted()))
+
+        // Another message plays it again, and that one is taken down in the middle.
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        val second = presenter.takeAnimation()!!
+        frames(300)
+        presenter.dismissAll()
+        frames(50)
+        assertTrue(second.getCompleted(), Regex("Animation: cut short after \\d+ pictures, the banner was taken down").matches(second.getCompleted()))
+
+        presenter.show(person(1))
+        assertNull("nobody else's", presenter.takeAnimation())
+        presenter.dismissAll()
+        idle()
     }
 
     @Test

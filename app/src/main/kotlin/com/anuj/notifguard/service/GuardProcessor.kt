@@ -185,6 +185,7 @@ class GuardProcessor(
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
         val frame = if (logs && decision.showBanner) banners.takeFirstFrame() else null
+        val animation = if (logs && decision.showBanner) banners.takeAnimation() else null
         // Only a summary line is judged by the rest of the shade, which has then been read already.
         val others = if (logs && raw.isGroupSummary) active.toList() else emptyList()
         val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
@@ -202,7 +203,9 @@ class GuardProcessor(
         if (!hiding && frame == null) return log(unseen)
         main.launch {
             val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
-            log(shown + unseen + if (hiding) hidden(raw, shade) else "")
+            val gone = if (hiding) hidden(raw, shade) else ""
+            val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
+            log(shown + unseen + gone + played)
         }
     }
 
@@ -407,5 +410,6 @@ class GuardProcessor(
         /** How long a chat's own notification may trail WhatsApp's line for all chats. */
         const val TWIN_MILLIS = 3_000L
         const val FRAME_WAIT_MILLIS = 2_000L
+        const val ANIMATION_WAIT_MILLIS = 6_000L
     }
 }

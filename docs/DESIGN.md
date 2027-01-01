@@ -280,9 +280,9 @@ and the drawings, so one can't be offered without the other. An emoji he types h
 and only kept if the outline bends in enough to be recognised (a bolt, a guitar, a key). Most animals and round things are
 lumps in outline, and get the loop.
 A cord bends and never folds: no kink at a plug's boot, where a turn begins or where a tail leaves it, on any frame. The steel tip
-points along the last cord width of line. Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. The system holds the animation at 80% opacity but not the resting
-piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
-so that over black it lands near the real one.
+points along the last cord width of line. Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. It plays at full strength in a plain
+window like every other banner's. A see-through one that let touches past was at times not seen at all on a phone, so for the second or
+two it plays the app underneath does without touches there.
 
 Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a

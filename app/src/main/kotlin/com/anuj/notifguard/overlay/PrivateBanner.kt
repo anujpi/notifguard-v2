@@ -31,8 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,7 +47,6 @@ import com.anuj.notifguard.ui.theme.CordColors
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.cord
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -59,18 +56,16 @@ private const val WAITING_MILLIS = 7_000L
 private const val PEEK_MILLIS = 6_000L
 private const val HURRIED_MILLIS = 1_500L
 private const val HURRIED_PEEK_MILLIS = 3_500L
-private const val SHADES = 9
 /** The most one frame moves the animation on. When the phone stalls it waits, and is not over before anyone saw it. */
 private const val LONGEST_STEP = 50_000_000L
 
-/** The full-width animation. It never takes touches; [onSettled] hands over to what rests, [onDone] removes it. */
+/** The full-width animation. [onFrame] hears of every picture that moved, [onSettled] hands over to what rests, [onDone] removes it. */
 @Composable
-internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val lit = remember(colors) { colors.lit(context.heldAlpha()) }
+internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit, onFrame: () -> Unit = {}) {
     var progress by remember { mutableFloatStateOf(0f) }
     val settled by rememberUpdatedState(onSettled)
     val done by rememberUpdatedState(onDone)
+    val frame by rememberUpdatedState(onFrame)
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) { stage.prepare(style) }
         // Its own clock: the phone's animation setting would end it before it began.
@@ -81,13 +76,14 @@ internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors,
             played += (it - last).coerceIn(0, LONGEST_STEP)
             last = it
             progress = (played.toFloat() / whole).coerceAtMost(1f)
+            frame()
         }
         settled()
-        // The resting piece is drawn at this strength; let it get on screen before this goes.
+        // Let the resting piece get on screen before this goes.
         repeat(2) { withFrameNanos {} }
         done()
     }
-    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress, stage, lit) }
+    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress, stage, colors) }
 }
 
 /**
@@ -118,14 +114,6 @@ internal fun PrivateHandle(
     var pressed by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     val rest = remember { Animatable(0f) }
-    // From the strength the animation was held at, up to full.
-    val rise = remember { Animatable(0f) }
-    val context = LocalContext.current
-    val held = remember { context.heldAlpha() }
-    val shades = remember(colors) {
-        val lit = colors.lit(held)
-        Array(SHADES) { CordColors(lerp(lit.base, colors.base, it / (SHADES - 1f))) }
-    }
     val hang = remember { act?.hang ?: Hang(reduced) }
     val drag = remember { act?.drag ?: Drag() }
     val style = banner.contact.privateStyle
@@ -170,7 +158,6 @@ internal fun PrivateHandle(
     LaunchedEffect(settled) {
         if (!settled || unfolded) return@LaunchedEffect
         rest.snapTo(1f)
-        rise.animateTo(1f, tween(300, delayMillis = 32))
     }
     LaunchedEffect(unfolded, pressed, entry) {
         if (pressed || leaving) return@LaunchedEffect
@@ -218,14 +205,13 @@ internal fun PrivateHandle(
             Box(Modifier.size(96.dp, with(density) { stage.restHeight.toDp() }).then(gestures)) {
                 Canvas(
                     Modifier.fillMaxSize().graphicsLayer {
-                        alpha = rest.value * mix(held, 1f, rise.value)
+                        alpha = rest.value
                         translationX = drag.value.x
                         translationY = drag.value.y + hang.press.value * 2.dp.toPx()
                     },
                 ) {
                     if (!prepared) return@Canvas
-                    val shade = shades[(rise.value * (SHADES - 1)).roundToInt()]
-                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(style, 1f, stage, shade) }
+                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(style, 1f, stage, colors) }
                 }
                 if (entry.count > 1 && settled) {
                     // Below and beside what rests, which is widest higher up.

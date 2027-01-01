@@ -1,6 +1,8 @@
 package com.anuj.notifguard.service
 
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.RawMessage
+import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
@@ -426,6 +428,25 @@ class PipelineTest {
         rig.post(Fake.dm("Rahul", "hey"))
         val reason = rig.log().single().reason
         assertTrue(reason, reason.endsWith("ms. On screen: 42 ms"))
+    }
+
+    /** The shape of a real one: a fifth unread message in one Instagram chat, some time after the others, which showed only the spot by the camera. */
+    @Test
+    fun `the log says what became of a private animation`() {
+        val rig = Rig(linked) { it.copy(debugLogging = true) }
+        val start = 1_000_000L
+        val times = listOf(0L, 458_640, 470_252, 481_703, 560_259).map { start + it }
+        fun update(n: Int) = instagram("Priya N", times[n - 1] + 11_627).copy(
+            onlyAlertOnce = true, template = "MessagingStyle",
+            messages = times.take(n).mapIndexed { i, t -> RawMessage("m$i", t, RawPerson("Priya N")) },
+        )
+        for (n in 1..4) assertTrue(rig.postRaw(update(n)))
+        rig.firstFrame = CompletableDeferred(126L)
+        rig.animation = CompletableDeferred("Animation: 96 pictures in 1610 ms, never seen on the screen")
+        assertTrue(rig.postRaw(update(5)))
+        assertEquals("every one of them gets its animation", 5, rig.banners.size)
+        val reason = rig.log().map { it.reason }.single { "Animation" in it }
+        assertTrue(reason, "On screen: 126 ms" in reason && reason.endsWith("Animation: 96 pictures in 1610 ms, never seen on the screen"))
     }
 
     private val linked = PRIYA.copy(handles = listOf(Handle(AppNames.INSTAGRAM, HandleType.NAME, "Priya N")))

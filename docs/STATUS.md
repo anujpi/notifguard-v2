@@ -72,7 +72,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 7. **Instagram**: DM from a picked and from the private person. Its notification shape is the one
    we could check least.
 8. **Calls** from anyone still ring. A missed call from the private person disappears.
-9. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
+9. Animation starts at the **camera hole**, looks smooth, and the app under it takes touches again once it has ended.
 10. **Marble, Cat and Sloth**: "Play it at the top" for each. Smooth, clear of the clock, and while the sloth hangs
     there, the app under it still takes touches.
 11. **Next morning** it still works: strangers silent, home screen shows no warning.

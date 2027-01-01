@@ -32,8 +32,6 @@ import com.anuj.notifguard.overlay.PrivateAnimationPreview
 import com.anuj.notifguard.overlay.PrivateHandle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.overlay.drawPrivate
-import com.anuj.notifguard.overlay.heldAlpha
-import com.anuj.notifguard.overlay.lit
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.GuardTheme
@@ -105,15 +103,14 @@ class BannerScreenshotTest {
     @Test fun privateDark() = private("banner-private", false)
     @Test fun privateLight() = private("banner-private-light", true)
 
-    /** The animation's last frame, held as the system holds it, beside the first and last of what rests. */
+    /** The animation's last frame beside the first and last of what rests. */
     @Test
     fun handover() {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             Screen(false) { stage ->
-                val held = LocalContext.current.heldAlpha()
-                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = held; translationX = -110.dp.toPx() }) {
-                    drawPrivate(PrivateStyle.AFTERGLOW, 1f, stage, Aura.ROSE.cord.lit(held))
+                Canvas(Modifier.fillMaxSize().graphicsLayer { translationX = -110.dp.toPx() }) {
+                    drawPrivate(PrivateStyle.AFTERGLOW, 1f, stage, Aura.ROSE.cord)
                 }
                 Box(Modifier.offset(x = 110.dp)) { PrivateHandle(BannerQueue.Entry(1, secret, 1), stage, true, {}, {}) }
             }
