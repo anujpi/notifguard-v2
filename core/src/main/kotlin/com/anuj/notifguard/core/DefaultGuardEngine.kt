@@ -232,11 +232,15 @@ class DefaultGuardEngine(
                 announce = before == null || raw.postTime - before >= PING_GAP
                 if (announce) wordPings[chat] = raw.postTime
             }
+            // An app that may sound does so as ever.
+            val sounds = !replay && fresh.isNotEmpty() && raw.importance >= 3 &&
+                (raw.packageName in settings.allowedPackages || settings.allowReminders && raw.category in reminderCategories)
             return decision(
                 reason = "word",
-                alert = if (announce) AlertKind.DEFAULT else AlertKind.NONE,
+                alert = if (announce || sounds) AlertKind.DEFAULT else AlertKind.NONE,
                 banner = announce && settings.bannersOn && !popsUp,
-                store = StoreIn.INBOX,
+                // What comes after in the same unread chat is no more than it would have been.
+                store = if (hit != null) StoreIn.INBOX else StoreIn.QUIET,
                 contact = null,
                 new = fresh,
                 hit = hit,

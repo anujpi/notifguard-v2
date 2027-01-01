@@ -163,6 +163,20 @@ class WordsTest {
     }
 
     @Test
+    fun `what follows in the same unread chat is as quiet, or as loud, as it ever was`() {
+        val first = Samples.waGroup(group = "Trek", sender = "Vivek", text = "exam on Monday")
+        val more = first.copy(postTime = 400_000, messages = first.messages + RawMessage("who has a pen", 400_000, RawPerson("Vivek")))
+        decide(first)
+        kept(decide(more), StoreIn.QUIET)
+        engine = DefaultGuardEngine()
+        val sounds = on.copy(allowedPackages = setOf(AppNames.WHATSAPP))
+        decide(first, sounds)
+        val d = decide(more, sounds)
+        assertEquals(AlertKind.DEFAULT, d.alert)
+        assertFalse(d.showBanner)
+    }
+
+    @Test
     fun `one ping per chat in five minutes`() {
         val minute = 60_000L
         pinged(decide(stranger(time = 1000)))
