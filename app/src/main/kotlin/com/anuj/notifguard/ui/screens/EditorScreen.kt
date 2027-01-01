@@ -220,7 +220,7 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
 
-/** Off every night, and between which hours. */
+/** One more ping for what stayed unread, and after how long. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PingsAgain(draft: Contact, change: (Contact) -> Unit) {
@@ -235,6 +235,7 @@ private fun PingsAgain(draft: Contact, change: (Contact) -> Unit) {
     }
 }
 
+/** Off every night, and between which hours. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Nights(draft: Contact, change: (Contact) -> Unit) {
