@@ -86,8 +86,11 @@ fun CapsuleBanner(
         if (leaving) return
         leaving = true
         onLeaving()
-        hang.reel(reduced)
-        gone()
+        try {
+            hang.reel(reduced)
+        } finally {
+            gone()
+        }
     }
 
     LaunchedEffect(entry, pressed, expanded) {
@@ -106,7 +109,7 @@ fun CapsuleBanner(
 
     val gestures = Modifier
         .bannerGestures(
-            drag, scope,
+            drag, scope, { leaving },
             onPressed = {
                 pressed = it
                 scope.launch { hang.press.animateTo(if (it) 1f else 0f, spring(0.6f, 900f)) }
@@ -120,9 +123,12 @@ fun CapsuleBanner(
                 leaving = true
                 onLeaving()
                 scope.launch {
-                    launch { hang.letGo() }
-                    drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))
-                    gone()
+                    try {
+                        launch { hang.letGo() }
+                        drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))
+                    } finally {
+                        gone()
+                    }
                 }
             },
         )

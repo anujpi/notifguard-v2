@@ -131,8 +131,11 @@ internal fun PrivateHandle(
         if (leaving) return
         leaving = true
         onLeaving()
-        if (unfolded) hang.reel(reduced) else rest.animateTo(0f, tween(220))
-        gone()
+        try {
+            if (unfolded) hang.reel(reduced) else rest.animateTo(0f, tween(220))
+        } finally {
+            gone()
+        }
     }
 
     fun tap() {
@@ -165,7 +168,7 @@ internal fun PrivateHandle(
 
     val gestures = Modifier
         .bannerGestures(
-            drag, scope,
+            drag, scope, { leaving },
             onPressed = {
                 pressed = it
                 scope.launch { hang.press.animateTo(if (it) 1f else 0f, spring(0.6f, 900f)) }
@@ -176,9 +179,12 @@ internal fun PrivateHandle(
                 leaving = true
                 onLeaving()
                 scope.launch {
-                    launch { if (unfolded) hang.letGo() else rest.animateTo(0f, tween(220)) }
-                    drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))
-                    gone()
+                    try {
+                        launch { if (unfolded) hang.letGo() else rest.animateTo(0f, tween(220)) }
+                        drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))
+                    } finally {
+                        gone()
+                    }
                 }
             },
         )

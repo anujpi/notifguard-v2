@@ -3,6 +3,8 @@ package com.anuj.notifguard
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.hasText
@@ -304,5 +306,101 @@ class OverlayWindowTest {
         presenter.dismissAll()
         idle()
         assertEquals(0, views().size)
+    }
+
+    private fun handle() = views().single { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0 }.first
+
+    private var downAt = 0L
+
+    private fun touch(action: Int, x: Float, y: Float = 20f) {
+        if (action == MotionEvent.ACTION_DOWN) downAt = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+        handle().dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun swipe() {
+        val x = handle().width / 2f
+        touch(MotionEvent.ACTION_DOWN, x)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 60)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 120)
+        touch(MotionEvent.ACTION_UP, x + 120)
+    }
+
+    /** In step with the clock on the wall: the banner's timers run on it, its animations on frames. */
+    private fun frames(millis: Long) {
+        val end = System.nanoTime() + millis * 1_000_000
+        while (System.nanoTime() < end) {
+            Thread.sleep(15)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        }
+    }
+
+    private fun goesWithin(millis: Long): Boolean {
+        val end = System.nanoTime() + millis * 1_000_000
+        while (views().isNotEmpty() && System.nanoTime() < end) frames(50)
+        return views().isEmpty()
+    }
+
+    /** What "Play it at the top" shows. */
+    private fun play(reveal: PrivateReveal) {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(secret(reveal))
+    }
+
+    @Test
+    fun hersLeavesByItself() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(1_000)
+        assertTrue(views().isNotEmpty())
+        assertTrue(goesWithin(10_000))
+    }
+
+    @Test
+    fun hersStillGoesWhenTouchedOnItsWayOut() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(4_000)
+        swipe()
+        frames(30)
+        val x = handle().width / 2f
+        touch(MotionEvent.ACTION_DOWN, x)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 60)
+        assertTrue(goesWithin(2_500))
+    }
+
+    @Test
+    fun hersGoesAfterAFingerWasOnItAsItOpened() {
+        var opened = 0
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(secret(PrivateReveal.SHOW_MESSAGE, { opened++ }))
+        frames(300)
+        touch(MotionEvent.ACTION_DOWN, handle().width / 2f)
+        frames(5_000)
+        touch(MotionEvent.ACTION_UP, handle().width / 2f)
+        assertTrue(goesWithin(9_000))
+        assertEquals("opened by itself", 0, opened)
+    }
+
+    @Test
+    fun aPersonsBannerStillGoesWhenTouchedOnItsWayOut() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        frames(1_000)
+        val view = handle()
+        fun at(action: Int, across: Float) = touch(action, view.width * across, view.height * 0.55f)
+        at(MotionEvent.ACTION_DOWN, 0.2f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.5f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.9f)
+        at(MotionEvent.ACTION_UP, 0.9f)
+        frames(30)
+        at(MotionEvent.ACTION_DOWN, 0.8f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.9f)
+        assertTrue(goesWithin(2_500))
     }
 }

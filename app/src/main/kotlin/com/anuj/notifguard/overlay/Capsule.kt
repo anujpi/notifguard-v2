@@ -249,9 +249,11 @@ private fun Path.hangingCord(cx: Float, cy: Float, sx: Float, sy: Float, spread:
 /** Downward pull that gets heavier the further it goes. */
 private fun rubber(distance: Float, limit: Float) = limit * (1 - 1 / (distance * 0.55f / limit + 1))
 
+/** [leaving] = it is on its way out, and a touch must not stop it there. */
 internal fun Modifier.bannerGestures(
     drag: Drag,
     scope: CoroutineScope,
+    leaving: () -> Boolean,
     onPressed: (Boolean) -> Unit,
     onTap: () -> Unit,
     onPull: () -> Unit,
@@ -259,28 +261,40 @@ internal fun Modifier.bannerGestures(
 ) = pointerInput(drag) {
     awaitEachGesture {
         val down = awaitFirstDown()
+        if (leaving()) return@awaitEachGesture
         onPressed(true)
         val tracker = VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
         var total = Offset.Zero
         var sideways: Boolean? = null
-        while (true) {
-            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
-            total += change.positionChange()
-            change.consume()
-            if (sideways == null && total.getDistance() > viewConfiguration.touchSlop) sideways = abs(total.x) > abs(total.y)
-            sideways?.let { horizontal ->
-                val to = when {
-                    horizontal -> Offset(total.x, 0f)
-                    total.y < 0 -> Offset(0f, total.y)
-                    else -> Offset(0f, rubber(total.y, 90.dp.toPx()))
+        // The banner can change under the finger, which cuts the gesture off: no longer held, but not a tap either.
+        var cut = false
+        try {
+            while (true) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                cut = !change.pressed && change.isConsumed
+                tracker.addPosition(change.uptimeMillis, change.position)
+                total += change.positionChange()
+                change.consume()
+                if (sideways == null && total.getDistance() > viewConfiguration.touchSlop) sideways = abs(total.x) > abs(total.y)
+                sideways?.let { horizontal ->
+                    val to = when {
+                        horizontal -> Offset(total.x, 0f)
+                        total.y < 0 -> Offset(0f, total.y)
+                        else -> Offset(0f, rubber(total.y, 90.dp.toPx()))
+                    }
+                    scope.launch { drag.snapTo(to) }
                 }
-                scope.launch { drag.snapTo(to) }
+                if (!change.pressed) break
             }
-            if (!change.pressed) break
+        } finally {
+            onPressed(false)
         }
-        onPressed(false)
+        if (leaving()) return@awaitEachGesture
+        if (cut) {
+            scope.launch { drag.animateTo(Offset.Zero, spring(0.62f, 420f)) }
+            return@awaitEachGesture
+        }
         val velocity = tracker.calculateVelocity()
         val fling = 800.dp.toPx()
         when {

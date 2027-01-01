@@ -102,7 +102,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private fun openCapsule(id: Long, stage: Stage): Boolean {
         val params = params(secure = false).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
         return Window(params) {
-            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, onLeaving = { queue.leaving(id) }) } }
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, onLeaving = { leaving(id) }) } }
         }.also { capsule = it }.add()
     }
 
@@ -133,7 +133,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
         return Window(params) {
             entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
-                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { queue.leaving(id) }) }
+                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { leaving(id) }) }
             }
         }.also { capsule = it }.add()
     }
@@ -142,6 +142,12 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         removeLight()
         settled = true
         capsule?.resize(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
+    }
+
+    /** Whatever becomes of its exit, a banner that began to leave is off the screen shortly after. */
+    private fun leaving(id: Long) {
+        queue.leaving(id)
+        main.postDelayed({ gone(id) }, EXIT_LIMIT_MILLIS)
     }
 
     // Posted: these are called from inside the composition of a window they tear down.
@@ -261,5 +267,10 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             registry.currentState = Lifecycle.State.DESTROYED
             viewModelStore.clear()
         }
+    }
+
+    private companion object {
+        /** Every exit is well under this. */
+        const val EXIT_LIMIT_MILLIS = 1_500L
     }
 }
