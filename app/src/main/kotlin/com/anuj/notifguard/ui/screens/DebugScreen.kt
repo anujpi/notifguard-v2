@@ -71,7 +71,7 @@ private fun entries(graph: AppGraph): List<DebugEntry>? {
 fun shareSamples(context: Context, entries: List<DebugEntry>) {
     val file = File(context.cacheDir, "debug/notifguard-samples.json")
     file.parentFile?.mkdirs()
-    file.writeText(RawJson.encodeList(entries.map { it.raw }))
+    file.writeText(RawJson.encodeTold(entries.map { it.raw to it.reason }))
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
     val send = Intent(Intent.ACTION_SEND)
         .setType("application/json")
@@ -93,6 +93,8 @@ private fun whatHappened(reason: String) = when (val code = reason.substringBefo
     "private-group" -> "Private message in a group, moved to Private"
     "private-missed-call" -> "Private missed call, moved to Private"
     "private-activity" -> "Private activity, moved to Private"
+    "private-line" -> "WhatsApp's line for all chats, newest from someone private"
+    "picked-line" -> "WhatsApp's line for all chats, newest from someone who can reach you"
     "private-summary" -> "Private summary, removed from the shade"
     "summary-kept" -> "Private summary, left in the shade"
     "summary-tucked" -> "Summary line, removed from the shade"
@@ -175,7 +177,7 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
         TopBar(back) {
             if (entry != null) PlateButton(if (copied) "Copied" else "Copy JSON", Modifier.padding(end = TextReach)) {
                 context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("notification", RawJson.encode(entry.raw)))
+                    .setPrimaryClip(ClipData.newPlainText("notification", RawJson.encode(entry.raw, entry.reason)))
                 copied = true
             }
         }
@@ -193,7 +195,7 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
                 .verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(16.dp),
         ) {
             SelectionContainer {
-                Text(RawJson.encode(entry.raw), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = board.ink)
+                Text(RawJson.encode(entry.raw, entry.reason), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = board.ink)
             }
         }
     }

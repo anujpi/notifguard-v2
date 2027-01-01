@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -14,19 +15,37 @@ import com.anuj.notifguard.ui.NotifGuardApp
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.rememberCamera
 import com.anuj.notifguard.ui.theme.GuardTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /** FragmentActivity because BiometricPrompt needs one. */
 class MainActivity : FragmentActivity() {
+    /** Whose private messages to open, asked for from the shade. */
+    private val vaultOf = MutableStateFlow<Long?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        asked(intent)
+    }
+
+    private fun asked(intent: Intent) {
+        intent.getLongExtra(VAULT_OF, 0).takeIf { it != 0L }?.let { vaultOf.value = it }
+    }
+
+    companion object {
+        const val VAULT_OF = "vault_of"
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         val graph = (application as? GraphOwner)?.graph ?: return
         val vault = BiometricVaultLock(this)
+        if (savedInstanceState == null) asked(intent)
         setContent {
             GuardTheme {
                 CompositionLocalProvider(LocalCamera provides rememberCamera()) {
-                    NotifGuardApp(graph, vault) { style, aura, symbol, modifier ->
+                    NotifGuardApp(graph, vault, vaultOf) { style, aura, symbol, modifier ->
                         PrivateAnimationPreview(style, aura, symbol, modifier)
                     }
                 }

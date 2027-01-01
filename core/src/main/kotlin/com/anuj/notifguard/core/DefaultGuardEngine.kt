@@ -6,6 +6,42 @@ class DefaultGuardEngine(
     private val deduper: MessageDeduper = MessageDeduper(),
 ) : GuardEngine {
 
+    /** WhatsApp's one line for all unread chats: how many messages it last told of, and when, by app. */
+    private val told = HashMap<String, Pair<Int, Long>>()
+    /** When each contact was last announced, and whether by such a line. */
+    private val announced = HashMap<Long, Pair<Long, Boolean>>()
+
+    /**
+     * With several chats unread, WhatsApp may post nothing but "7 messages from 4 chats", which still says whose the
+     * newest is. Seen as that person's chat, it can be matched like one.
+     */
+    private fun newest(raw: RawNotification): ParsedNotification? {
+        if (raw.isGroupSummary || raw.packageName !in AppNames.whatsApp || count(raw) == null) return null
+        val person = raw.people.distinct().singleOrNull()
+        if (person == null && (raw.shortcutId == null || raw.people.isNotEmpty())) return null
+        val group = raw.shortcutId.orEmpty().endsWith("@g.us")
+        val message = ParsedMessage("New message. WhatsApp didn't say what.", raw.postTime, person)
+        return ParsedNotification(raw, if (group) ConversationKind.GROUP else ConversationKind.DIRECT, person?.name.takeIf { !group }, person, listOf(message))
+    }
+
+    private fun count(raw: RawNotification) = lineCount.find(raw.text.orEmpty().trim())?.groupValues?.get(1)?.toIntOrNull()
+
+    /** The line is posted again when a chat is read elsewhere; only a growing count is a new message. */
+    private fun grew(raw: RawNotification): Boolean {
+        val now = count(raw) ?: return false
+        val before = told.put(raw.packageName, now to raw.postTime) ?: return true
+        // Fewer after a while: he has read them all since and it started again.
+        return now > before.first || now < before.first && raw.postTime - before.second > AFRESH
+    }
+
+    /** False when the same message was just announced from its other notification, the chat's own or the line. */
+    private fun firstToTell(contact: Contact, raw: RawNotification, byLine: Boolean): Boolean {
+        val last = announced[contact.id]
+        if (last != null && last.second != byLine && raw.postTime - last.first < REPOST_WINDOW) return false
+        announced[contact.id] = raw.postTime to byLine
+        return true
+    }
+
     override fun decide(
         raw: RawNotification,
         contacts: List<Contact>,
@@ -34,6 +70,27 @@ class DefaultGuardEngine(
         // Cancelling a summary takes its children with it.
         val holdsOthers = raw.isGroupSummary && hasOtherChildren(raw, active, contacts)
 
+        val newest = if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) newest(raw) else null
+        val grew = newest != null && grew(raw)
+        val whose = newest?.let { matcher.match(it, contacts) }
+        if (newest != null && (whose != null || private != null)) {
+            val contact = if (whose?.contact?.tier == Tier.PRIVATE) whose.contact else private ?: whose!!.contact
+            val hide = contact.tier == Tier.PRIVATE
+            val muted = whose?.inGroup == true && !contact.includeGroups
+            val fresh = grew && (hide || !muted) && firstToTell(contact, raw, byLine = true)
+            val announce = fresh && !replay && (hide || settings.guardOn)
+            return Decision(
+                shade = if (hide && removable) Shade.CANCEL else Shade.KEEP,
+                alert = if (!announce) AlertKind.NONE else if (hide) AlertKind.PRIVATE else AlertKind.PICKED,
+                showBanner = announce && (hide || settings.bannersOn && !(settings.skipBannerWhenAppPopsUp && raw.importance >= 4)),
+                storeIn = if (!fresh) StoreIn.NONE else if (hide) StoreIn.VAULT else StoreIn.INBOX,
+                contact = contact,
+                parsed = newest,
+                newMessages = if (fresh) newest.messages else emptyList(),
+                reason = if (hide) "private-line" else "picked-line",
+            )
+        }
+
         if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) {
             val pickedNamed = contacts.any {
                 it.enabled && it.tier == Tier.PICKED && PrivateMentions(it, raw.packageName).inSummary(raw)
@@ -53,7 +110,7 @@ class DefaultGuardEngine(
 
         if (private != null) {
             val fresh = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw)))
-            val announce = isChat && fresh.isNotEmpty() && !replay
+            val announce = isChat && fresh.isNotEmpty() && !replay && firstToTell(private, raw, byLine = false)
             return decision(
                 reason = when (parsed.kind) {
                     ConversationKind.DIRECT -> "private-direct"
@@ -72,7 +129,7 @@ class DefaultGuardEngine(
         if (match != null && isChat) {
             val inGroup = match.inGroup
             val announce = settings.guardOn && !replay && new.isNotEmpty() &&
-                (!inGroup || match.contact.includeGroups)
+                (!inGroup || match.contact.includeGroups) && firstToTell(match.contact, raw, byLine = false)
             val popsUp = settings.skipBannerWhenAppPopsUp && raw.importance >= 4
             return decision(
                 reason = when {
@@ -194,6 +251,8 @@ class DefaultGuardEngine(
     }
 
     private companion object {
+        val lineCount = Regex("^(\\d+) (?:new )?messages?(?: from \\d+ chats)?$", RegexOption.IGNORE_CASE)
+        const val AFRESH = 60_000L
         val reminderCategories = setOf("alarm", "reminder", "event")
         const val REPEAT_WINDOW = 10 * 60 * 1000L
         /** Apps re-post the same content within moments, e.g. once the contact photo loads. */

@@ -28,12 +28,33 @@ class BannerQueue(private val capacity: Int = 5) {
         when {
             queued >= 0 -> waiting[queued] = waiting[queued].merge(banner)
             shown == null -> current = entry(banner)
-            waiting.size < capacity -> waiting.addLast(entry(banner))
+            waiting.size < capacity -> line(entry(banner))
             else -> {
                 val victim = waiting.indexOfLast { it.banner !is Banner.Private }
-                if (victim >= 0) waiting[victim] = entry(banner) else if (banner is Banner.Private) waiting.addLast(entry(banner))
+                if (victim >= 0) waiting.removeAt(victim)
+                if (victim >= 0 || banner is Banner.Private) line(entry(banner))
             }
         }
+    }
+
+    /** Private people go before everyone else, in the order they wrote. */
+    private fun line(entry: Entry) {
+        if (entry.banner is Banner.Private) waiting.add(waiting.count { it.banner is Banner.Private }, entry) else waiting.addLast(entry)
+    }
+
+    /** Puts a waiting private banner on screen at once. The one it takes over from is next. */
+    fun yieldToPrivate(): Boolean {
+        val shown = current ?: return false
+        if (leaving || shown.banner is Banner.Private || waiting.firstOrNull()?.banner !is Banner.Private) return false
+        current = waiting.removeFirst()
+        if (!shown.banner.sample) waiting.add(waiting.count { it.banner is Banner.Private }, shown)
+        return true
+    }
+
+    /** The banner on screen, as if it had just come: nothing meant for its last showing ends this one. */
+    fun again() {
+        val shown = current ?: return
+        if (!leaving) current = shown.copy(id = ++nextId)
     }
 
     /** Puts [banner] where the one on screen is. */

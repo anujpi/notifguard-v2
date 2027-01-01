@@ -238,6 +238,8 @@ class PeopleBehaviourTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Add someone", scroll = true)
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Add a name"))
+        compose.onNodeWithText("To save, add a name").assertIsDisplayed()
+        compose.onNodeWithText("Type a name").assertIsDisplayed()
         compose.tapLabel("Back")
         compose.tapLabel("Edit Rahul")
         compose.onNodeWithContentDescription("Save").assertDoesNotExist()

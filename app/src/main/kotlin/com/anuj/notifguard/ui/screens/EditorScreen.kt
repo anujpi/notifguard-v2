@@ -385,9 +385,9 @@ private fun Form(
                 Column(
                     Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
                 ) {
-                    // When it can't save, the words say why; it is still found as "Save".
+                    if (problem != null) Note("To save, ${problem.replaceFirstChar(Char::lowercase)}", Modifier.padding(bottom = 10.dp), color = board.ink)
                     PlateButton(
-                        problem ?: "Save",
+                        "Save",
                         Modifier.fillMaxWidth().semantics {
                             contentDescription = "Save"
                             if (problem != null) stateDescription = problem
@@ -405,7 +405,8 @@ private fun Form(
             panel = Panel.NONE
         }
         ManualSheet(graph, panel == Panel.MANUAL, { panel = Panel.NONE }) {
-            change(draft.copy(handles = (draft.handles + it).distinct()))
+            val named = it.value.takeIf { _ -> it.type == HandleType.NAME }.orEmpty()
+            change(draft.copy(handles = (draft.handles + it).distinct(), name = draft.name.ifBlank { named }))
             panel = Panel.NONE
         }
         Confirm(panel == Panel.DISCARD, "Discard changes?", "What you changed here hasn't been saved.", "Discard", {
@@ -612,15 +613,15 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val shown = contact.name.ifEmpty { "Their name" }
+        val shown = contact.name
         val beside = maxWidth - SocketFromRight - SocketRadius - 12.dp - Side
         val besideStyle = remember(shown, beside, density) {
-            val room = with(density) { beside.roundToPx() }
+            val room = with(density) { (beside - NameInset * 2).roundToPx() }
             type.displayMedium.takeIf { measurer.measure(shown, it, softWrap = false, maxLines = 1).size.width <= room }
         }
         val full = maxWidth - Side * 2
         val style = besideStyle ?: remember(shown, full, density) {
-            val room = with(density) { full.roundToPx() }
+            val room = with(density) { (full - NameInset * 2).roundToPx() }
             val lines = measurer.measure(shown, type.displayMedium, constraints = Constraints(maxWidth = room)).lineCount
             if (lines <= 2) type.displayMedium else type.headlineLarge
         }
@@ -689,6 +690,9 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
     )
 }
 
+private const val NAME_HINT = "Type a name"
+private val NameInset = 12.dp
+
 @Composable
 private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit) {
     val board = LocalBoard.current
@@ -706,10 +710,13 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
         interactionSource = source,
         maxLines = if (resting) 2 else Int.MAX_VALUE,
         decorationBox = { inner ->
-            // A line under the name says it can be typed in. It goes while he types, where the cursor says so.
+            // Empty or being typed in it is a box like any other field, so the hint can't pass for a title.
+            // A name at rest is the page's title, with a line under it.
             val line = Modifier.drawBehind { drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx())) }
-            Box(Modifier.fillMaxWidth().then(if (name.isEmpty()) line else Modifier)) {
-                if (name.isEmpty()) Text("Their name", style = style, color = board.sub)
+            val box = Modifier.background(board.low, PlateShape).border(2.dp, if (focused) board.ink else board.line, PlateShape)
+                .heightIn(min = 56.dp).padding(horizontal = NameInset, vertical = 8.dp)
+            Box(Modifier.fillMaxWidth().then(if (resting) Modifier else box), contentAlignment = Alignment.CenterStart) {
+                if (name.isEmpty()) Text(NAME_HINT, style = MaterialTheme.typography.bodyLarge, color = board.sub)
                 Box(Modifier.alpha(if (resting) 0f else 1f)) { inner() }
                 if (resting) NameText(name, line.clearAndSetSemantics {}, style)
             }

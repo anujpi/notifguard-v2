@@ -5,6 +5,7 @@ import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.AlertKind
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.ConversationKind
 import com.anuj.notifguard.core.Decision
 import com.anuj.notifguard.core.DefaultIdentityMatcher
@@ -33,7 +34,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** The part of the notification shade the processor may touch. */
 interface ShadeControl {
@@ -61,6 +65,10 @@ class GuardProcessor(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The numbers the phone's contacts hold for a contact link. */
     private val phonesOf: (uri: String) -> List<String> = { emptyList() },
+    /** The same without looking: null when that takes a look, which may be slow. */
+    private val phonesKnown: (uri: String) -> List<String>? = phonesOf,
+    /** Where slow reading is done, so that it never holds up a banner that is on screen. */
+    private val reading: CoroutineContext = EmptyCoroutineContext,
     /** When to look whether something private has really gone, in milliseconds after one another. */
     private val looks: List<Long> = listOf(300, 1_000, 3_000),
 ) {
@@ -84,21 +92,41 @@ class GuardProcessor(
         main.launch {
             repository.awaitReady()
             ready = true
-            while (waiting.isNotEmpty()) waiting.removeFirst().let { handle(it.raw, it.shade, it.replay) }
+            while (waiting.isNotEmpty()) waiting.removeFirst().let { identified(it.raw, it.shade, it.replay) }
         }
     }
 
     fun process(raw: RawNotification, shade: ShadeControl, replay: Boolean = false) {
         // Before contacts are loaded nobody would count as private, so hold on to it.
-        if (!ready) waiting.addLast(Waiting(raw, shade, replay)) else handle(raw, shade, replay)
+        if (!ready) waiting.addLast(Waiting(raw, shade, replay)) else identified(raw, shade, replay)
     }
+
+    /** Somebody linked by number may have to be looked up first. Nothing else waits for that. */
+    private fun identified(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
+        val arrived = clock()
+        val unknown = if (repository.contacts.value.none(::byNumber)) emptySet() else raw.links().filter { phonesKnown(it) == null }.toSet()
+        if (unknown.isEmpty()) return handle(raw, shade, replay, arrived)
+        main.launch {
+            withContext(reading) {
+                // A group can name many people; what isn't found in time counts as unknown.
+                unknown.forEach { if (clock() - arrived < LOOKUP_MILLIS) phonesOf(it) }
+            }
+            runCatching { handle(raw, shade, replay, arrived) }
+        }
+    }
+
+    private fun RawNotification.links() = (people + messages.mapNotNull { it.sender }).mapNotNull { it.uri }.filter { it.startsWith("content:") }
 
     /** A bundle summary that names a private person can go once its other chats have. */
     fun removed(shade: ShadeControl) {
         if (!ready) return
         val contacts = repository.contacts.value
         if (contacts.none { it.enabled && it.tier == Tier.PRIVATE }) return
-        engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
+        // Every private message is itself a removal, so this runs just as its animation starts: not on the main thread.
+        main.launch {
+            runCatching { withContext(reading) { engine.leakingSummaries(known(shade.active(), contacts, phonesOf), contacts) } }
+                .getOrNull()?.forEach(shade::cancel)
+        }
     }
 
     /** Shows what arrived from private people while the phone was locked, one after the other. */
@@ -119,15 +147,17 @@ class GuardProcessor(
     }
 
     /** Looks numbers up only when someone is linked by one, so nobody else's contact is ever read. */
-    private fun known(raws: List<RawNotification>, contacts: List<Contact>): List<RawNotification> =
-        if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phonesOf) }
+    private fun known(
+        raws: List<RawNotification>,
+        contacts: List<Contact>,
+        phones: (String) -> List<String> = { phonesKnown(it).orEmpty() },
+    ): List<RawNotification> = if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phones) }
 
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
     private fun byNumber(contact: Contact) = contact.linkedByNumber || contact.enabled &&
         (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
 
-    private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean) {
-        val arrived = clock()
+    private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
         val contacts = repository.contacts.value
         val raw = known(listOf(posted), contacts).single()
         val settings = repository.settings.value
@@ -154,10 +184,16 @@ class GuardProcessor(
         fun log(outcome: String) {
             if (logs) writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome) }
         }
-        if (!hiding && frame == null) return log("")
+        val unseen = when {
+            !decision.showBanner || frame != null -> ""
+            !banners.canDraw -> ". No banner: Show over other apps is off"
+            isLocked() -> ". No banner: the phone was locked"
+            else -> ". No banner of its own: another was up"
+        }
+        if (!hiding && frame == null) return log(unseen)
         main.launch {
-            val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() } }?.let { ". On screen: $it ms" }.orEmpty()
-            log(shown + if (hiding) hidden(raw, shade) else "")
+            val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
+            log(shown + unseen + if (hiding) hidden(raw, shade) else "")
         }
     }
 
@@ -232,7 +268,7 @@ class GuardProcessor(
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
-                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
+                    contact, parsed.conversationName ?: contact.name.takeIf { contact.kind == ContactKind.GROUP } ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
                     message.text, open,
                 )
             } else {
@@ -243,7 +279,11 @@ class GuardProcessor(
 
     private fun showPrivate(contact: Contact, text: String, count: Int, key: String, packageName: String) {
         val reveal = repository.settings.value.privateReveal
-        banners.show(Banner.Private(contact, text, count, reveal) { chats.open(key, packageName) })
+        banners.show(Banner.Private(contact, text, count, reveal) {
+            chats.open(key, packageName)
+            // He is reading them in the chat now.
+            writes.trySend { repository.markRead(Box.VAULT, contact.id) }
+        })
     }
 
     private fun senderName(decision: Decision, message: ParsedMessage): String {
@@ -327,6 +367,7 @@ class GuardProcessor(
     }
 
     private companion object {
+        const val LOOKUP_MILLIS = 1_500L
         const val FRAME_WAIT_MILLIS = 2_000L
     }
 }

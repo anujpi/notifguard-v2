@@ -20,6 +20,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.ui.NotifGuardApp
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -101,6 +105,35 @@ class HomeBehaviourTest {
         compose.tap("Fix")
         compose.onNodeWithText("People linked by phone number can't be matched until Contacts is allowed.").assertExists()
         compose.onNodeWithText("Allow contacts").assertExists()
+    }
+
+    @Test fun `notifications are asked for only when someone is private and the count is on`() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, true, true, true, notifications = false)
+        compose.launch(graph)
+        compose.onNodeWithText("No count in the shade").assertIsDisplayed()
+        graph.repository.settings.value = graph.repository.settings.value.copy(privateInShade = false)
+        compose.waitForIdle()
+        compose.onNodeWithText("No count in the shade").assertDoesNotExist()
+        graph.repository.settings.value = graph.repository.settings.value.copy(privateInShade = true)
+        compose.waitForIdle()
+        compose.tap("Fix")
+        compose.onNodeWithText("Allow notifications").assertExists()
+    }
+
+    @Test fun `the count in the shade opens that person, behind the lock`() {
+        val graph = Demo.graph()
+        graph.repository.contacts.value += Contact(5, "Zoya", tier = Tier.PRIVATE)
+        graph.repository.stored.value += Demo.messages[0].copy(id = 90, box = Box.VAULT, contactId = 5, text = "only from zoya")
+        val asked = MutableStateFlow<Long?>(5)
+        val vault = FakeVault()
+        compose.show { NotifGuardApp(graph, vault, asked) { _, _, _, _ -> } }
+        compose.onNodeWithText("only from zoya").assertDoesNotExist()
+        vault.succeeds = true
+        vault.unlock {}
+        compose.waitForIdle()
+        compose.onNodeWithText("only from zoya").assertExists()
+        assertEquals(null, asked.value)
     }
 
     @Test fun `the private contact is nowhere outside the vault`() {

@@ -94,6 +94,42 @@ class EndToEndTest {
         assertTrue(stored(Box.INBOX).isEmpty() && stored(Box.QUIET).isEmpty())
     }
 
+    private fun notes() = shadowOf(app.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+
+    @Test
+    fun `her messages leave a letter and a count in the shade until they are read`() {
+        post(Fake.dm("Priya", "miss you"))
+        until("one") { notes().size == 1 }
+        post(Fake.whatsApp("Priya", Fake.Line("Priya", "miss you", 5000), Fake.Line("Priya", "call me", 6000)))
+        until("two") { notes().singleOrNull()?.number == 2 }
+        val note = notes().single()
+        assertEquals("P", note.extras.getString("android.title"))
+        assertEquals("2 messages", note.extras.getString("android.text"))
+        assertEquals("Private", note.publicVersion.extras.getString("android.title"))
+        val everything = listOf(note, note.publicVersion).joinToString { it.extras.keySet().joinToString { k -> "${it.extras.get(k)}" } + it.tickerText }
+        assertTrue(everything, listOf("Priya", "miss you", "call me", "WhatsApp").none { it in everything })
+        // Swiped away, it stays away until there is more.
+        val manager = app.getSystemService(android.app.NotificationManager::class.java)
+        manager.cancelAll()
+        runBlocking { app.graph.repository.saveContact(app.graph.repository.contacts.value.first { it.name == PRIYA.name }.copy(symbol = "x")) }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertTrue(notes().isEmpty())
+        post(Fake.dm("Priya", "hello?", time = 7000))
+        until("three") { notes().singleOrNull()?.number == 3 }
+        runBlocking { app.graph.repository.markRead(Box.VAULT) }
+        until("gone") { notes().isEmpty() }
+    }
+
+    @Test
+    fun `no count in the shade when that is off, and nobody else gets one`() {
+        runBlocking { app.graph.repository.updateSettings { it.copy(privateInShade = false) } }
+        post(Fake.dm("Priya", "miss you"))
+        post(Fake.dm("Rahul", "library?"))
+        assertEquals(listOf("miss you"), stored(Box.VAULT))
+        repeat(20) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertTrue(notes().isEmpty())
+    }
+
     @Test
     fun `a picked person keeps their notification and gets a banner`() {
         post(Fake.dm("Rahul", "library?"))

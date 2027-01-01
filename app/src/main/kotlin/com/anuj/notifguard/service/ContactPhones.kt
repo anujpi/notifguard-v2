@@ -27,6 +27,9 @@ class ContactPhones(private val context: Context) : (String) -> List<String> {
     fun allowed(): Boolean =
         context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
+    /** What is known without looking, or null. Never waits. */
+    fun known(uri: String): List<String>? = if (contactUri(uri) == null || !allowed()) emptyList() else known[uri]
+
     /** Last ten digits of each number, or nothing when it can't be known. Waits a moment at most. */
     override fun invoke(uri: String): List<String> {
         val contact = contactUri(uri) ?: return emptyList()

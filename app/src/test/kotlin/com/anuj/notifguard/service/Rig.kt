@@ -99,16 +99,23 @@ class Rig(
     }
 
     /** A new processor and engine remember nothing, like a restarted app process. */
-    fun newProcessor(source: GuardRepository = repository) = GuardProcessor(
+    fun newProcessor(
+        source: GuardRepository = repository,
+        phonesKnown: (String) -> List<String>? = phonesOf,
+        reading: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+    ) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
         CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
+        phonesKnown = phonesKnown, reading = reading,
     )
 
     val processor = newProcessor()
 
     /** Returns whether the notification was taken out of the shade. */
-    fun post(sbn: StatusBarNotification, replay: Boolean = false, through: GuardProcessor = processor): Boolean {
-        val raw = RawExtractor.extract(sbn)
+    fun post(sbn: StatusBarNotification, replay: Boolean = false, through: GuardProcessor = processor) =
+        post(RawExtractor.extract(sbn), replay, through)
+
+    fun post(raw: RawNotification, replay: Boolean = false, through: GuardProcessor = processor): Boolean {
         shade.shown[raw.key] = raw
         val before = shade.cancelled.size
         through.process(raw, shade, replay)

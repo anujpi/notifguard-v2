@@ -95,7 +95,7 @@ class BannerQueueTest {
         queue.offer(person(7))
         queue.offer(person(8))
         assertEquals(5, queue.waitingCount)
-        assertEquals(listOf(2L, 3L, 4L, 8L, 99L), queue.pending.map { it.banner.contact.id })
+        assertEquals(listOf(99L, 2L, 3L, 4L, 8L), queue.pending.map { it.banner.contact.id })
     }
 
     @Test
@@ -103,6 +103,17 @@ class BannerQueueTest {
         (1L..8L).forEach { queue.offer(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(it, "S$it", tier = Tier.PRIVATE))) }
         queue.offer(person(20))
         assertEquals((2L..8L).toList(), queue.pending.map { it.banner.contact.id })
+    }
+
+    @Test
+    fun aPrivateOneTakesOverAndTheOtherComesBack() {
+        queue.offer(person(1))
+        queue.offer(person(2))
+        assertTrue(!queue.yieldToPrivate())
+        queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
+        assertTrue(queue.yieldToPrivate())
+        assertEquals(99L, queue.current!!.banner.contact.id)
+        assertEquals(listOf(1L, 2L), queue.pending.map { it.banner.contact.id })
     }
 
     @Test
@@ -442,6 +453,106 @@ class OverlayWindowTest {
     private fun play(reveal: PrivateReveal) {
         ShadowSettings.setCanDrawOverlays(true)
         presenter.show(secret(reveal))
+    }
+
+    private fun light() = views().filter { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0 }
+
+    @Test
+    fun hersPlaysWithThePhonesAnimationsOff() {
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(700)
+        assertEquals("still playing", 1, light().size)
+        frames(3_000)
+        assertEquals("handed over", 0, light().size)
+        assertEquals(1, views().size)
+        assertTrue(goesWithin(9_000))
+    }
+
+    /** A phone that refuses the animation's window, but not the one that stays. */
+    private class Refusing(base: Context) : android.content.ContextWrapper(base) {
+        var refused = 0
+        private val real = base.getSystemService(WindowManager::class.java)
+        private val windows = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(WindowManager::class.java)) { _, method, args ->
+            val params = args?.getOrNull(1) as? WindowManager.LayoutParams
+            if (method.name == "addView" && params!!.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+                refused++
+                throw WindowManager.BadTokenException("refused")
+            }
+            method.invoke(real, *args.orEmpty())
+        } as WindowManager
+
+        override fun getApplicationContext(): Context = this
+        override fun getSystemService(name: String): Any? = if (name == WINDOW_SERVICE) windows else super.getSystemService(name)
+    }
+
+    @Test
+    fun hersStillShowsWhenTheAnimationsWindowIsRefused() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val phone = Refusing(context)
+        val presenter = OverlayBannerPresenter(phone)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(500)
+        assertEquals(1, phone.refused)
+        assertEquals("what stays by the camera", 1, views().size)
+        assertTrue(goesWithin(9_000))
+    }
+
+    @Test
+    fun hersIsNotSkippedByAStall() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(200)
+        // The main thread is held up for longer than the animation lasts.
+        SystemClock.sleep(2_500)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        frames(100)
+        assertEquals(1, light().size)
+    }
+
+    @Test
+    fun anotherOfHersPlaysAgain() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(4_000)
+        assertEquals("at rest", 0, light().size)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(200)
+        assertEquals("playing again", 1, light().size)
+        assertEquals(2, views().size)
+        assertTrue(goesWithin(12_000))
+    }
+
+    @Test
+    fun hersDoesNotWaitForSomeoneElses() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        frames(500)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(50)
+        assertEquals(2, views().size)
+        assertTrue(views().all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+        // And the other gets its turn sooner than if nobody waited.
+        frames(6_000)
+        assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    /** Anyone, in any order, at any moment of whatever is up: hers always plays at once, and nothing is left behind. */
+    @Test
+    fun hersPlaysWhateverIsUp() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val random = java.util.Random(7)
+        repeat(14) { i ->
+            val hers = random.nextInt(3) > 0
+            if (hers) {
+                presenter.show(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(90L + random.nextInt(2), "S", tier = Tier.PRIVATE, privateStyle = PrivateStyle.entries[i % PrivateStyle.entries.size])))
+            } else {
+                presenter.show(person(random.nextInt(3).toLong()))
+            }
+            frames(40)
+            assertTrue("nothing up at $i", views().isNotEmpty())
+            if (hers) assertTrue("not hers at $i", views().all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+            frames(random.nextInt(2_600).toLong())
+        }
+        assertTrue(goesWithin(45_000))
     }
 
     @Test

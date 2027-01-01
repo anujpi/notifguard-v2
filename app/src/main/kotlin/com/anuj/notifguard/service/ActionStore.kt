@@ -30,7 +30,10 @@ class ActionStore(private val context: Context) : ChatOpener {
         val options = if (Build.VERSION.SDK_INT >= 34) {
             @Suppress("DEPRECATION")
             ActivityOptions.makeBasic()
-                .setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                .setPendingIntentBackgroundActivityStartMode(
+                    if (Build.VERSION.SDK_INT >= 36) ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS
+                    else ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED,
+                )
                 .toBundle()
         } else {
             null

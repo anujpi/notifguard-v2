@@ -2,7 +2,6 @@ package com.anuj.notifguard.overlay
 
 import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -20,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,25 +57,37 @@ import kotlinx.coroutines.withContext
 
 private const val WAITING_MILLIS = 7_000L
 private const val PEEK_MILLIS = 6_000L
+private const val HURRIED_MILLIS = 1_500L
+private const val HURRIED_PEEK_MILLIS = 3_500L
 private const val SHADES = 9
+/** The most one frame moves the animation on. When the phone stalls it waits, and is not over before anyone saw it. */
+private const val LONGEST_STEP = 50_000_000L
 
 /** The full-width animation. It never takes touches; [onSettled] hands over to what rests, [onDone] removes it. */
 @Composable
 internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val lit = remember(colors) { colors.lit(context.heldAlpha()) }
-    val progress = remember { Animatable(0f) }
+    var progress by remember { mutableFloatStateOf(0f) }
     val settled by rememberUpdatedState(onSettled)
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(Unit) {
         withContext(Dispatchers.Default) { stage.prepare(style) }
-        progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
+        // Its own clock: the phone's animation setting would end it before it began.
+        val whole = style.durationMillis * 1_000_000L
+        var played = 0L
+        var last = withFrameNanos { it }
+        while (played < whole) withFrameNanos {
+            played += (it - last).coerceIn(0, LONGEST_STEP)
+            last = it
+            progress = (played.toFloat() / whole).coerceAtMost(1f)
+        }
         settled()
         // The resting piece is drawn at this strength; let it get on screen before this goes.
         repeat(2) { withFrameNanos {} }
         done()
     }
-    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress.value, stage, lit) }
+    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress, stage, lit) }
 }
 
 /**
@@ -92,6 +104,7 @@ internal fun PrivateHandle(
     onGone: () -> Unit,
     onLeaving: () -> Unit = {},
     act: Act? = null,
+    hurried: Boolean = false,
 ) {
     val banner = entry.banner as Banner.Private
     val colors = banner.contact.aura.cord
@@ -106,7 +119,7 @@ internal fun PrivateHandle(
     var leaving by remember { mutableStateOf(false) }
     val rest = remember { Animatable(0f) }
     // From the strength the animation was held at, up to full.
-    val rise = remember { Animatable(if (reduced) 1f else 0f) }
+    val rise = remember { Animatable(0f) }
     val context = LocalContext.current
     val held = remember { context.heldAlpha() }
     val shades = remember(colors) {
@@ -156,16 +169,17 @@ internal fun PrivateHandle(
     }
     LaunchedEffect(settled) {
         if (!settled || unfolded) return@LaunchedEffect
-        if (reduced) {
-            rest.animateTo(1f, tween(500))
-        } else {
-            rest.snapTo(1f)
-            rise.animateTo(1f, tween(300, delayMillis = 32))
-        }
+        rest.snapTo(1f)
+        rise.animateTo(1f, tween(300, delayMillis = 32))
     }
     LaunchedEffect(unfolded, pressed, entry) {
         if (pressed || leaving) return@LaunchedEffect
         delay(if (unfolded) PEEK_MILLIS else WAITING_MILLIS)
+        scope.launch { retract() }
+    }
+    LaunchedEffect(hurried, settled, unfolded, pressed) {
+        if (!hurried || !settled || pressed || leaving) return@LaunchedEffect
+        delay(if (unfolded) HURRIED_PEEK_MILLIS else HURRIED_MILLIS)
         scope.launch { retract() }
     }
 

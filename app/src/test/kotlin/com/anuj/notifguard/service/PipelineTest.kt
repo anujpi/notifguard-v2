@@ -415,7 +415,7 @@ class PipelineTest {
         rig.post(Fake.dm("Rahul", "hey"))
         rig.post(Fake.dm("Somebody", "hi", time = 5001))
         val reasons = rig.log().map { it.reason }
-        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms").matches(it) })
+        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms\\. No banner of its own.*").matches(it) })
         assertTrue(reasons.toString(), "silenced" in reasons)
     }
 
@@ -474,5 +474,74 @@ class PipelineTest {
         rig.shade.ignores = 100
         assertFalse(rig.postRaw(instagram("Priya N", 2)))
         assertTrue(rig.log().any { it.reason.endsWith("Its notification would not go") })
+    }
+
+    private val roommateJid = "65500000000001@lid"
+
+    /** What WhatsApp posts, and nothing else, when several chats are unread. */
+    private fun line(count: Int, at: Long, name: String? = null, jid: String = roommateJid, uri: String? = null) = Fake.sbn(
+        AppNames.WHATSAPP,
+        androidx.core.app.NotificationCompat.Builder(androidx.test.core.app.ApplicationProvider.getApplicationContext(), "individual_chat_defaults_21")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("WhatsApp").setContentText("$count messages from 4 chats")
+            .setCategory("msg").setShortcutId(jid)
+            .addPerson(androidx.core.app.Person.Builder().setName(name).setUri(uri).build())
+            .build(),
+        postTime = at,
+    )
+
+    @Test
+    fun `whatsapp's line for all chats counts as a message from whoever wrote last`() {
+        val link = "content://com.android.contacts/contacts/lookup/0r7-3F2D/7"
+        val roommate = Contact(name = "Roomie", tier = Tier.PRIVATE, handles = listOf(Handle(AppNames.WHATSAPP, HandleType.PHONE, "98765 43210")))
+        val rig = Rig(roommate, phonesOf = { if (it == link) listOf("9876543210") else emptyList() }) { it.copy(debugLogging = true) }
+        assertTrue(rig.post(line(6, 1_000_000, uri = link)))
+        assertEquals(1, rig.banners.size)
+        assertEquals(listOf("Roomie"), rig.pinged)
+        assertEquals(1, rig.box(Box.VAULT).size)
+        // The same again, or fewer because a chat was read elsewhere, is nothing new, but still goes.
+        assertTrue(rig.post(line(6, 1_005_000, uri = link)))
+        assertTrue(rig.post(line(4, 1_010_000, uri = link)))
+        assertEquals(1, rig.banners.size)
+        assertTrue(rig.post(line(5, 1_020_000, uri = link)))
+        assertEquals(2, rig.banners.size)
+        assertEquals(2, rig.box(Box.VAULT).size)
+        assertTrue(rig.log().all { it.reason.startsWith("private-line") })
+    }
+
+    @Test
+    fun `whatsapp's line from a stranger is still only a line`() {
+        val rig = Rig(Contact(name = "Roomie", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.SHORTCUT_ID, roommateJid))))
+        rig.post(line(3, 1_000_000, name = "Stranger", jid = "65500000000002@lid"))
+        assertTrue(rig.banners.isEmpty())
+        rig.post(line(4, 1_010_000, name = "Someone"))
+        assertEquals(listOf("Roomie"), rig.pinged)
+        assertEquals(1, rig.box(Box.INBOX).size)
+    }
+
+    @Test
+    fun `a message told by both the chat and the line pings once`() {
+        val rig = Rig(Contact(name = "Roomie", tier = Tier.PRIVATE, handles = listOf(Handle(AppNames.WHATSAPP, HandleType.SHORTCUT_ID, roommateJid))))
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        rig.post(line(3, 1_000_500, name = "Roomie"))
+        assertEquals(1, rig.banners.size)
+        assertEquals("hey", rig.box(Box.VAULT).single().text)
+    }
+
+    @Test
+    fun `someone not looked up yet holds nobody else up`() {
+        val link = "content://com.android.contacts/contacts/lookup/0r7-3F2D/7"
+        val roommate = Contact(name = "Roomie", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.PHONE, "98765 43210")))
+        val mum = Contact(name = "Mum", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Mum")))
+        val known = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+        val slow = java.util.concurrent.CountDownLatch(1)
+        val rig = Rig(roommate, mum, phonesOf = { known.getOrPut(it) { slow.await(); listOf("9876543210") } })
+        val processor = rig.newProcessor(phonesKnown = { known[it] }, reading = kotlinx.coroutines.Dispatchers.IO)
+        rig.post(line(2, 1_000_000, uri = link), through = processor)
+        rig.post(Fake.dm("Mum", "dinner"), through = processor)
+        assertEquals(listOf("Mum"), rig.pinged.toList())
+        slow.countDown()
+        repeat(200) { if (rig.pinged.size < 2) Thread.sleep(10) }
+        assertEquals(listOf("Mum", "Roomie"), rig.pinged.toList())
     }
 }
