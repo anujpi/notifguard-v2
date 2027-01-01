@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.20 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.21 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -40,6 +40,10 @@ drawn.
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
 
+1.1.21, design round 11: in the vault a line over the reply field says whom and which app it goes to, and only a tap changes that. A kept
+reply is dropped as soon as its app has turned it to another chat. Picked people can be off every night between two hours, and
+plugging somebody in by hand counts for that night.
+
 1.1.20, design round 10: a message can be answered from Home, the Inbox and the vault, through the reply its own app puts on its
 notification; a light runs up the cord as it goes. It needs no permission, and is only offered while NotifGuard still holds that reply,
 so not after the phone restarts. Whether the app then delivered it, Android does not say. Somebody unplugged, or the whole guard, can come back
@@ -71,7 +75,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 ## How it was tested
 
-- 496 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 507 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.

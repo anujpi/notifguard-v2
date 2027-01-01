@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import com.anuj.notifguard.core.AppNames
@@ -34,9 +35,9 @@ import org.robolectric.annotation.GraphicsMode
 class AnswerTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     private val graph = Demo.graph()
-    private val rahul = Chat(1, AppNames.WHATSAPP, null)
-    private val college = Chat(3, AppNames.WHATSAPP, "College Gang 🎓")
-    private val priya = Chat(4, AppNames.WHATSAPP, null)
+    private val rahul = Chat(1, AppNames.WHATSAPP, null, "key-1")
+    private val college = Chat(3, AppNames.WHATSAPP, "College Gang 🎓", "key-2")
+    private val priya = Chat(4, AppNames.WHATSAPP, null, "key-22")
     private fun contact(name: String) = graph.repository.contacts.value.first { it.name == name }
 
     @Test fun `a new message on Home can be answered, and the answer stands in its place`() {
@@ -91,20 +92,28 @@ class AnswerTest {
         compose.launch(graph, FakeVault(succeeds = true))
         compose.tapLabel("Open private messages", scroll = true)
         compose.shot("vault-7-reply")
-        compose.field("Reply to ${Demo.PRIVATE_NAME}").performTextInput("calling in 5")
-        val group = Chat(4, AppNames.WHATSAPP, "Cousins")
+        val group = Chat(4, AppNames.WHATSAPP, "Cousins", "key-99")
+        compose.onNodeWithText("To ${Demo.PRIVATE_NAME} in WhatsApp").assertIsDisplayed()
         compose.runOnUiThread {
-            graph.repository.stored.value += Demo.messages.first { it.contactId == 4L }.copy(id = 99, groupName = "Cousins", time = System.currentTimeMillis())
+            graph.repository.stored.value += Demo.messages.first { it.contactId == 4L }.copy(id = 99, notificationKey = "key-99", groupName = "Cousins", time = System.currentTimeMillis())
             graph.answerable.value += group
         }
         compose.waitForIdle()
+        // They wrote in a group before he typed a letter: it still goes to them alone, and says so while he types.
+        compose.field("Your reply").performTextInput("calling in 5")
+        compose.onNodeWithText("To ${Demo.PRIVATE_NAME} in WhatsApp").assertIsDisplayed()
         compose.tap("Send")
         assertEquals(listOf(priya to "calling in 5"), graph.replied)
         assertEquals(Box.VAULT, graph.repository.stored.value.single { it.mine }.box)
         compose.onNodeWithText("You: calling in 5").assertIsDisplayed()
-        // And the next one goes there too, though somebody has written in the group since.
-        compose.field("Reply to ${Demo.PRIVATE_NAME}").assertIsDisplayed()
         compose.shot("vault-8-replied")
+        // Only his own tap sends the next one to the group, and words begun before don't go along.
+        compose.field("Your reply").performTextInput("for you only")
+        compose.onNode(androidx.compose.ui.test.hasText("Cousins") and androidx.compose.ui.test.isSelectable()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("To Cousins, a group in WhatsApp").assertIsDisplayed()
+        compose.onNodeWithText("for you only").assertDoesNotExist()
+        compose.shot("vault-9-to-the-group")
     }
 
     private fun unplugRahul() {
@@ -142,6 +151,48 @@ class AnswerTest {
         compose.tap("Until 7 am")
         assertTrue(graph.repository.settings.value.guardBackAt!! > System.currentTimeMillis())
         compose.shot("home-17-guard-until")
+    }
+
+    @Test fun `whoever is off at night hangs loose until morning, unless plugged in for it`() {
+        val hour = java.time.LocalTime.now().hour
+        val asleep = Demo.rahul.copy(nightFrom = hour, nightTo = (hour + 2) % 24)
+        graph.repository.contacts.value = graph.repository.contacts.value.map { if (it.id == 1L) asleep else it }
+        compose.launch(graph)
+        compose.onNodeWithText("Switched off until ", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("2 chats can reach you").assertIsDisplayed()
+        compose.shot("home-18-night")
+        assertTrue("nothing is saved for it", contact("Rahul").enabled)
+        val node = compose.onNodeWithContentDescription("Edit Rahul").fetchSemanticsNode()
+        val plugIn = node.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].single()
+        compose.runOnUiThread { plugIn.action() }
+        compose.waitForIdle()
+        compose.onNodeWithText("3 chats can reach you").assertIsDisplayed()
+        assertEquals(hour, contact("Rahul").nightFrom)
+    }
+
+    @Test fun `nights are set on their page`() {
+        compose.launch(graph)
+        compose.tapLabel("Edit Rahul")
+        compose.tap("Off at night", scroll = true)
+        compose.tapLabel("From 10 pm", scroll = true)
+        compose.shot("editor-13-nights")
+        compose.tap("Save")
+        assertEquals(22, contact("Rahul").nightFrom)
+        assertEquals(7, contact("Rahul").nightTo)
+    }
+
+    @Test fun `somebody switched off is switched on from the box, not added twice`() {
+        graph.repository.settings.value = graph.repository.settings.value.copy(othersMode = OthersMode.TUCK_AWAY)
+        val hostel = Demo.college.copy(id = 9, name = "Hostel", enabled = false, handles = Demo.seen.first { it.displayName == "Hostel B Wing" }.handles)
+        graph.repository.contacts.value += hostel
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.tap("Quiet box")
+        compose.tap("WhatsApp")
+        compose.tap("Hostel B Wing")
+        compose.tap("Switch Hostel back on", scroll = true)
+        assertTrue(contact("Hostel").enabled)
+        assertEquals(5, graph.repository.contacts.value.size)
     }
 
     @Test fun `whoever waits in the Quiet box can be let out of it`() {

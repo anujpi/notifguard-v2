@@ -330,3 +330,10 @@ Spoken labels stay as they are (tests and habits rely on them): "Guard", "Edit <
 messages", "Add someone", "Inbox tab", "Back", "Name", "Close", "Private message".
 
 His name for the private person, and anything from their messages, appears in the vault and the editor only.
+
+## Answering, and being off for a while
+
+- **Reply** is an underlined word beside a new message on Home, under the last word of a chat in the Inbox, and a field at the foot of the
+  vault. It is there only while the app's own reply is held. Above the vault's field stands whom it goes to; it never changes by itself.
+- What he sends reads "You: ..." in the quiet ink, and a light runs up the cord, from the plug to the camera.
+- **Off for a while** belongs to the plug: pulled out, it offers an hour or until 7 am. Off at night the plug hangs loose by itself.

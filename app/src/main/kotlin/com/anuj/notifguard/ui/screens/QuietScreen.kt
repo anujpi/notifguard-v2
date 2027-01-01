@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.data.SeenSender
@@ -262,7 +263,11 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         val sender = if (all) seen.of(key, chat) else null
                         if (sender != null) item(key = "$id/let") {
                             OnPaper {
-                                LetThrough(sender, contacts.any { c -> c.enabled && sender.handles.any { it in c.handles } }, moved().lifted()) { go(Routes.editorWith(sender.id)) }
+                                val owner = contacts.firstOrNull { c -> sender.handles.any { it in c.handles } }
+                                LetThrough(sender, owner, moved().lifted()) {
+                                    if (owner == null) go(Routes.editorWith(sender.id))
+                                    else scope.launch(NonCancellable) { graph.repository.saveContact(owner.switched(true)) }
+                                }
                             }
                         }
                     }
@@ -562,16 +567,17 @@ private fun Earlier(m: StoredMessage, modifier: Modifier) {
 }
 
 /** Whoever wrote this chat, as the editor can link them. A shop or an app that only posts news is not among them. */
-private fun List<SeenSender>.of(app: String, chat: QuietChat) = firstOrNull {
+private fun List<SeenSender>.of(app: String, chat: QuietChat) = filter {
     it.packageName == app && it.isGroup == (chat.messages.first().groupName != null) && TextCleaner.key(it.displayName) == TextCleaner.key(chat.title) && it.handles.isNotEmpty()
-}
+    // Of two with one name nobody can say which this was.
+}.singleOrNull()
 
 /** Under an open chat: the way out of the box for good. */
 @Composable
-private fun LetThrough(sender: SeenSender, already: Boolean, modifier: Modifier, go: () -> Unit) {
+private fun LetThrough(sender: SeenSender, owner: Contact?, modifier: Modifier, go: () -> Unit) {
     Column(modifier.fillMaxWidth().padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
-        if (already) Note(if (sender.isGroup) "This group can reach you now" else "They can reach you now", Modifier.padding(vertical = 8.dp))
-        else PlateButton(if (sender.isGroup) "Let this group reach you" else "Let them reach you", tone = ButtonTone.FLAT, onClick = go)
+        if (owner?.enabled == true) Note(if (sender.isGroup) "This group can reach you now" else "They can reach you now", Modifier.padding(vertical = 8.dp))
+        else PlateButton(if (owner != null) "Switch ${owner.name} back on" else if (sender.isGroup) "Let this group reach you" else "Let them reach you", tone = ButtonTone.FLAT, onClick = go)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import com.anuj.notifguard.data.chat
 import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Bitmap
@@ -54,6 +55,7 @@ class FakeRepository : GuardRepository {
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = stored.update { all ->
         all.map { if (it.box == box && (contactId == null || it.contactId == contactId) && (packageName == null || it.packageName == packageName)) it.copy(read = true) else it }
     }
+    override suspend fun markRead(box: Box, chat: Chat) = stored.update { all -> all.map { if (it.box == box && it.chat == chat) it.copy(read = true) else it } }
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) = Unit
     override suspend fun clear(box: Box, contactId: Long?) =
         stored.update { all -> all.filter { it.box != box || (contactId != null && it.contactId != contactId) } }

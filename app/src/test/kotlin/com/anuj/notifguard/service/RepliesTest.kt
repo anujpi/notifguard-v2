@@ -23,8 +23,8 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class RepliesTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
-    private val rahul = Chat(1, "com.whatsapp", null)
-    private val aman = Chat(2, "com.whatsapp", null)
+    private val rahul = Chat(1, "com.whatsapp", null, "k")
+    private val aman = Chat(2, "com.whatsapp", null, "k")
     private val got = mutableListOf<String>()
 
     private fun action(name: String, typed: Boolean = true, semantic: Int = Notification.Action.SEMANTIC_ACTION_REPLY): Notification.Action {
@@ -70,6 +70,29 @@ class RepliesTest {
         assertTrue(replies.send(context, rahul, "on my way"))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf("rahul: on my way"), got)
+    }
+
+    @Test fun `an answer the app has since turned to somebody else is not used`() {
+        val replies = Replies()
+        replies.offer("a", 1, action("shared"))
+        replies.heard("a", 1, rahul)
+        // The very same action on a stranger's notification: whoever sends it now reaches the stranger.
+        replies.offer("b", 2, action("shared"))
+        assertEquals(emptySet<Chat>(), replies.answerable.value)
+        assertFalse(replies.send(context, rahul, "private words"))
+    }
+
+    @Test fun `two numbers of one person are two chats`() {
+        listen("old")
+        listen("new")
+        val replies = Replies()
+        replies.offer("a", 1, action("old"))
+        replies.heard("a", 1, rahul.copy(key = "a"))
+        replies.offer("b", 2, action("new"))
+        replies.heard("b", 2, rahul.copy(key = "b"))
+        replies.send(context, rahul.copy(key = "a"), "hi")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("old: hi"), got)
     }
 
     @Test fun `a notification replaced before it was judged lends nobody its answer`() {

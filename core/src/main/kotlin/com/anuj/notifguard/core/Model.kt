@@ -1,5 +1,7 @@
 package com.anuj.notifguard.core
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.Serializable
 
 /** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
@@ -129,8 +131,32 @@ data class Contact(
     val bannerStyle: BannerStyle = BannerStyle.MARBLE,
     /** Switched off only until then. */
     val backAt: Long? = null,
+    /** Off every night from this hour to [nightTo]. Only for PICKED: hiding somebody has no hours. */
+    val nightFrom: Int? = null,
+    val nightTo: Int = 7,
+    /** Plugged in by hand during a night, whose rest then doesn't count. */
+    val upUntil: Long? = null,
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
+
+    /** When the night [now] falls in is over, or null by day. */
+    fun nightEnds(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
+        val from = nightFrom?.takeIf { it != nightTo && tier == Tier.PICKED } ?: return null
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        // The night that began yesterday, or the one that begins today.
+        return listOf(today.minusDays(1), today).firstNotNullOfOrNull { day ->
+            val start = day.atTime(from, 0).atZone(zone).toInstant().toEpochMilli()
+            val end = (if (nightTo > from) day else day.plusDays(1)).atTime(nightTo, 0).atZone(zone).toInstant().toEpochMilli()
+            end.takeIf { now in start until end }
+        }
+    }
+
+    /** What holds at [now], clock and night included. Only to look at: what is saved is the contact itself. */
+    fun standing(now: Long, zone: ZoneId = ZoneId.systemDefault()): Contact {
+        val here = at(now)
+        val end = here.nightEnds(now, zone)?.takeIf { here.enabled && (upUntil == null || now >= upUntil) } ?: return here
+        return here.switched(false, end)
+    }
 
     /** As it stands at [now]: back on once its time has come. */
     fun at(now: Long): Contact = if (!enabled && backAt != null && now >= backAt) switched(true) else this

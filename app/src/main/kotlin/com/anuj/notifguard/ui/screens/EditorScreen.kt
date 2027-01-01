@@ -218,6 +218,28 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
 
+/** Off every night, and between which hours. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Nights(draft: Contact, change: (Contact) -> Unit) {
+    val from = draft.nightFrom
+    ToggleRow("Off at night", if (from == null) "Silent while you sleep, back by themselves" else "${hour(from)} to ${hour(draft.nightTo)}", from != null) {
+        change(draft.copy(nightFrom = if (it) 23 else null))
+    }
+    if (from != null) Column(Modifier.padding(horizontal = Side).padding(bottom = 12.dp)) {
+        for ((label, hours, chosen) in listOf(Triple("From", listOf(21, 22, 23, 0), from), Triple("To", listOf(5, 6, 7, 8), draft.nightTo))) {
+            Note(label, Modifier.padding(top = 8.dp, bottom = 4.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                hours.forEach { h ->
+                    Chip(hour(h), h == chosen, Modifier.semantics { contentDescription = "$label ${hour(h)}" }) { change(if (label == "From") draft.copy(nightFrom = h) else draft.copy(nightTo = h)) }
+                }
+            }
+        }
+    }
+}
+
+private fun hour(h: Int) = "${(h + 11) % 12 + 1} ${if (h < 12) "am" else "pm"}"
+
 /** A group makes this a group; one is only offered where that leaves nothing behind. */
 private fun Contact.linked(senders: List<SeenSender>) = copy(
     kind = if (senders.any { it.isGroup }) ContactKind.GROUP else kind,
@@ -415,6 +437,7 @@ private fun Form(
                     } else if (draft.kind == ContactKind.PERSON) {
                         ToggleRow("Ping me when they write in groups too", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     }
+                    if (!private) Nights(draft, change)
                     if (original.id != 0L) {
                         ToggleRow(
                             if (private) "Keep them hidden" else "Can reach you",

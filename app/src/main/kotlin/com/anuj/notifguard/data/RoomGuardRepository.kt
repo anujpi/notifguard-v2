@@ -200,6 +200,12 @@ class RoomGuardRepository(
 
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = dao.markRead(box.name, contactId, packageName)
 
+    override suspend fun markRead(box: Box, chat: Chat) = dao.markRead(
+        dao.messagesSince(chat.contactId, chat.packageName, 0).filter { row ->
+            row.box == box.name && !row.read && open(MessagePayload.serializer(), row.data).let { it?.group == chat.group && it?.key == chat.key }
+        }.map { it.id },
+    )
+
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) =
         dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text in setOf(WORDLESS, UNSURE) }.map { it.id })
 

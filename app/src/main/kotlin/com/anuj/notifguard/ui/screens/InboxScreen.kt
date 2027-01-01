@@ -131,7 +131,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answer = LocalAnswer.current
     // Only the last word of each chat, and only if it isn't his.
-    val last = remember(all) { all.distinctBy { it.chat ?: it.id }.map { it.id }.toSet() }
+    val last = remember(all) { all.distinctBy { Triple(it.contactId, it.packageName, it.groupName) }.map { it.id }.toSet() }
     val list = rememberLazyListState()
     val filters = rememberLazyListState()
 

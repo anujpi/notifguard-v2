@@ -751,7 +751,7 @@ class PipelineTest {
     fun `an answer is filed under the chat its message is filed under`() {
         val rig = rig()
         fun post(sbn: android.service.notification.StatusBarNotification) {
-            val intent = android.app.PendingIntent.getBroadcast(rig.context, 0, android.content.Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
+            val intent = android.app.PendingIntent.getBroadcast(rig.context, sbn.key.hashCode(), android.content.Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
             val action = android.app.Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Reply", intent)
                 .addRemoteInput(android.app.RemoteInput.Builder("t").build()).build()
             rig.replies.offer(sbn.key, RawExtractor.extract(sbn).postTime, action)
@@ -764,5 +764,19 @@ class PipelineTest {
         val filed = (rig.box(Box.INBOX) + rig.box(Box.VAULT)).mapNotNull { it.chat }.toSet()
         assertEquals(3, filed.size)
         assertEquals(filed, rig.replies.answerable.value)
+        val rahul = filed.single { it.contactId == rig.repository.contacts.value.first { c -> c.name == "Rahul" }.id }
+        runBlocking { rig.repository.markRead(Box.INBOX, rahul) }
+        assertEquals(1, rig.box(Box.INBOX).count { !it.read })
+    }
+
+    @Test
+    fun `off at night is silent at night only`() {
+        val hour = java.time.LocalTime.now().hour
+        val asleep = Rig(RAHUL.copy(nightFrom = hour, nightTo = (hour + 2) % 24))
+        asleep.post(Fake.dm("Rahul", "awake?"))
+        assertTrue(asleep.pinged.isEmpty())
+        val awake = Rig(RAHUL.copy(nightFrom = (hour + 2) % 24, nightTo = (hour + 4) % 24))
+        awake.post(Fake.dm("Rahul", "awake?"))
+        assertEquals(listOf("Rahul"), awake.pinged)
     }
 }

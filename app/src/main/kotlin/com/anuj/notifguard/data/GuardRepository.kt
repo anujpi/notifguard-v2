@@ -34,10 +34,13 @@ data class StoredMessage(
     val mine: Boolean = false,
 )
 
-/** Where an answer to somebody goes. [group] null for a chat with just them. */
-data class Chat(val contactId: Long, val packageName: String, val group: String?)
+/**
+ * Where an answer to somebody goes. [group] null for a chat with just them. [key] is the notification it came in:
+ * two numbers of theirs in one app, or two groups of one name, are different chats.
+ */
+data class Chat(val contactId: Long, val packageName: String, val group: String?, val key: String)
 
-val StoredMessage.chat: Chat? get() = contactId?.let { Chat(it, packageName, groupName) }
+val StoredMessage.chat: Chat? get() = contactId?.let { Chat(it, packageName, groupName, notificationKey) }
 
 /** Someone or some group that has notified before; tapped to link into the identity table. */
 data class SeenSender(
@@ -86,6 +89,9 @@ interface GuardRepository {
     suspend fun addMessages(messages: List<StoredMessage>)
     /** [packageName] narrows it to one app. */
     suspend fun markRead(box: Box, contactId: Long? = null, packageName: String? = null)
+
+    /** Only what came from [chat], and not what they wrote elsewhere. */
+    suspend fun markRead(box: Box, chat: Chat)
 
     /** Takes out the line kept for a message whose words have come after all, if that was since [from]. */
     suspend fun dropWordless(contactId: Long, packageName: String, from: Long)

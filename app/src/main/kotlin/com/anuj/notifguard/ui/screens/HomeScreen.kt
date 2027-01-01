@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.line
@@ -138,7 +140,12 @@ private fun quietSentence(count: Int) = when (count) {
 
 @Composable
 fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
-    val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
+    val saved by graph.repository.contacts.collectAsStateWithLifecycle()
+    val now by produceState(System.currentTimeMillis()) { while (true) { delay(20_000); value = System.currentTimeMillis() } }
+    // As it is at this hour: whoever is off at night hangs loose until morning.
+    val standing = remember(saved, now) { saved.map { it.standing(maxOf(now, System.currentTimeMillis())) } }
+    // The same list for as long as nothing changes, so that the clock alone redraws nothing.
+    val contacts = remember(standing) { standing }
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     val inbox by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(emptyList())
     val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(emptyList())
@@ -176,7 +183,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         if (!on) unplugged = c.id
         scope.launch {
             // As it is now: it may have changed while the plug was in the air.
-            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.switched(on, backAt)) }
+            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.switched(on, backAt).copy(upUntil = if (on) it.nightEnds(System.currentTimeMillis()) else null)) }
         }
     }
     val crowded = animateFloatAsState(if (guarding) 0f else 1f, moving(tween(450)), label = "crowd")
@@ -369,29 +376,40 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
             if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 20.dp else 0.dp).then(Clear))
             if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 6.dp else 0.dp).then(Clear), later)
         } else {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .pressable(label = "Open chat", onClick = onOpen)
-                    .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                    .padding(bottom = if (onAnswer == null) 20.dp else 0.dp)
-                    .then(Clear),
-            ) {
-                Text(
-                    open.line,
-                    style = if (unread) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                    color = if (unread) board.ink else board.sub,
-                    maxLines = if (unread) 3 else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (under) Time(time, Modifier.padding(top = 4.dp), strong = unread)
+            val words = @Composable { modifier: Modifier ->
+                Column(
+                    modifier.pressable(label = "Open chat", onClick = onOpen)
+                        .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
+                        .padding(start = Side, bottom = if (onAnswer != null && large) 0.dp else 20.dp),
+                ) {
+                    Text(
+                        open.line,
+                        style = if (unread) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                        color = if (unread) board.ink else board.sub,
+                        maxLines = if (unread) 3 else 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (under) Time(time, Modifier.padding(top = 4.dp), strong = unread)
+                }
             }
-            if (onAnswer != null) PlateButton(
-                "Reply",
-                Modifier.padding(start = Side - TextReach, bottom = 6.dp).semantics { contentDescription = answerTo(open, c.name) },
-                ButtonTone.TEXT,
-                onClick = onAnswer,
-            )
+            val reply = @Composable { modifier: Modifier ->
+                PlateButton("Reply", modifier.semantics { contentDescription = answerTo(open, c.name) }, ButtonTone.TEXT, onClick = onAnswer ?: {})
+            }
+            when {
+                onAnswer == null -> words(Modifier.fillMaxWidth().padding(end = Patch.Room))
+                large -> {
+                    words(Modifier.fillMaxWidth().padding(end = Patch.Room))
+                    reply(Modifier.padding(start = Side - TextReach, bottom = 6.dp))
+                }
+                // Beside the words, on their first line, its 48 dp reaching into the space above and below.
+                else -> Row(Modifier.fillMaxWidth().padding(end = Patch.Room)) {
+                    words(Modifier.weight(1f))
+                    reply(
+                        Modifier.padding(start = 12.dp - TextReach).offset(x = TextReach)
+                            .height(with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }).wrapContentHeight(unbounded = true),
+                    )
+                }
+            }
         }
     }
 }

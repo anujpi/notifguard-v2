@@ -1,5 +1,12 @@
 package com.anuj.notifguard.ui.components
 
+import com.anuj.notifguard.data.chat
+import com.anuj.notifguard.ui.appLabel
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,6 +55,7 @@ fun AnswerSheet(graph: AppGraph, to: StoredMessage?, name: String, onClose: () -
     if (to != null) shown = to
     val message = shown ?: return
     Sheet(to != null, answerTo(message, name), onClose) {
+        Detail(appLabel(message.packageName), Modifier.padding(start = Side, end = Side, bottom = 8.dp))
         Text(
             message.line,
             Modifier.padding(start = Side, end = Side, bottom = 12.dp),
@@ -60,12 +68,33 @@ fun AnswerSheet(graph: AppGraph, to: StoredMessage?, name: String, onClose: () -
     }
 }
 
+/**
+ * At the foot of somebody's messages: where the words go stands over the field all the while, and only he changes it.
+ * [to] holds the newest message of each chat of theirs that can be answered.
+ */
+@Composable
+fun AnswerBar(graph: AppGraph, to: List<StoredMessage>, name: String, modifier: Modifier = Modifier) {
+    // The chat with just them, unless there is none. A new message elsewhere never moves it.
+    var held by remember { mutableStateOf<StoredMessage?>(null) }
+    val here = to.firstOrNull { it.chat == held?.chat } ?: held?.takeIf { _ -> to.isEmpty() } ?: to.firstOrNull { it.groupName == null } ?: to.firstOrNull() ?: return
+    LaunchedEffect(here.chat) { held = here }
+    Column(modifier) {
+        val app = appLabel(here.packageName)
+        Note(if (here.groupName != null) "To ${here.groupName}, a group in $app" else "To $name in $app", Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (to.size > 1) Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            to.sortedBy { it.groupName != null }.forEach { m -> Chip(m.groupName ?: appLabel(m.packageName), m.chat == here.chat) { held = m } }
+        }
+        // Words begun for one chat don't go along to another.
+        key(here.chat) { AnswerLine(graph, here, "Your reply") }
+    }
+}
+
 /** A field and what sends it. What is typed stays when it could not be sent. */
 @Composable
-fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modifier = Modifier, focused: Boolean = false, onText: (String) -> Unit = {}, onSent: () -> Unit = {}) {
+fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modifier = Modifier, focused: Boolean = false, onSent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable(to.id) { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val send: () -> Unit = {
@@ -76,7 +105,6 @@ fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modif
                 sending = false
                 if (!failed) {
                     text = ""
-                    onText("")
                     onSent()
                 }
             }
@@ -86,7 +114,7 @@ fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modif
     Column(modifier.fillMaxWidth()) {
         if (failed) Note("It wasn't sent. Open the chat to reply there.", Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         Row(verticalAlignment = Alignment.Bottom) {
-            Field(text, { text = it; onText(it) }, hint, Modifier.weight(1f).focusRequester(focus), lines = 4, onSend = send)
+            Field(text, { text = it }, hint, Modifier.weight(1f).focusRequester(focus), lines = 4, onSend = send)
             PlateButton("Send", Modifier.padding(start = 12.dp), enabled = text.isNotBlank(), onClick = send)
         }
     }

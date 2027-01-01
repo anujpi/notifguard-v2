@@ -8,7 +8,6 @@ import android.os.Bundle
 import com.anuj.notifguard.data.Chat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 
 /** The way to answer that a chat app puts on its notification, or null. */
 fun replyAction(notification: Notification): Notification.Action? {
@@ -34,6 +33,9 @@ class Replies {
     @Synchronized
     fun offer(key: String, postTime: Long, action: Notification.Action?) {
         offers[key] = Offer(postTime, action)
+        // To Android two actions that differ only in what they carry are one, which then carries what was put in last.
+        // Whoever else holds this one would write to the chat it came from now.
+        if (action != null) drop { it.actionIntent == action.actionIntent }
     }
 
     @Synchronized
@@ -41,8 +43,12 @@ class Replies {
         val action = offers[key]?.takeIf { it.postTime == postTime }?.action ?: return
         actions.remove(chat)
         actions[chat] = action
-        if (actions.size > 100) actions.remove(actions.keys.first())?.also { open.update { all -> all.filter { it in actions }.toSet() } }
-        open.update { it + chat }
+        if (actions.size > 100) actions.remove(actions.keys.first())
+        open.value = actions.keys.toSet()
+    }
+
+    private fun drop(which: (Notification.Action) -> Boolean) {
+        if (actions.values.removeAll(which)) open.value = actions.keys.toSet()
     }
 
     fun send(context: Context, chat: Chat, text: String): Boolean {
@@ -55,7 +61,7 @@ class Replies {
         val sent = runCatching { action.actionIntent.send(context, 0, filled) }.isSuccess
         if (!sent) synchronized(this) {
             actions.remove(chat)
-            open.update { it - chat }
+            open.value = actions.keys.toSet()
         }
         return sent
     }

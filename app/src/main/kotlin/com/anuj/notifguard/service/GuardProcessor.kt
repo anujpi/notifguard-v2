@@ -170,7 +170,7 @@ class GuardProcessor(
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
         // Somebody's time to come back may have passed a moment ago.
-        val contacts = repository.contacts.value.map { it.at(arrived) }
+        val contacts = repository.contacts.value.map { it.standing(arrived) }
         val raw = known(listOf(posted), contacts).single()
         val settings = repository.settings.value.at(arrived)
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
@@ -228,9 +228,9 @@ class GuardProcessor(
         val parsed = decision.parsed
         val contact = decision.contact?.takeIf { it.id != 0L } ?: return null
         return when (parsed.kind) {
-            ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null)
+            ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null, parsed.raw.key)
             // A group that doesn't say its name would pass for a chat with them alone.
-            ConversationKind.GROUP -> parsed.conversationName?.let { Chat(contact.id, parsed.raw.packageName, it) }
+            ConversationKind.GROUP -> parsed.conversationName?.let { Chat(contact.id, parsed.raw.packageName, it, parsed.raw.key) }
             else -> null
         }
     }

@@ -3,8 +3,7 @@ package com.anuj.notifguard.ui.screens
 import androidx.compose.foundation.layout.imePadding
 import com.anuj.notifguard.ui.line
 import com.anuj.notifguard.data.chat
-import com.anuj.notifguard.ui.components.answerTo
-import com.anuj.notifguard.ui.components.AnswerLine
+import com.anuj.notifguard.ui.components.AnswerBar
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -328,12 +327,7 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
     val usual = remember(messages) { usualApps(messages.orEmpty())[messages?.firstOrNull()?.contactId] }
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
-    val newest = messages?.firstOrNull { !it.mine && it.chat in answerable }
-    // Once he is typing it stays with that chat, wherever the next message comes from, and after sending too until there is one.
-    var typing by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf<StoredMessage?>(null) }
-    LaunchedEffect(newest?.id) { if (!typing) held = newest }
-    val answering = held
+    val answering = messages.orEmpty().filter { !it.mine && it.chat in answerable }.distinctBy { it.chat }
     Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
@@ -346,9 +340,11 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
         }
         // Newest first from the store; reverseLayout puts the newest at the bottom.
         val scroll = rememberLazyListState()
+        // What he has just sent comes into view.
+        LaunchedEffect(list.first().id) { if (list.first().mine) scroll.scrollToItem(0) }
         LazyColumn(
             // Laid out from the bottom, so "forward" is upwards.
-            Modifier.weight(1f).fillMaxWidth().then(if (answering == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            Modifier.weight(1f).fillMaxWidth().then(if (answering.isEmpty()) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
             state = scroll,
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
@@ -364,14 +360,14 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
                             Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
                         }
                     }
-                    Message(lanes, m, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
+                    // Straight after a group, words that were only between the two of them say so.
+                    Message(lanes, m, where = m.groupName ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                 }
             }
         }
-        if (answering != null) AnswerLine(
-            graph, answering, answerTo(answering, contact.name),
+        if (answering.isNotEmpty()) AnswerBar(
+            graph, answering, contact.name,
             Modifier.background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
-            onText = { typing = it.isNotEmpty() },
         )
     }
 }
@@ -395,14 +391,14 @@ private fun Who(lanes: Lanes, contact: Contact) {
 }
 
 @Composable
-private fun Message(lanes: Lanes, m: StoredMessage, app: String?, onOpen: () -> Unit) {
+private fun Message(lanes: Lanes, m: StoredMessage, where: String?, app: String?, onOpen: () -> Unit) {
     val top = 10.dp
     // The one page that is only for reading, so its words are larger than elsewhere.
     val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
     val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
     LaneRow(lanes, stop = 0, stopAt = stopAt) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
-            if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
+            if (where != null) Text(where, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
             Text(if (m.mine) m.line else m.text, style = type, color = if (m.mine) LocalBoard.current.sub else LocalBoard.current.ink)
             Row(Modifier.padding(top = 4.dp)) {
                 Time(clock(m.time))

@@ -1,5 +1,7 @@
 package com.anuj.notifguard
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.content.Intent
 import com.anuj.notifguard.core.Contact
@@ -75,8 +77,11 @@ interface ChatOpener {
 suspend fun AppGraph.answer(to: StoredMessage, text: String): Boolean {
     val chat = to.chat ?: return false
     if (!chats.reply(chat, text)) return false
-    repository.addMessages(listOf(to.copy(id = 0, senderName = "You", text = text, time = System.currentTimeMillis(), read = true, mine = true)))
-    repository.markRead(to.box, to.contactId, to.packageName)
+    // It is sent, so it is kept too, even if he is leaving the page.
+    withContext(NonCancellable) {
+        repository.addMessages(listOf(to.copy(id = 0, senderName = "You", text = text, time = System.currentTimeMillis(), read = true, mine = true)))
+        repository.markRead(to.box, chat)
+    }
     return true
 }
 
