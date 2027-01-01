@@ -91,6 +91,7 @@ import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
+import com.anuj.notifguard.ui.screens.BackupScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
@@ -135,6 +136,7 @@ object Routes {
     const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
+    const val BACKUP = "backup"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
@@ -194,7 +196,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     }
     val window = (LocalContext.current as? Activity)?.window
     // Not only once unlocked: a new or newly private person is typed into the editor with no lock yet.
-    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR
+    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR || route == Routes.BACKUP
     LaunchedEffect(secure) {
         if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -270,6 +272,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.REPLIES) { RepliesScreen(graph, back) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
             screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
         }
