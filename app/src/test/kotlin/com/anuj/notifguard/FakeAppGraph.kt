@@ -39,9 +39,11 @@ class FakeRepository : GuardRepository {
     val stored = MutableStateFlow<List<StoredMessage>>(emptyList())
     val seen = MutableStateFlow<List<SeenSender>>(emptyList())
     val log = MutableStateFlow<List<DebugEntry>>(emptyList())
+    override val locked = MutableStateFlow(false)
 
     override suspend fun awaitReady() {}
     override suspend fun saveContact(contact: Contact): Long {
+        if (locked.value) return 0
         val id = contact.id.takeIf { it != 0L } ?: ((contacts.value.maxOfOrNull { it.id } ?: 0) + 1)
         contacts.update { list -> list.filter { it.id != id } + contact.copy(id = id) }
         return id

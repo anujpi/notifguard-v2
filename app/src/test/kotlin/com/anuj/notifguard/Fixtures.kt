@@ -21,6 +21,28 @@ import kotlin.random.Random
 
 class FakeCrypto(key: ByteArray = Random.nextBytes(32)) : AesCrypto({ key })
 
+/** A key the phone can be made to hold back, and that counts what is opened with it. */
+class WatchedCrypto(key: ByteArray = ByteArray(32) { it.toByte() }) : AesCrypto({ key }) {
+    @Volatile var withheld = false
+    val opened = java.util.concurrent.atomic.AtomicInteger()
+
+    override fun available() = !withheld && super.available()
+    override fun encrypt(plain: String): ByteArray {
+        check(!withheld) { "Encryption key unavailable" }
+        return super.encrypt(plain)
+    }
+
+    override fun decrypt(data: ByteArray): String? {
+        opened.incrementAndGet()
+        return if (withheld) null else super.decrypt(data)
+    }
+
+    override fun fingerprint(value: String): String {
+        check(!withheld) { "Encryption key unavailable" }
+        return super.fingerprint(value)
+    }
+}
+
 val PRIYA = Contact(
     name = "Priya Sharma",
     tier = Tier.PRIVATE,

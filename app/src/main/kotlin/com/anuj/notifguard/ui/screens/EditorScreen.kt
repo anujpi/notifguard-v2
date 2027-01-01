@@ -296,6 +296,7 @@ private fun Form(
     }
     var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
+    val locked by graph.repository.locked.collectAsStateWithLifecycle()
     val private = draft.tier == Tier.PRIVATE
     val dirty = draft != original
     val problem = when {
@@ -305,15 +306,14 @@ private fun Form(
         else -> null
     }
     // Nothing to do down there until he changes something, or while something is missing.
-    val bar = dirty || problem != null
+    val bar = dirty || problem != null || locked
     val leave = { if (dirty && !saving) panel = Panel.DISCARD else back() }
     BackHandler(dirty && !saving && panel == Panel.NONE) { panel = Panel.DISCARD }
     val save: () -> Unit = {
         if (!saving) {
             saving = true
             scope.launch {
-                graph.repository.saveContact(draft.copy(name = draft.name.trim()))
-                back()
+                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) != 0L) back() else saving = false
             }
         }
     }
@@ -477,14 +477,15 @@ private fun Form(
                 Column(
                     Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
                 ) {
-                    if (problem != null) Note("To save, ${problem.replaceFirstChar(Char::lowercase)}", Modifier.padding(bottom = 10.dp), color = board.ink)
+                    if (locked) Note("NotifGuard can't read what it saved, so this can't be saved yet.", Modifier.padding(bottom = 10.dp), color = board.ink)
+                    else if (problem != null) Note("To save, ${problem.replaceFirstChar(Char::lowercase)}", Modifier.padding(bottom = 10.dp), color = board.ink)
                     PlateButton(
                         "Save",
                         Modifier.fillMaxWidth().semantics {
                             contentDescription = "Save"
                             if (problem != null) stateDescription = problem
                         },
-                        enabled = problem == null && dirty,
+                        enabled = problem == null && dirty && !locked,
                         onClick = save,
                     )
                 }

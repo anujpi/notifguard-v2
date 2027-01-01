@@ -4,6 +4,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.provider.Settings
 import com.anuj.notifguard.Fake
+import com.anuj.notifguard.WatchedCrypto
+import kotlinx.coroutines.runBlocking
 import com.anuj.notifguard.R
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
@@ -63,6 +65,27 @@ class ReviewFixesTest {
         // A restart took it, not he.
         scope = run(2)
         until("not back after a restart") { notes().size == 1 }
+        scope.cancel()
+    }
+
+    @Test
+    fun `a count that is up stays while what is saved can't be read`() {
+        val crypto = WatchedCrypto()
+        val first = Rig(roomie, crypto = crypto)
+        val manager = first.context.getSystemService(NotificationManager::class.java)
+        fun notes() = manager.activeNotifications.filter { it.tag == "private" }
+        fun follow(rig: Rig) = CoroutineScope(Dispatchers.Main).also { it.launch { PrivateNotes(rig.context, rig.repository).follow() } }
+        first.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 1_000)))
+        var scope = follow(first)
+        until("no count") { notes().size == 1 }
+        scope.cancel()
+        runBlocking { first.processor.flush() }
+        first.repository.close()
+
+        crypto.withheld = true
+        scope = follow(Rig(crypto = crypto))
+        repeat(20) { shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofMillis(10)); Thread.sleep(5) }
+        assertEquals(1, notes().size)
         scope.cancel()
     }
 

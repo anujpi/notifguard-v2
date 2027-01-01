@@ -141,6 +141,7 @@ private fun quietSentence(count: Int) = when (count) {
 @Composable
 fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val saved by graph.repository.contacts.collectAsStateWithLifecycle()
+    val locked by graph.repository.locked.collectAsStateWithLifecycle()
     // As it is at this hour: whoever is off at night hangs loose until morning.
     val contacts = standing(saved)
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
@@ -194,6 +195,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         Header(
             guardOn = settings.guardOn,
             status = status,
+            locked = locked,
             chats = people.count { it.enabled },
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.guard(on) } } },
             backAt = settings.guardBackAt,
@@ -201,7 +203,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             onFix = { go(Routes.SETUP) },
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
-        if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
+        if (locked) Alert("NotifGuard can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
+        else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
         people.forEach { c ->
@@ -228,7 +231,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                 )
             }
         }
-        if (people.isEmpty()) {
+        if (people.isEmpty() && !locked) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
             FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
         }
@@ -271,11 +274,11 @@ private fun rememberNudge(message: StoredMessage?, pulse: Pulse): Animatable<Flo
 
 /** The sentence and the switch, in the same place whatever they say. The cords pass over the top of them and down the right. */
 @Composable
-private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit, hint: String?, backAt: Long?, onBackAt: (Long?) -> Unit) {
+private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit, hint: String?, backAt: Long?, onBackAt: (Long?) -> Unit, locked: Boolean) {
     val broken = guardOn && !status.guards
     Column(Modifier.fillMaxWidth().padding(top = 86.dp, bottom = 12.dp).then(Clear)) {
         Text(
-            sentence(guardOn && status.guards, chats),
+            sentence(guardOn && status.guards && !locked, chats),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
             color = LocalBoard.current.ink,

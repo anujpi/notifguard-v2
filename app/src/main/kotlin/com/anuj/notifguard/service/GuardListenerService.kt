@@ -19,6 +19,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -62,7 +63,7 @@ class GuardListenerService : NotificationListenerService() {
         val scope = MainScope().also { scope = it }
         val repository = graph.repository
         scope.launch {
-            repository.settings.map { it.guardOn }.distinctUntilChanged().collect(::silence)
+            repository.settings.map { it.guardOn }.combine(repository.locked) { on, locked -> on && !locked }.distinctUntilChanged().collect(::silence)
         }
         scope.launch { repository.keepTime() }
         scope.launch {
@@ -73,7 +74,7 @@ class GuardListenerService : NotificationListenerService() {
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.
-            repository.contacts.collect {
+            repository.contacts.combine(repository.locked) { people, _ -> people }.collect {
                 sweep()
                 graph.banners.warm(it)
             }

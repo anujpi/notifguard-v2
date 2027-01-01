@@ -177,6 +177,8 @@ class GuardProcessor(
             (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
+        // Nobody is known and nothing can be stored, so it stays where Android put it. Swept once the key is back.
+        if (repository.locked.value) return
         // Somebody's time to come back may have passed a moment ago.
         val contacts = repository.contacts.value.map { it.standing(arrived) }
         val raw = known(listOf(posted), contacts).single()
