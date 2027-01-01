@@ -165,8 +165,9 @@ class GuardProcessor(
 
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
     private fun byNumber(contact: Contact) =
-        // Somebody picked has to be known while switched off too, or their app would sound for them.
-        (contact.enabled || contact.tier == Tier.PICKED) && (contact.handles.any { it.type == HandleType.PHONE } ||
+        // Somebody picked has to be known while switched off too, or their app would sound for them. With words to look
+        // for, so does anybody private, or a word of theirs would reach a banner.
+        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.words.isNotEmpty()) && (contact.handles.any { it.type == HandleType.PHONE } ||
             (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
@@ -276,9 +277,25 @@ class GuardProcessor(
         }
     }
 
+    /** Somebody he didn't pick has no contact. This one stands in for their chat on the banner, and is never saved or filed. */
+    private fun unpicked(decision: Decision): Contact {
+        val parsed = decision.parsed
+        val raw = parsed.raw
+        val group = parsed.kind == ConversationKind.GROUP
+        val shown = parsed.conversationName ?: raw.title.takeUnless { group }
+        // Below zero, where no saved contact is, and the chat's own: two chats never take each other's banner.
+        val chat = "${raw.packageName}|${raw.shortcutId ?: shown?.let(TextCleaner::key) ?: raw.key}"
+        return Contact(
+            id = -1 - (chat.hashCode().toLong() and 0xFFFFFFFFL),
+            name = TextCleaner.display(shown).ifEmpty { if (group) "Group" else AppNames.label(raw.packageName) },
+            kind = if (group) ContactKind.GROUP else ContactKind.PERSON,
+        )
+    }
+
     private fun announce(decision: Decision) {
         val contact = decision.contact
-        if (decision.showBanner && contact != null) banner(decision, contact)
+        val shown = contact ?: decision.hit?.let { unpicked(decision) }
+        if (decision.showBanner && shown != null) banner(decision, shown)
         else if (contact != null) decision.newMessages.lastOrNull()?.text?.takeIf { it != WORDLESS && it != UNSURE }?.let { words ->
             // WhatsApp's line for all chats was first, and this is what it did not say.
             missed[contact.id]?.takeIf { it.text == WORDLESS }?.let { missed[contact.id] = Missed(it.contactId, words, it.packageName, it.count, it.open) }
@@ -294,7 +311,7 @@ class GuardProcessor(
     private fun banner(decision: Decision, contact: Contact) {
         val parsed = decision.parsed
         val raw = parsed.raw
-        val message = decision.newMessages.lastOrNull() ?: return
+        val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return
         val locked = isLocked()
         val open = opener(decision, contact)
         if (contact.tier == Tier.PRIVATE) {

@@ -196,6 +196,8 @@ data class GuardSettings(
     val pulledRest: Boolean = false,
     /** The guard is off only until then. */
     val guardBackAt: Long? = null,
+    /** A message with one of these gets through, whoever wrote it. */
+    val words: List<String> = emptyList(),
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

@@ -61,6 +61,9 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         if (!settings.pulledRest) Note("Pull the plug across, or tap a place.", Modifier.padding(start = Side, end = Side, top = 12.dp))
         Spacer(Modifier.height(20.dp))
         LinkRow("App by app", "Each app has a cord of its own") { go(Routes.APPS) }
+        LinkRow("Words that get through", "From anyone, even a silent group", value = settings.words.size.takeIf { it > 0 }?.toString()) {
+            go(Routes.WORDS)
+        }
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }
