@@ -9,8 +9,8 @@ How it looks and why: DESIGN.md.
 Version 1.1.12 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
-lets a picked person's or group's banner arrive in one of three ways. Three design rounds were reviewed (65.5,
-76, then 81.5 out of 100 and 9 out of 10 for speed, against 40 for the first look). Testing on the phone comes first.
+lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
+76, 81.5, then 84 out of 100 and 9.5 out of 10 for speed, against 40 for the first look). Testing on the phone comes first.
 
 1.1.9: a private animation plays again for each new message, is not lost when the phone stalls or has animations off, and
 does not wait behind another banner. WhatsApp's "7 messages from 4 chats" line, all it may post when several chats are
