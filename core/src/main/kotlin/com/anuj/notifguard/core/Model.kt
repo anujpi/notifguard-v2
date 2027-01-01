@@ -154,8 +154,9 @@ data class GuardSettings(
     val privateOnLock: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
-    /** He has pulled a plug by hand, so nothing needs to tell him that he can. */
+    /** He has pulled a plug by hand on Home, and in Settings, so nothing there needs to tell him that he can. */
     val pulledOne: Boolean = false,
+    val pulledRest: Boolean = false,
 ) {
     fun way(packageName: String): AppWay = when {
         packageName in allowedPackages -> AppWay.SOUND

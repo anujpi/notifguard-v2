@@ -32,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,7 +85,7 @@ import com.anuj.notifguard.ui.components.Glyph
 import com.anuj.notifguard.ui.components.GlyphIcon
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
-import com.anuj.notifguard.ui.components.LocalAppIcons
+import com.anuj.notifguard.ui.components.appColour
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.RowText
 import com.anuj.notifguard.ui.components.ScreenTitle
@@ -103,10 +104,10 @@ import com.anuj.notifguard.ui.theme.StrangerCord
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -117,12 +118,13 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
+    var all by rememberSaveable { mutableStateOf(false) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val apps = LocalInstalledApps.current
     // Sorted on entry and on a new search only, so a row doesn't jump away from the finger that moved it.
     val moved = remember(query) { settings.allowedPackages + settings.appModes.keys }
     fun update(change: (GuardSettings) -> GuardSettings) {
-        scope.launch { graph.repository.updateSettings { change(it).copy(pulledOne = true) } }
+        scope.launch { graph.repository.updateSettings { change(it) } }
     }
     val found = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
     val (talk, others) = found.partition { it.packageName in Talk || it.packageName in AppNames.mail }
@@ -144,9 +146,9 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                     "Apps left alone", { Strangers() },
                 ) { way -> update { it.copy(othersMode = if (way == AppWay.QUIET) OthersMode.TUCK_AWAY else OthersMode.SILENCE) } }
             }
-            fun rows(heading: String, apps: List<InstalledApp>) {
+            fun rows(heading: String?, apps: List<InstalledApp>) {
                 if (apps.isEmpty()) return
-                item(key = heading) { Heading(heading, Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 4.dp)) }
+                if (heading != null) item(key = heading) { Heading(heading, Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 4.dp)) }
                 items(apps, key = { it.packageName }) { app ->
                     val name = app.packageName
                     AppRow(
@@ -159,8 +161,33 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             }
             rows("Chats, SMS and email", talk)
             rows("Moved by you", first)
-            rows("Every other app", rest)
+            // They all go one way, so they are one bundle until he wants one of them.
+            if (rest.isNotEmpty() && query.isBlank()) {
+                item(key = "bundle") { Bundle(rest, all) { all = !all } }
+                if (all) rows(null, rest)
+            } else rows("Every other app", rest)
         }
+    }
+}
+
+/** Every app left alone, as the icons of a few. */
+@Composable
+private fun Bundle(apps: List<InstalledApp>, open: Boolean, toggle: () -> Unit) {
+    val board = LocalBoard.current
+    Row(
+        Modifier.fillMaxWidth().padding(top = 16.dp).pressable(onClick = toggle).semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+            .heightIn(min = 68.dp).padding(horizontal = Side, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowText("Every other app", if (apps.size == 1) "1 goes with everyone else" else "${apps.size} go with everyone else", Modifier.weight(1f).padding(end = 8.dp))
+        val few = apps.take(4)
+        Box(Modifier.width(32.dp + 20.dp * (few.size - 1))) {
+            // The first lies on top; an edge of the board keeps them apart.
+            for (i in few.indices.reversed()) Box(
+                Modifier.padding(start = 20.dp * i).size(32.dp).background(board.ground, RoundedCornerShape(9.dp)).padding(2.dp),
+            ) { AppIcon(few[i].packageName, few[i].label, size = 28.dp) }
+        }
+        GlyphIcon(Glyph.NEXT, Modifier.padding(start = 8.dp).rotate(if (open) -90f else 90f), board.sub, 20.dp)
     }
 }
 
@@ -176,7 +203,8 @@ private val Ways = listOf(AppWay.SOUND to "Sound", AppWay.SHADE to "Shade", AppW
 /** Everyone else at once can't make a sound: that is what the guard is for. */
 private val Rest = listOf(AppWay.SHADE, AppWay.QUIET)
 private val Slot = 48.dp
-private val End = 12.dp
+/** The last socket stands this far in, clear of where a back swipe starts. */
+private val End = Side
 
 /** What the three sockets below are, kept in sight. */
 @Composable
@@ -198,9 +226,8 @@ private fun AppRow(
     app: InstalledApp, way: AppWay, moved: Boolean, people: List<Contact>?, open: Boolean, toggle: () -> Unit, go: (String) -> Unit,
     follow: () -> Unit, move: (AppWay) -> Unit,
 ) {
-    val icons = LocalAppIcons.current
     val name = app.packageName
-    val colour by produceState(icons.knownColour(name), name, icons) { if (value == null) value = withContext(Dispatchers.IO) { icons.colour(name) } }
+    val colour = appColour(name)
     val cord = remember(moved, colour) { if (!moved) StrangerCord else colour?.let(::CordColors) ?: WhiteCord }
     val own = name in AppNames.sms || name in AppNames.mail
     Column {
@@ -318,11 +345,11 @@ private fun WireRow(
                         }
                         // Taken away by the system, it goes back where it was.
                         if (dropped) choose(pull.aim.roundToInt())
-                        pull.letGo(if (dropped) pull.aim.roundToInt() else now, slide, lift)
+                        val to = if (dropped) pull.aim.roundToInt() else now
+                        pull.letGo(to, slide, lift) { now == to }
                     }
                 },
         ) {
-            if (first > 0) Spacer(Modifier.width(Slot * first))
             for (i in first..2) Box(
                 Modifier.width(Slot).fillMaxHeight()
                     .selectable(i == index, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { choose(i) }
@@ -356,10 +383,12 @@ private class Pull(index: Int, private val scope: CoroutineScope) {
         scope.launch { at.snapTo(aim) }
     }
 
-    fun letGo(to: Int, slide: AnimationSpec<Float>, lift: AnimationSpec<Float>) {
+    /** Held at [to] until the page knows it too, so that it never flicks back. */
+    fun letGo(to: Int, slide: AnimationSpec<Float>, lift: AnimationSpec<Float>, done: () -> Boolean) {
         scope.launch { out.animateTo(0f, lift) }
         moves = scope.launch {
             at.animateTo(to.toFloat(), slide)
+            withTimeoutOrNull(1_000) { snapshotFlow(done).first { it } }
             held = false
         }
     }

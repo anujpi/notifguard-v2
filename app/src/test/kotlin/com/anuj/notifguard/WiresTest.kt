@@ -64,7 +64,6 @@ class WiresTest {
         val before = graph.repository.contacts.value
         compose.onNodeWithText("Pull a plug out to switch someone off.").assertExists()
         pull(at, 30 to 0, -60 to 70)
-        compose.onNodeWithText("Pull a plug out to switch someone off.").assertDoesNotExist()
         assertFalse(rahul())
         assertEquals("nobody else", before.filter { it.name != "Rahul" }, graph.repository.contacts.value.filter { it.name != "Rahul" })
         compose.onNodeWithText("Switched off").assertIsDisplayed()
@@ -72,6 +71,10 @@ class WiresTest {
         val slop = compose.activity.let { android.view.ViewConfiguration.get(it).scaledTouchSlop / compose.density.density }
         pull(at + Offset(18f, 15f) * compose.density.density, -(18 + slop.toInt()) to 0, 0 to -15)
         assertTrue(rahul())
+        // It stays for this visit, so that no row jumps, and is gone at the next.
+        compose.tapLabel("Inbox tab")
+        compose.tapLabel("Home tab")
+        compose.onNodeWithText("Pull a plug out to switch someone off.").assertDoesNotExist()
     }
 
     @Test fun `a small tug leaves it in, and a stroke down there scrolls`() {

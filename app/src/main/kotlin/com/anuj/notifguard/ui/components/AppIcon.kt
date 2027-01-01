@@ -66,7 +66,8 @@ internal fun mainColour(icon: Bitmap): Color {
         if (android.graphics.Color.alpha(p) < 200) continue
         android.graphics.Color.colorToHSV(p, hsv)
         if (hsv[1] < 0.3f || hsv[2] < 0.3f) continue
-        val band = (hsv[0] / 30f).toInt() % 12
+        // Half a band on, so that reds, on both sides of 0, count together.
+        val band = ((hsv[0] + 15f) / 30f).toInt() % 12
         val w = hsv[1] * hsv[2]
         weight[band] += w
         sum[band][0] += android.graphics.Color.red(p) * w
@@ -82,6 +83,14 @@ internal fun mainColour(icon: Bitmap): Color {
 }
 
 val LocalAppIcons = staticCompositionLocalOf { AppIcons { _, _ -> null } }
+
+/** See [AppIcons.colour]; null until it is known. */
+@Composable
+fun appColour(app: String): Color? {
+    val icons = LocalAppIcons.current
+    val colour by produceState(icons.knownColour(app), app, icons) { if (value == null) value = withContext(Dispatchers.IO) { icons.colour(app) } }
+    return colour
+}
 
 /** An app as its own icon, all cut to one shape. An app that is gone shows its first letter. Says nothing aloud: its name stands beside it. */
 @Composable

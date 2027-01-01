@@ -75,6 +75,7 @@ import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.components.AppIcon
+import com.anuj.notifguard.ui.components.appColour
 import com.anuj.notifguard.ui.components.BarFade
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.NameText
@@ -233,7 +234,8 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
                 val open = at == openAt
                 val key = app.packageName
                 if (!open) item(key = key) {
-                    OnPaper { AppCard(app, moved().overlapped().standing()) { toggle(at) } }
+                    val tab = appColour(key) ?: Quiet
+                    OnPaper { AppCard(app, moved().overlapped().standing(tab)) { toggle(at) } }
                 }
                 else {
                     stickyHeader(key = key) {
@@ -262,7 +264,13 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
                             Column(moved().fillMaxWidth().overlapped().liftedFoot().padding(horizontal = Side)) {
                                 Spacer(Modifier.height(20.dp - own))
                                 if (way == AppWay.QUIET || way == AppWay.SHADE && key in moved) {
-                                    ShadeLine(appLabel(key), done = way == AppWay.SHADE) {
+                                    ShadeLine(
+                                        appLabel(key), done = way == AppWay.SHADE,
+                                        undo = {
+                                            moved = moved - key
+                                            scope.launch(NonCancellable) { graph.repository.updateSettings { it.with(key, AppWay.QUIET) } }
+                                        },
+                                    ) {
                                         moved = moved + key
                                         scope.launch(NonCancellable) { graph.repository.updateSettings { it.with(key, AppWay.SHADE) } }
                                     }
@@ -312,14 +320,16 @@ private fun Modifier.boxBack() = drawBehind {
 }
 
 /** A card standing in the box. Its top is drawn over the foot of the one behind, with the shadow that tells them apart. */
-private fun Modifier.standing() = drawBehind {
+private fun Modifier.standing(tab: Color) = drawBehind {
     // Above this the card behind has drawn the box already, and shows past these corners.
     inside(Overlap.toPx())
     val left = Rest.toPx()
     val corner = CornerRadius(CardCorner.toPx())
     val card = Size(size.width - left * 2, size.height)
-    drawRoundRect(Quiet, Offset(left, -3.dp.toPx()), card, corner)
-    drawRoundRect(Paint, Offset(left, 0f), card, corner)
+    drawRoundRect(Quiet, Offset(left, -2.dp.toPx()), card, corner)
+    // Its app's colour along the top, as on an index card.
+    drawRoundRect(tab, Offset(left, 0f), card, corner)
+    drawRoundRect(Paint, Offset(left, 4.dp.toPx()), card, corner)
 }
 
 /** Part of the card that is out of the box: wider than those in it, over the sides. */
@@ -348,8 +358,8 @@ private fun BoxFront() = Spacer(
     Modifier.fillMaxWidth().height(FrontUnit * 35).drawBehind {
         val left = Side.toPx()
         val width = size.width - left * 2
-        // The dark of the slot, between the front and the card standing behind it.
-        drawRect(Rubber, Offset(left + Wall.toPx(), -4.dp.toPx()), Size(width - Wall.toPx() * 2, 16.dp.toPx()))
+        // The last card goes on down behind the front, which only shades it.
+        drawRect(Quiet, Offset(left + Wall.toPx(), -2.dp.toPx()), Size(width - Wall.toPx() * 2, 14.dp.toPx()))
         boxFront(left, 0f, width, size.height, FrontUnit.toPx())
     },
 )
@@ -447,12 +457,11 @@ private fun AppFace(app: QuietApp, open: Boolean, modifier: Modifier) {
 
 /** At the foot of an open card: this app can stop coming to the box. What is already held stays. */
 @Composable
-private fun ShadeLine(app: String, done: Boolean, move: () -> Unit) {
-    if (done) Note(
-        "$app now goes to the shade",
-        Modifier.padding(start = CardText, end = CardText, top = 12.dp).heightIn(min = 48.dp).wrapContentHeight()
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) else PlateButton(
+private fun ShadeLine(app: String, done: Boolean, undo: () -> Unit, move: () -> Unit) {
+    if (done) Row(Modifier.padding(start = CardText, end = CardText - TextReach, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Note("$app now goes to the shade", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+        PlateButton("Undo", tone = ButtonTone.TEXT, onClick = undo)
+    } else PlateButton(
         "Move $app to the shade",
         Modifier.padding(start = CardText - TextReach, end = CardText - TextReach, top = 12.dp),
         ButtonTone.TEXT,

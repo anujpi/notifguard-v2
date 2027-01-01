@@ -219,8 +219,11 @@ fun Modifier.patch(
                 // Its tail catches up with its head in the plug.
                 val head = (t * 1.25f).coerceAtMost(1f) * whole
                 val tail = ((t * 1.25f - 0.25f).coerceAtLeast(0f)) * whole
-                lit.rewind()
-                if (measure.getSegment(tail, head, lit, true)) drawPath(lit, Color.White, style = light)
+                // Brightest at its head. The longer pieces lie over the shorter ones, so there is no seam.
+                for (k in 1..4) {
+                    lit.rewind()
+                    if (measure.getSegment(tail + (head - tail) * (k - 1) / 4f, head, lit, true)) drawPath(lit, Color.White, alpha = 0.34f, style = light)
+                }
             }
             drawPlug(seat, c.colors, unit, degrees, seated)
         }

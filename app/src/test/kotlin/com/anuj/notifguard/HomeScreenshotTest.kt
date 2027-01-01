@@ -1,5 +1,8 @@
 package com.anuj.notifguard
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -23,6 +26,12 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = PHONE)
 class HomeScreenshotTest {
     @get:Rule val compose = createComposeRule()
+
+    /** The apps that go with everyone else are one row until it is opened. */
+    private fun openRest() {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Every other app"))
+        compose.tap("Every other app")
+    }
 
     private fun scrollTo(text: String) {
         compose.onNodeWithText(text).performScrollTo()
@@ -199,6 +208,7 @@ class HomeScreenshotTest {
         compose.tap("App by app", scroll = true)
         compose.shot("settings-3-apps")
         compose.tapLabel("Instagram: Quiet box")
+        openRest()
         compose.scrollToLabel("PhonePe: Sound")
         compose.tapLabel("PhonePe: Sound")
         compose.scrollToLabel("WhatsApp: Sound")

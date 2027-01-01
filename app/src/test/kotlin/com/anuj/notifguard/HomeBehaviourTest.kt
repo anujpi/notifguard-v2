@@ -1,5 +1,8 @@
 package com.anuj.notifguard
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -37,6 +40,12 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = PHONE)
 class HomeBehaviourTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** The apps that go with everyone else are one row until it is opened. */
+    private fun openRest() {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Every other app"))
+        compose.tap("Every other app")
+    }
 
     private fun count(text: String) = compose.onAllNodesWithText(text, substring = true, ignoreCase = true).fetchSemanticsNodes().size
 
@@ -168,6 +177,7 @@ class HomeBehaviourTest {
         compose.tap("Move to the Quiet box")
         compose.tap("App by app", scroll = true)
         val settings = { graph.repository.settings.value }
+        openRest()
         compose.scrollToLabel("PhonePe: Sound")
         compose.tapLabel("PhonePe: Sound")
         assertEquals(AppWay.SOUND, settings().way("com.phonepe.app"))
@@ -230,6 +240,7 @@ class HomeBehaviourTest {
         compose.tapLabel("Settings tab")
         compose.tap("App by app", scroll = true)
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        openRest()
         compose.scrollToLabel("Uber: Sound")
         fun socket() = compose.onNodeWithContentDescription("PhonePe: Sound").fetchSemanticsNode().positionInRoot.y
         val before = socket()

@@ -300,9 +300,11 @@ private fun Form(
                                 "Their notifications are taken off your screen and kept behind your lock.",
                                 "The group can reach you, and is announced by its name.",
                                 "They can reach you. Everyone else stays silent.",
+                                "They can't reach you while switched off.",
                             ),
                             when {
                                 private -> 0
+                                !draft.enabled -> 3
                                 draft.kind == ContactKind.GROUP -> 1
                                 else -> 2
                             },

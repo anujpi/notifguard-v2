@@ -157,6 +157,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     }
     val patch = rememberPatch(cords)
     val grip = rememberGrip()
+    // For the whole visit: taken away at the first pull, every row would jump under the finger.
+    val hint = remember { !graph.repository.settings.value.pulledOne }
     fun plug(c: Contact, on: Boolean) {
         scope.launch {
             // As it is now: it may have changed while the plug was in the air.
@@ -177,6 +179,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             chats = people.count { it.enabled },
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.copy(guardOn = on) } } },
             onFix = { go(Routes.SETUP) },
+            hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
         if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
@@ -203,7 +206,6 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                 )
             }
         }
-        if (people.isNotEmpty() && !settings.pulledOne) Note("Pull a plug out to switch someone off.", Modifier.padding(top = 8.dp).then(Clear))
         if (people.isEmpty()) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
             FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
@@ -246,7 +248,7 @@ private fun rememberNudge(message: StoredMessage?, pulse: Pulse): Animatable<Flo
 
 /** The sentence and the switch, in the same place whatever they say. The cords pass over the top of them and down the right. */
 @Composable
-private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit) {
+private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit, hint: String?) {
     val broken = guardOn && !status.guards
     Column(Modifier.fillMaxWidth().padding(top = 86.dp, bottom = 12.dp).then(Clear)) {
         Text(
@@ -263,6 +265,7 @@ private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: 
             PlateButton("Fix", Modifier.padding(top = 12.dp), onClick = onFix)
         } else {
             GuardLever(guardOn, onGuard, Modifier.padding(top = 16.dp))
+            if (hint != null) Note(hint, Modifier.padding(top = 10.dp))
         }
     }
 }
