@@ -40,4 +40,29 @@ class NightTest {
 
     @Test fun `a private person is hidden at every hour`() =
         assertEquals(true, rahul.copy(tier = Tier.PRIVATE).standing(at("2027-01-02T01:00:00"), zone).enabled)
+
+    @Test fun `off for an hour that ends in a night is off for an hour`() {
+        val evening = at("2027-01-01T22:30:00")
+        val off = rahul.turned(false, evening, at("2027-01-01T23:30:00"), zone)
+        assertEquals(false, off.standing(at("2027-01-01T23:10:00"), zone).enabled)
+        assertEquals(true, off.standing(at("2027-01-01T23:31:00"), zone).enabled)
+        assertEquals(false, off.standing(at("2027-01-02T23:31:00"), zone).enabled)
+    }
+
+    @Test fun `whoever is off makes no sound even in an app that may, and waits in the Inbox if it is for a while`() {
+        val allowed = GuardSettings(allowedPackages = setOf(AppNames.WHATSAPP))
+        fun decide(contact: Contact, settings: GuardSettings = allowed) = DefaultGuardEngine().decide(Samples.waDm(), listOf(contact), settings)
+        assertEquals(AlertKind.DEFAULT, decide(Samples.rahul.copy(enabled = false, handles = emptyList(), name = "Somebody else")).alert)
+        decide(Samples.rahul.copy(enabled = false)).let {
+            assertEquals(AlertKind.NONE, it.alert)
+            assertEquals(null, it.contact)
+        }
+        decide(Samples.rahul.copy(enabled = false, backAt = Long.MAX_VALUE)).let {
+            assertEquals(AlertKind.NONE, it.alert)
+            assertEquals(false, it.showBanner)
+            assertEquals(StoreIn.INBOX, it.storeIn)
+            assertEquals(Shade.KEEP, it.shade)
+        }
+        assertEquals(Shade.CANCEL, decide(Samples.rahul.copy(enabled = false, backAt = Long.MAX_VALUE), GuardSettings(othersMode = OthersMode.TUCK_AWAY)).shade)
+    }
 }

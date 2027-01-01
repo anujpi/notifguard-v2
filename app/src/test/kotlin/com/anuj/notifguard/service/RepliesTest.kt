@@ -82,6 +82,15 @@ class RepliesTest {
         assertFalse(replies.send(context, rahul, "private words"))
     }
 
+    @Test fun `one action on two notifications belongs to the last posted, in whatever order they are seen`() {
+        for (order in listOf(listOf(1L, 2L), listOf(2L, 1L))) {
+            val replies = Replies()
+            order.forEach { replies.offer("n$it", it, action("shared")) }
+            order.forEach { replies.heard("n$it", it, if (it == 1L) rahul else aman) }
+            assertEquals(setOf(aman), replies.answerable.value)
+        }
+    }
+
     @Test fun `two numbers of one person are two chats`() {
         listen("old")
         listen("new")

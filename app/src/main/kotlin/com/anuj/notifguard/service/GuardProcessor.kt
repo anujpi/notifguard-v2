@@ -24,7 +24,6 @@ import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
-import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
@@ -165,8 +164,10 @@ class GuardProcessor(
     ): List<RawNotification> = if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phones) }
 
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
-    private fun byNumber(contact: Contact) = contact.linkedByNumber || contact.enabled &&
-        (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
+    private fun byNumber(contact: Contact) =
+        // Somebody picked has to be known while switched off too, or their app would sound for them.
+        (contact.enabled || contact.tier == Tier.PICKED) && (contact.handles.any { it.type == HandleType.PHONE } ||
+            (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
         // Somebody's time to come back may have passed a moment ago.

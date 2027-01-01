@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.components
 
+import kotlinx.coroutines.delay
+import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.ui.appLabel
 import androidx.compose.foundation.rememberScrollState
@@ -64,41 +66,55 @@ fun AnswerSheet(graph: AppGraph, to: StoredMessage?, name: String, onClose: () -
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
-        AnswerLine(graph, message, "Your reply", Modifier.padding(horizontal = Side), focused = true, onSent = onClose)
+        key(message.id) { AnswerLine(graph, message, "Your reply", Modifier.padding(horizontal = Side), focused = true, onSent = onClose) }
     }
 }
 
 /**
  * At the foot of somebody's messages: where the words go stands over the field all the while, and only he changes it.
- * [to] holds the newest message of each chat of theirs that can be answered.
+ * [to] holds the newest message of each chat of theirs that can be answered, [here] the one he is answering. That one
+ * stays when it can't be answered any more, and his words with it.
  */
 @Composable
-fun AnswerBar(graph: AppGraph, to: List<StoredMessage>, name: String, modifier: Modifier = Modifier) {
-    // The chat with just them, unless there is none. A new message elsewhere never moves it.
-    var held by remember { mutableStateOf<StoredMessage?>(null) }
-    val here = to.firstOrNull { it.chat == held?.chat } ?: held?.takeIf { _ -> to.isEmpty() } ?: to.firstOrNull { it.groupName == null } ?: to.firstOrNull() ?: return
-    LaunchedEffect(here.chat) { held = here }
+fun AnswerBar(graph: AppGraph, to: List<StoredMessage>, here: StoredMessage, name: String, modifier: Modifier = Modifier, onPick: (StoredMessage) -> Unit) {
+    val all = (to + here).distinctBy { it.chat }
+    val who = { m: StoredMessage -> m.groupName ?: name }
+    val apps = all.associate { it.packageName to appLabel(it.packageName) }
+    // Two numbers of theirs in one app: nothing tells them apart but what came last.
+    val twin = { m: StoredMessage -> all.count { who(it) == who(m) && it.packageName == m.packageName } > 1 }
     Column(modifier) {
-        val app = appLabel(here.packageName)
-        Note(if (here.groupName != null) "To ${here.groupName}, a group in $app" else "To $name in $app", Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
-        if (to.size > 1) Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            to.sortedBy { it.groupName != null }.forEach { m -> Chip(m.groupName ?: appLabel(m.packageName), m.chat == here.chat) { held = m } }
+        val app = apps[here.packageName].orEmpty()
+        Note(
+            (if (here.groupName != null) "To ${here.groupName}, a group in $app" else "To $name in $app") + if (twin(here)) ", last heard ${clock(here.time)}" else "",
+            Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = LocalBoard.current.ink,
+        )
+        if (all.size > 1) Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            all.sortedBy { it.groupName != null }.forEach { m ->
+                val label = when {
+                    twin(m) -> "${who(m)}, ${clock(m.time)}"
+                    all.count { who(it) == who(m) } > 1 -> "${who(m)}, ${apps[m.packageName]}"
+                    else -> who(m)
+                }
+                Chip(label, m.chat == here.chat) { onPick(m) }
+            }
         }
         // Words begun for one chat don't go along to another.
-        key(here.chat) { AnswerLine(graph, here, "Your reply") }
+        key(here.chat) { AnswerLine(graph, here, "Your reply", open = to.any { it.chat == here.chat }) }
     }
 }
 
 /** A field and what sends it. What is typed stays when it could not be sent. */
 @Composable
-fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modifier = Modifier, focused: Boolean = false, onSent: () -> Unit = {}) {
+fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modifier = Modifier, focused: Boolean = false, open: Boolean = true, onSent: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    var text by rememberSaveable(to.id) { mutableStateOf("") }
+    // What is said to somebody private is never put in Android's saved state.
+    var text by if (to.box == Box.VAULT) remember { mutableStateOf("") } else rememberSaveable { mutableStateOf("") }
     var failed by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val send: () -> Unit = {
-        if (text.isNotBlank() && !sending) {
+        if (open && text.isNotBlank() && !sending) {
             sending = true
             scope.launch {
                 failed = !graph.answer(to, text.trim())
@@ -110,12 +126,20 @@ fun AnswerLine(graph: AppGraph, to: StoredMessage, hint: String, modifier: Modif
             }
         }
     }
+    // They have written again, and that can be answered.
+    var shut by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open) failed = false
+        // A message that has just come takes a moment to be answerable again.
+        else delay(500)
+        shut = !open
+    }
     if (focused) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Column(modifier.fillMaxWidth()) {
-        if (failed) Note("It wasn't sent. Open the chat to reply there.", Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
+        if (failed || shut) Note(if (failed) "It wasn't sent. Open the chat to reply there." else "Open the chat to reply there.", Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite })
         Row(verticalAlignment = Alignment.Bottom) {
             Field(text, { text = it }, hint, Modifier.weight(1f).focusRequester(focus), lines = 4, onSend = send)
-            PlateButton("Send", Modifier.padding(start = 12.dp), enabled = text.isNotBlank(), onClick = send)
+            PlateButton("Send", Modifier.padding(start = 12.dp), enabled = open && text.isNotBlank(), onClick = send)
         }
     }
 }

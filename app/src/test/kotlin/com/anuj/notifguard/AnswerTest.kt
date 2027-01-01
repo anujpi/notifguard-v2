@@ -116,6 +116,57 @@ class AnswerTest {
         compose.shot("vault-9-to-the-group")
     }
 
+    private fun writes(id: Long, key: String, group: String?) {
+        graph.repository.stored.value += Demo.messages.first { it.contactId == 4L }.copy(id = id, notificationKey = key, groupName = group, time = System.currentTimeMillis())
+    }
+
+    @Test fun `what he is typing in the vault stays when they write again`() {
+        graph.answerable.value = setOf(priya)
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.field("Your reply").performTextInput("calling in 5")
+        compose.runOnUiThread { writes(98, "key-22", null) }
+        compose.waitForIdle()
+        compose.onNodeWithText("calling in 5").assertIsDisplayed()
+        compose.tap("Send")
+        assertEquals(listOf(priya to "calling in 5"), graph.replied)
+    }
+
+    @Test fun `a group gives way to the chat with just them until he touches the field`() {
+        val group = Chat(4, AppNames.WHATSAPP, "Cousins", "key-99")
+        graph.answerable.value = setOf(group)
+        writes(99, "key-99", "Cousins")
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.onNodeWithText("To Cousins, a group in WhatsApp").assertIsDisplayed()
+        compose.runOnUiThread { graph.answerable.value = setOf(group, priya) }
+        compose.waitForIdle()
+        compose.onNodeWithText("To ${Demo.PRIVATE_NAME} in WhatsApp").assertIsDisplayed()
+    }
+
+    @Test fun `what could not be sent in the vault stays, and never turns to a group`() {
+        val group = Chat(4, AppNames.WHATSAPP, "Cousins", "key-99")
+        graph.answerable.value = setOf(priya)
+        graph.takes = false
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        for (others in listOf(false, true)) {
+            if (others) compose.runOnUiThread {
+                writes(99, "key-99", "Cousins")
+                graph.answerable.value = setOf(priya, group)
+            }
+            compose.waitForIdle()
+            if (!others) compose.field("Your reply").performTextInput("for you only")
+            compose.tap("Send")
+            compose.onNodeWithText("It wasn't sent. Open the chat to reply there.").assertIsDisplayed()
+            compose.onNodeWithText("for you only").assertIsDisplayed()
+            compose.onNodeWithText("To ${Demo.PRIVATE_NAME} in WhatsApp").assertIsDisplayed()
+            compose.onNodeWithText("Send").assertIsNotEnabled()
+        }
+        compose.shot("vault-10-not-sent")
+        assertEquals(emptyList<Pair<Chat, String>>(), graph.replied)
+    }
+
     private fun unplugRahul() {
         val row = compose.onNodeWithContentDescription("Edit Rahul").fetchSemanticsNode().boundsInRoot
         val d = compose.density.density
@@ -193,6 +244,19 @@ class AnswerTest {
         compose.tap("Switch Hostel back on", scroll = true)
         assertTrue(contact("Hostel").enabled)
         assertEquals(5, graph.repository.contacts.value.size)
+    }
+
+    @Test fun `a group named like somebody private says nothing of them in the box`() {
+        graph.repository.settings.value = graph.repository.settings.value.copy(othersMode = OthersMode.TUCK_AWAY)
+        val handles = Demo.seen.first { it.displayName == "Hostel B Wing" }.handles
+        graph.repository.contacts.value = graph.repository.contacts.value.map { if (it.id == 4L) it.copy(enabled = false, handles = it.handles + handles) else it }
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.tap("Quiet box")
+        compose.tap("WhatsApp")
+        compose.tap("Hostel B Wing")
+        compose.onNodeWithText(Demo.PRIVATE_NAME, substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Let this group reach you").assertExists()
     }
 
     @Test fun `whoever waits in the Quiet box can be let out of it`() {

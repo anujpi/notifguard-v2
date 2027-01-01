@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.clock
+import com.anuj.notifguard.ui.standing
 import kotlinx.coroutines.flow.first
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.ui.components.labelled
@@ -310,9 +312,11 @@ private fun Form(
                 val clear = if (bar) Modifier else Modifier.navigationBarsPadding()
                 Column(Modifier.fillMaxSize().then(clear).dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
                     // A new person has nothing to switch off yet, as with the switch at the bottom.
+                    val current = standing(listOf(draft)).single()
+                    val turn = { on: Boolean -> change(draft.turned(on, System.currentTimeMillis())) }
                     Header(
-                        draft,
-                        onPlug = if (original.id == 0L) null else { on -> change(draft.switched(on)) },
+                        current,
+                        onPlug = if (original.id == 0L) null else turn,
                     ) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
@@ -342,7 +346,7 @@ private fun Form(
                             ),
                             when {
                                 private -> 0
-                                !draft.enabled -> 3
+                                !current.enabled -> 3
                                 draft.kind == ContactKind.GROUP -> 1
                                 else -> 2
                             },
@@ -441,9 +445,10 @@ private fun Form(
                     if (original.id != 0L) {
                         ToggleRow(
                             if (private) "Keep them hidden" else "Can reach you",
-                            if (private) "Switch off and their notifications show like anyone else's" else "Switch off to silence them for a while",
-                            draft.enabled,
-                        ) { change(draft.switched(it)) }
+                            if (private) "Switch off and their notifications show like anyone else's" else current.backAt?.let { "Off until ${clock(it)}" } ?: "Switch off to silence them for a while",
+                            if (private) draft.enabled else current.enabled,
+                            onChange = turn,
+                        )
                         PlateButton("Delete", Modifier.padding(horizontal = Side).padding(top = 20.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                     }
                     Spacer(Modifier.height(32.dp))

@@ -79,6 +79,9 @@ class DefaultGuardEngine(
     ): Decision {
         val parsed = parser.parse(raw)
         val match = matcher.match(parsed, contacts)
+        /** Somebody he picked and then switched off. */
+        fun off(seen: ParsedNotification): Contact? = contacts.filter { !it.enabled && it.tier == Tier.PICKED }.map { it.copy(enabled = true) }
+            .let { if (it.isEmpty()) null else matcher.match(seen, it) }?.takeIf { !it.inGroup || it.contact.includeGroups }?.contact
         val private = match?.contact?.takeIf { it.tier == Tier.PRIVATE } ?: mentioned(parsed, contacts)
         val removable = raw.isClearable && !raw.isOngoing && parsed.kind != ConversationKind.INCOMING_CALL
 
@@ -104,6 +107,12 @@ class DefaultGuardEngine(
         // Writing in a group isn't writing to him, unless their groups count too.
         val named = private?.takeIf { newest?.kind != ConversationKind.GROUP || it.includeGroups }
         if (newest != null && whose == null && named == null && private != null) return decision("summary", contact = null)
+        // Off only for a while: nothing is heard of it, but it waits in the Inbox.
+        val waits = newest?.takeIf { whose == null && named == null }?.let(::off)?.takeIf { it.backAt != null }
+        if (newest != null && waits != null) {
+            val fresh = growth >= Growth.NEW && firstToTell(waits, raw, byLine = true, unheard = growth == Growth.UNHEARD)
+            return Decision(Shade.KEEP, AlertKind.NONE, false, if (fresh) StoreIn.INBOX else StoreIn.NONE, waits, newest, if (fresh) newest.messages else emptyList(), "off-line")
+        }
         if (newest != null && (whose != null || named != null)) {
             val contact = if (whose?.contact?.tier == Tier.PRIVATE) whose.contact else named ?: whose!!.contact
             val hide = contact.tier == Tier.PRIVATE
@@ -187,12 +196,19 @@ class DefaultGuardEngine(
             )
         }
 
+        val off = if (isChat) off(parsed) else null
+        if (off?.backAt != null) {
+            if (new.isNotEmpty()) firstToTell(off, raw, byLine = false)
+            val tuck = settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && !(raw.isGroupSummary && hasChildren(raw, active))
+            return decision("off-for-now", if (tuck) Shade.CANCEL else Shade.KEEP, store = StoreIn.INBOX, contact = off, new = new)
+        }
+
         val reminder = settings.allowReminders && raw.category in reminderCategories
         if (raw.packageName in settings.allowedPackages || reminder) {
             val content = "default|${raw.key}" +
                 if (raw.onlyAlertOnce) "" else "|${raw.title}|${raw.text}|${raw.textLines}"
             val changed = if (isChat) new.isNotEmpty() else deduper.isNew(content, raw.postTime, REPEAT_WINDOW)
-            val ping = settings.guardOn && !replay && raw.importance >= 3 && changed
+            val ping = settings.guardOn && !replay && raw.importance >= 3 && changed && off == null
             return decision(
                 reason = if (raw.packageName in settings.allowedPackages) "allowed" else "reminder",
                 alert = if (ping) AlertKind.DEFAULT else AlertKind.NONE,

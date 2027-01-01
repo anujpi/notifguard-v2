@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.imePadding
 import com.anuj.notifguard.ui.line
 import com.anuj.notifguard.data.chat
@@ -328,6 +329,12 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
     val usual = remember(messages) { usualApps(messages.orEmpty())[messages?.firstOrNull()?.contactId] }
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answering = messages.orEmpty().filter { !it.mine && it.chat in answerable }.distinctBy { it.chat }
+    // The chat with just them, unless there is none. Once he has touched the field or a chat, nothing but his own tap changes it.
+    var held by remember { mutableStateOf<StoredMessage?>(null) }
+    var touched by remember { mutableStateOf(false) }
+    val alone = answering.firstOrNull { it.groupName == null }.takeIf { !touched && held?.groupName != null }
+    val here = alone ?: answering.firstOrNull { it.chat == held?.chat } ?: held ?: answering.firstOrNull { it.groupName == null } ?: answering.firstOrNull()
+    LaunchedEffect(here) { held = here }
     Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
@@ -344,7 +351,7 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
         LaunchedEffect(list.first().id) { if (list.first().mine) scroll.scrollToItem(0) }
         LazyColumn(
             // Laid out from the bottom, so "forward" is upwards.
-            Modifier.weight(1f).fillMaxWidth().then(if (answering.isEmpty()) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            Modifier.weight(1f).fillMaxWidth().then(if (here == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
             state = scroll,
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
@@ -365,10 +372,14 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
                 }
             }
         }
-        if (answering.isNotEmpty()) AnswerBar(
-            graph, answering, contact.name,
-            Modifier.background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
-        )
+        if (here != null) AnswerBar(
+            graph, answering, here, contact.name,
+            Modifier.onFocusChanged { if (it.hasFocus) touched = true }
+                .background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
+        ) {
+            held = it
+            touched = true
+        }
     }
 }
 

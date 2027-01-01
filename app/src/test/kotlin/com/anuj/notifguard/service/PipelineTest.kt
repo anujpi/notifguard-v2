@@ -770,11 +770,34 @@ class PipelineTest {
     }
 
     @Test
+    fun `whoever is known by number alone is silent while off too`() {
+        val link = "content://com.android.contacts/contacts/lookup/0r7-3F2D/7"
+        val hour = java.time.LocalTime.now().hour
+        val roommate = Contact(name = "Roomie", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.PHONE, "98765 43210")))
+        fun rig(contact: Contact) = Rig(contact, phonesOf = { if (it == link) listOf("9876543210") else emptyList() }) { it.copy(allowedPackages = setOf(AppNames.WHATSAPP)) }
+        val message = RawNotification(
+            key = "k", packageName = AppNames.WHATSAPP, postTime = 1_000_000, title = "R", text = "awake?",
+            messages = listOf(com.anuj.notifguard.core.RawMessage("awake?", 1_000_000, RawPerson("R", uri = link))), people = listOf(RawPerson("R", uri = link)),
+        )
+        val night = rig(roommate.copy(nightFrom = hour, nightTo = (hour + 2) % 24))
+        night.post(message)
+        assertTrue(night.pinged.isEmpty())
+        assertEquals(listOf("awake?"), night.box(Box.INBOX).map { it.text })
+        val off = rig(roommate.copy(enabled = false))
+        off.post(message)
+        assertTrue(off.pinged.isEmpty())
+    }
+
+    @Test
     fun `off at night is silent at night only`() {
         val hour = java.time.LocalTime.now().hour
         val asleep = Rig(RAHUL.copy(nightFrom = hour, nightTo = (hour + 2) % 24))
         asleep.post(Fake.dm("Rahul", "awake?"))
         assertTrue(asleep.pinged.isEmpty())
+        assertTrue(asleep.banners.isEmpty())
+        // It waits under their name for the morning.
+        assertEquals(listOf("awake?"), asleep.box(Box.INBOX).map { it.text })
+        assertEquals(asleep.repository.contacts.value.single().id, asleep.box(Box.INBOX).single().contactId)
         val awake = Rig(RAHUL.copy(nightFrom = (hour + 2) % 24, nightTo = (hour + 4) % 24))
         awake.post(Fake.dm("Rahul", "awake?"))
         assertEquals(listOf("Rahul"), awake.pinged)

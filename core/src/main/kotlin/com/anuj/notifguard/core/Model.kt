@@ -139,6 +139,10 @@ data class Contact(
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
+    /** The same by his own hand at [now], which counts for the whole night it falls in, or that [backAt] falls in. */
+    fun turned(on: Boolean, now: Long, backAt: Long? = null, zone: ZoneId = ZoneId.systemDefault()): Contact =
+        switched(on, backAt).copy(upUntil = (if (on) now else backAt)?.let { nightEnds(it, zone) })
+
     /** When the night [now] falls in is over, or null by day. */
     fun nightEnds(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
         val from = nightFrom?.takeIf { it != nightTo && tier == Tier.PICKED } ?: return null

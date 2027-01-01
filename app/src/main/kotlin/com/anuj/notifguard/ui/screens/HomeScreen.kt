@@ -1,7 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.standing
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.line
@@ -141,11 +141,8 @@ private fun quietSentence(count: Int) = when (count) {
 @Composable
 fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val saved by graph.repository.contacts.collectAsStateWithLifecycle()
-    val now by produceState(System.currentTimeMillis()) { while (true) { delay(20_000); value = System.currentTimeMillis() } }
     // As it is at this hour: whoever is off at night hangs loose until morning.
-    val standing = remember(saved, now) { saved.map { it.standing(maxOf(now, System.currentTimeMillis())) } }
-    // The same list for as long as nothing changes, so that the clock alone redraws nothing.
-    val contacts = remember(standing) { standing }
+    val contacts = standing(saved)
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     val inbox by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(emptyList())
     val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(emptyList())
@@ -183,7 +180,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         if (!on) unplugged = c.id
         scope.launch {
             // As it is now: it may have changed while the plug was in the air.
-            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.switched(on, backAt).copy(upUntil = if (on) it.nightEnds(System.currentTimeMillis()) else null)) }
+            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.turned(on, System.currentTimeMillis(), backAt)) }
         }
     }
     val crowded = animateFloatAsState(if (guarding) 0f else 1f, moving(tween(450)), label = "crowd")
