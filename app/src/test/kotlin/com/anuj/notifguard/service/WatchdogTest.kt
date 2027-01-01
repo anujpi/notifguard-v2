@@ -123,6 +123,17 @@ class WatchdogTest {
     }
 
     @Test
+    fun `no alarm before there is anything to look after, but one to keep saying access is gone`() = runTest {
+        phone.access = false
+        phone.counted = false
+        watchdog().heal()
+        assertEquals(0, phone.armed)
+        phone.counted = true
+        watchdog().heal()
+        assertEquals(1, phone.armed)
+    }
+
+    @Test
     fun `the warning goes once it connects`() = runTest {
         val watchdog = watchdog()
         watchdog.heal()

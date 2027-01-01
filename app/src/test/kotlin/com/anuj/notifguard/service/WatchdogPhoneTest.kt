@@ -31,7 +31,12 @@ class WatchdogPhoneTest {
 
     private fun setUp(granted: Boolean) {
         shadowOf(manager).setNotificationListenerAccessGranted(listener, granted)
-        runBlocking { app.graph.repository.updateSettings { it.copy(setupDone = true) } }
+        runBlocking {
+            app.graph.repository.awaitReady()
+            app.graph.repository.updateSettings { it.copy(setupDone = true) }
+        }
+        // The look taken as the process started is over before the test begins.
+        pass()
     }
 
     /** Lets the watchdog's waits pass. */
@@ -71,8 +76,9 @@ class WatchdogPhoneTest {
         runBlocking { app.graph.repository.updateSettings { it.guard(false, later) } }
         WatchdogReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
         val all = shadowOf(app.getSystemService(AlarmManager::class.java))
-        repeat(200) {
-            if (all.scheduledAlarms.size == 2) return@repeat
+        for (i in 1..200) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+            if (all.scheduledAlarms.size == 2) break
             Thread.sleep(10)
         }
         assertEquals(1, alarms().size)

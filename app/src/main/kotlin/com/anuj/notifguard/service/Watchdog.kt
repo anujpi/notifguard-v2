@@ -69,7 +69,8 @@ class Watchdog(
     fun check(): Job = checking?.takeIf { it.isActive } ?: scope.launch { runCatching { heal() } }.also { checking = it }
 
     suspend fun heal() {
-        phone.arm()
+        // Before he has let the app listen or finished setup, there is nothing to look after.
+        if (phone.granted() || phone.wanted()) phone.arm()
         // Just after the process starts Android is often still binding, so it is given a moment first.
         if (phone.granted() && !phone.connected() && !comes(GRACE_MILLIS)) {
             phone.rebind()
