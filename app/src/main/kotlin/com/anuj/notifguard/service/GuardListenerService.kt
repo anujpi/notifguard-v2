@@ -54,6 +54,7 @@ class GuardListenerService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         connected = true
+        (application as GuardApp).watchdog.connected()
         watchScreen()
         scope?.cancel()
         val scope = MainScope().also { scope = it }
@@ -80,6 +81,8 @@ class GuardListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         stop()
         requestRebind(ComponentName(this, GuardListenerService::class.java))
+        // If asking is not enough it tries harder, and says so if that fails too.
+        (application as GuardApp).watchdog.check()
     }
 
     override fun onDestroy() {
