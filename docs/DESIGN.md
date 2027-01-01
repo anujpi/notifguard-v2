@@ -191,7 +191,7 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch, on/off switch, Delete.
 A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
-groups choose between Marble, Cat and Sloth, private people between theirs. Opening one line
+groups choose between Marble, Cat and Sloth; private people between Plug in, Pluck and Draw as well, in two rows of three. Opening one line
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
@@ -250,13 +250,16 @@ cord, which goes into a socket on the plate's left.
 
 Same cord, in their colour, with a white edge, and nothing else on screen. Nobody watching may learn who it is
 or what kind of person: no hearts, no words, no "private", no "just for you". Without a symbol the cord
-ties a plain loop. He may choose any symbol himself.
+ties a plain loop. The last three are the same characters as on the banners, but with no plate, letter or symbol. He may choose any symbol himself.
 
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
 | AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
 | HEARTBEAT | Pluck (being replaced, still two beats) | A cord shoots from the camera to the right edge and is pulled tight. It is plucked twice, both ends held, and the wave dies between them. The far end lets go and it whips back into the camera. 1.5 s, sharp | A short live end hanging out of the camera, still swinging once |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
+| MARBLE | Marble | A marble drops out of the camera on its cord, is caught, and swings out. 1.6 s | The marble hanging still |
+| CAT | Cat | A cat comes down sitting in a loop of cord, looks left and right, blinks and settles. 1.9 s | The cat in its loop, pleased |
+| SLOTH | Sloth | A sloth comes down on a loop of cord, waves once, slowly, and is drawn up. 2.0 s | The sloth asleep under the camera |
 
 The symbols the app offers are drawn by hand as one line each; `Symbols.kt` holds both the list
 and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
@@ -266,7 +269,7 @@ Nothing in a drawing bends tighter than the cord is wide, and no two lines of it
 piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
 so that over black it lands near the real one.
 
-Three different endings, all inside the small handle window. Every frame has to look finished when
+Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a
 count if there is more than one, and no name. Reduced motion: only the ending.
 

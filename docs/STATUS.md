@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.5 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.6 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Design work is paused after two reviewed rounds (scored 65.5, then
@@ -19,14 +19,14 @@ lets a picked person's or group's banner arrive in one of three ways. Design wor
 - Banners: person, or group with its real name plus who wrote. Each arrives as Marble (the default), Cat or Sloth,
   chosen under "On your screen", with a short version when more messages follow within 3 minutes.
 - Private people, as many as you like: removed from the shade, no sound, secret vibration, each with their own
-  animation at the top (Plug in, Pluck or Draw), messages in a vault behind fingerprint or PIN. With more than
+  animation at the top (Plug in, Pluck, Draw, Marble, Cat or Sloth), messages in a vault behind fingerprint or PIN. With more than
   one, the vault opens on a list. Home only ever says "Private", never who or how many.
 - Everyone else: silent, left in the shade or moved to the Quiet box.
 - Setup guide, inbox, settings, allowed apps, quick settings tile, debug log with export.
 
 ## How it was tested
 
-- 338 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 343 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
