@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
@@ -149,6 +150,19 @@ fun NameText(name: String, modifier: Modifier = Modifier, style: TextStyle = Mat
     }
 }
 
+/** Whether every word of [name] fits on a line [room] wide with [time] at its end. If not, the time goes under the message. */
+@Composable
+fun fitsBeside(name: String, time: String, style: TextStyle, room: Int): Boolean {
+    val measurer = rememberTextMeasurer()
+    val timeStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+    val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
+    return remember(name, time, room, measurer, style, timeStyle, gap) {
+        fun width(text: String, style: TextStyle) = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+        val beside = room - width(time, timeStyle) - gap
+        name.split(' ').all { width(it, style.copy(fontFamily = AnekTight)) <= beside }
+    }
+}
+
 private class ShownName(val text: String, val style: TextStyle, val lines: Int)
 
 private fun fitName(name: String, style: TextStyle, small: TextStyle, maxLines: Int, room: Int, measurer: TextMeasurer): ShownName {
@@ -181,7 +195,7 @@ fun IconTap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Co
 @Composable
 fun TopBar(onBack: (() -> Unit)?, action: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = Side - TextReach, top = 8.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 6.dp, end = Side - TextReach, top = 8.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconTap(Glyph.BACK, "Back", onClick = onBack)

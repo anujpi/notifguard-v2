@@ -179,7 +179,8 @@ class BannerBehaviourTest {
     @Test
     fun showMessageUnfoldsByItselfAndClosesLater() {
         private(PrivateReveal.SHOW_MESSAGE)
-        compose.mainClock.advanceTimeBy(600)
+        // Nothing to wait for: by the second frame.
+        compose.mainClock.advanceTimeBy(32)
         assertTrue(showsText())
         compose.mainClock.advanceTimeBy(7_000)
         assertEquals(1, gone)
@@ -371,7 +372,7 @@ class OverlayWindowTest {
         val height = view.measuredHeight / density
         println("WINDOW person=$height width=${view.measuredWidth / density}")
         val plate = 78f
-        val swing = (view.measuredWidth / density - 20) / 2 * 0.0524f
+        val swing = (view.measuredWidth / density - 20) / 2 * 0.0262f
         assertTrue("$height", height >= 31 + plate + swing && height <= 31 + plate + swing + 5)
     }
 

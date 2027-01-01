@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Picture
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import androidx.test.core.app.ApplicationProvider
 import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
@@ -114,6 +115,26 @@ class SpeedTest {
             }
             println("SPEED message readable, $style: frame $at, ${at * FRAME} ms")
             assertTrue("$style took $at frames", at <= 1)
+            presenter.dismissAll()
+            idle()
+        }
+    }
+
+    /** "Show the message" means at once, whichever animation they have, and never where a screenshot can take it. */
+    @Test
+    fun b_privateWordsAreThereWithinTheFirstFrames() {
+        for (style in PrivateStyle.entries) {
+            val contact = Contact(70L + style.ordinal, "x", tier = Tier.PRIVATE, privateStyle = style)
+            presenter.show(Banner.Private(contact, "hi", 1, PrivateReveal.SHOW_MESSAGE) {})
+            idle()
+            var at = 0
+            while (!plateShows(views().last()) && at < 30) {
+                frame()
+                at++
+            }
+            println("SPEED private words readable, $style: frame $at, ${at * FRAME} ms")
+            assertTrue("$style took $at frames", at <= 1)
+            views().forEach { assertTrue((it.layoutParams as WindowManager.LayoutParams).flags and WindowManager.LayoutParams.FLAG_SECURE != 0) }
             presenter.dismissAll()
             idle()
         }

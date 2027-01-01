@@ -40,9 +40,13 @@ class PeopleScreenshotTest {
         compose.shot("editor-1-person")
         compose.tap("Cord and symbol", scroll = true)
         compose.shot("editor-2-identities")
+        scrollTo("Ping me when they write in groups too")
+        compose.shot("editor-17-picker")
         compose.tap("When they write", scroll = true)
         compose.shot("editor-3-pings")
         scrollTo("Delete")
+        repeat(2) { compose.onRoot().performTouchInput { swipeUp(startY = height * 0.7f, endY = height * 0.2f) } }
+        compose.waitForIdle()
         compose.shot("editor-4-bottom")
         compose.tap("Delete")
         compose.shot("editor-5-delete")
@@ -74,6 +78,8 @@ class PeopleScreenshotTest {
         compose.shot("editor-7-linked")
         compose.tap("Type it in", scroll = true)
         compose.shot("sheet-3-manual")
+        compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Sneha I")
+        compose.shot("sheet-5-manual-filled")
         compose.tap("Number")
         compose.shot("sheet-4-number")
     }

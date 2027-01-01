@@ -170,6 +170,19 @@ class HomeBehaviourTest {
         compose.onNodeWithText("The guard can't work").assertIsDisplayed()
     }
 
+    @Test fun `what to do when Android refuses access shows only after trying`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(setupDone = false)
+        graph.access.current = AccessStatus(false, false, false, false)
+        compose.launch(graph)
+        compose.tap("Set it up", scroll = true)
+        compose.onNodeWithText("Allow restricted settings", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Open App info").assertDoesNotExist()
+        compose.tap("Allow access")
+        compose.onNodeWithText("Allow restricted settings", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Open App info").assertIsDisplayed()
+    }
+
     @Test fun `a switched app stays put until the search changes`() {
         val graph = Demo.graph()
         graph.repository.settings.value = graph.repository.settings.value.copy(allowedPackages = setOf("com.ubercab"))
@@ -188,7 +201,7 @@ class HomeBehaviourTest {
 
     @Test fun `setup names the open step that matters most`() {
         assertEquals("The guard can't work until notification access is allowed.", openStepLine(false, false, false, false))
-        assertEquals("Banners won't show until drawing over other apps is allowed.", openStepLine(true, false, false, false))
+        assertEquals("Banners won't show until Show over other apps is allowed.", openStepLine(true, false, false, false))
         assertEquals("The phone may stop the guard until its battery use is unrestricted.", openStepLine(true, true, false, false))
         assertEquals("Samsung may stop the guard until NotifGuard is on its never sleeping list.", openStepLine(true, true, true, false))
         assertEquals(null, openStepLine(true, true, true, true))

@@ -60,9 +60,16 @@ fun DrawScope.drawCord(path: Path, colors: CordColors, stroke: CordStroke, lift:
     if (lift > 0f) translate(w * 0.24f * lift, w * 0.55f * lift) { drawPath(path, Shadow, style = stroke.outer) }
     if (halo != Color.Unspecified) drawPath(path, halo, style = stroke.halo)
     drawPath(path, colors.shade, style = stroke.outer)
-    translate(-w * 0.06f, -w * 0.07f) { drawPath(path, colors.base, style = stroke.inner) }
-    translate(-w * 0.2f, -w * 0.22f) { drawPath(path, colors.shine, style = stroke.shine) }
+    drawCordBase(path, colors, stroke)
+    drawCordShine(path, colors, stroke)
 }
+
+/** The layers of a cord over its dark edge. */
+internal fun DrawScope.drawCordBase(path: Path, colors: CordColors, stroke: CordStroke) =
+    translate(-stroke.width * 0.06f, -stroke.width * 0.07f) { drawPath(path, colors.base, style = stroke.inner) }
+
+internal fun DrawScope.drawCordShine(path: Path, colors: CordColors, stroke: CordStroke) =
+    translate(-stroke.width * 0.2f, -stroke.width * 0.22f) { drawPath(path, colors.shine, style = stroke.shine) }
 
 /**
  * A cord that only passes through: flat and thin, one stroke. The full cord, with its light and shadow, is for where

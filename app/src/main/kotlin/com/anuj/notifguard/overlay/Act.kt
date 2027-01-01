@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.BannerStyle
+import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.GROUP_FRONT
@@ -69,7 +70,7 @@ private const val APART = FACE - SMALL
 
 /** One showing of one banner. [full] is the whole animation; otherwise the short one, for a chat that is already going. */
 class Act(banner: Banner, internal val full: Boolean, private val reduced: Boolean) {
-    internal val style: BannerStyle = banner.contact.bannerStyle
+    internal val style: BannerStyle = if (banner is Banner.Private) banner.contact.privateStyle.onAPlate ?: BannerStyle.MARBLE else banner.contact.bannerStyle
     internal val group: Boolean = banner is Banner.Group
     internal val hang = Hang(reduced)
     internal val drag = Drag()
@@ -90,7 +91,7 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
     private val length = when (style) {
         BannerStyle.MARBLE -> marble.end
         BannerStyle.CAT -> cat.end
-        BannerStyle.SLOTH -> if (full) SLOTH_UP else 300f
+        BannerStyle.SLOTH -> if (full) SLOTH_UP else 650f
     }
 
     /** Something hangs below the plate, over the app in use. */
@@ -131,6 +132,15 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
         hang.reel(reduced)
     }
 }
+
+/** The same animation with a plate under it, for the ones that have one. */
+internal val PrivateStyle.onAPlate: BannerStyle?
+    get() = when (this) {
+        PrivateStyle.MARBLE -> BannerStyle.MARBLE
+        PrivateStyle.CAT -> BannerStyle.CAT
+        PrivateStyle.SLOTH -> BannerStyle.SLOTH
+        else -> null
+    }
 
 @Composable
 internal fun rememberAct(banner: Banner, full: Boolean = true): Act {
@@ -235,7 +245,7 @@ private class Marble(private val full: Boolean, private val group: Boolean) {
             }
             t < l -> {
                 val q = t.span(c, l)
-                Disc(mix(EDGE, home.x + swirlX(0f), q.pow(1.15f)), mix(rim, home.y + swirlY(0f), q * q), mix(size, home.r * 0.9f, q), LAST * (1 - q))
+                Disc(mix(EDGE, home.x + swirlX(0f), q.pow(1.7f)), mix(rim, home.y + swirlY(0f), q * q), mix(size, home.r * 0.9f, q), LAST * (1 - q))
             }
             t < l + rattle -> {
                 val q = t.span(l, l + rattle)
@@ -255,7 +265,7 @@ private class Marble(private val full: Boolean, private val group: Boolean) {
         const val ROLL = 360f
         const val DROP = 120f
         /** Where it goes over the edge, clear of the clock. */
-        const val EDGE = 58f
+        const val EDGE = 64f
         const val LAST = 55f
     }
 }
@@ -347,7 +357,7 @@ internal class Props(private val act: Act, private val colors: CordColors, priva
         val up = cat.up(t) * (1 - act.duck.value)
         val sway = 7 * kick(t - 320, 0.12f, 120f) + 5 * kick(t - 1_150, 0.14f, 150f)
         tail.rewind()
-        tail.curve(floatArrayOf(cx, cy, cx - (16 - sway * 0.3f) * d, cy - 13 * d, cx - (21 - sway) * d, 11 * d, (CAT + 24) * d, (13 + (1 - up) * 20) * d), reach)
+        tail.curve(floatArrayOf(cx, cy, cx - 20 * d, cy + (16 + sway) * d, (CAT + 38) * d, (-15 - sway + (1 - up) * 24) * d, (CAT + 11) * d, (1 + (1 - up) * 24) * d), reach)
         drawCord(tail, colors, shadeStroke, lift = 0f, halo = Color.White)
         val aside = cat.aside(t)
         val tilt = -6 * aside + if (cat.smiles(t)) 3 else 0
@@ -379,7 +389,9 @@ internal class Props(private val act: Act, private val colors: CordColors, priva
                 }
             }
             BannerStyle.SLOTH -> for (s in sloths(act.group)) {
-                val grown = if (act.full) 1f else act.t.span(40f, 200f)
+                // They come over the edge with the sloth and slip off after it has gone.
+                val grown = if (act.full) 1 - smooth(act.t.span(SLOTH_UP - 290 + s.late, SLOTH_UP - 190 + s.late)) else act.t.span(20f, 120f) - act.t.span(520f, 640f)
+                if (grown <= 0) continue
                 val x = size.width / d + s.x
                 for (side in -1..1 step 2) {
                     // Off the edge, that hand is drawn with its claws below.

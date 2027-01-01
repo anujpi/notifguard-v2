@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -56,6 +57,7 @@ import com.anuj.notifguard.ui.components.GlyphIcon
 import com.anuj.notifguard.ui.components.GuardLever
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.fitsBeside
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Patch
@@ -99,7 +101,7 @@ fun rememberAccess(graph: AppGraph): AccessStatus {
 private fun warningFor(status: AccessStatus, byNumber: Boolean = false): Pair<String, String>? = when {
     !status.notificationAccess -> "The guard can't work" to "Notification access is off, so nothing is held back."
     !status.listenerConnected -> "The guard stopped" to "Android cut it off. Turn notification access off and on again."
-    !status.overlay -> "Banners can't show" to "Draw over other apps is off."
+    !status.overlay -> "Banners can't show" to "Show over other apps is off."
     byNumber && !status.contacts -> "Numbers can't be matched" to "Someone is linked by phone number, and Contacts access is off."
     else -> null
 }
@@ -287,13 +289,17 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
+    val time = open?.let { stamp(it.time) }.orEmpty()
+    val headline = MaterialTheme.typography.headlineLarge
+    val room = with(LocalDensity.current) { (LocalConfiguration.current.screenWidthDp.dp - Side - Patch.SocketRoom).roundToPx() }
+    val under = large || !fitsBeside(c.name, time, headline, room)
     val edit = Modifier.pressable(onClick = onEdit).semantics(mergeDescendants = true) { contentDescription = "Edit ${c.name}" }
     Column(Modifier.fillMaxWidth().then(if (open == null) edit else Modifier)) {
         Row(Modifier.fillMaxWidth().then(if (open != null) edit else Modifier).padding(top = 8.dp, bottom = 4.dp)) {
             Row(Modifier.weight(1f).padding(start = Side), verticalAlignment = Alignment.Top) {
                 NameText(c.name, Modifier.weight(1f))
-                // On the name's first line however long it is. Large text has no room for both, so it goes under the message.
-                if (open != null && !large) Time(stamp(open.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = unread)
+                // On the name's first line however long it is. Large text or a long word leaves no room for both, so it goes under the message.
+                if (open != null && !under) Time(time, Modifier.padding(start = 10.dp, top = 11.dp), strong = unread)
             }
             Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
@@ -315,7 +321,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
                     maxLines = if (unread) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (large) Time(stamp(open.time), Modifier.padding(top = 4.dp))
+                if (under) Time(time, Modifier.padding(top = 4.dp), strong = unread)
             }
         }
     }

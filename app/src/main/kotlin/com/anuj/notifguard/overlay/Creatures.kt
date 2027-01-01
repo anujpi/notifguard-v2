@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -180,7 +181,7 @@ internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, climb: Float, le
         rotate(turn, Offset(0f, head)) { oval(Color.White, 0f, head, 18.7f, 16.2f) }
         for (s in -1..1 step 2) oval(k.shade, s * 8f, body + 12, 5f, 4.2f)
         oval(k.base, 0f, body, rx, ry)
-        oval(k.shine, 0f, body + 3, 8.6f, 8f)
+        oval(lerp(k.shine, Color.White, 0.65f), 0f, body + 3, 8.6f, 8f)
         for (a in listOf(left, right)) {
             drawPath(a, k.shade, style = slothArmOuter)
             drawPath(a, k.base, style = slothArmInner)
@@ -199,7 +200,7 @@ internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, climb: Float, le
 private fun DrawScope.slothFace(k: CordColors, lids: Float, pleased: Boolean) {
     drawPath(slothHead, k.base)
     clipPath(slothHead) {
-        oval(k.shine, 0f, 2.5f, 13.2f, 10.2f)
+        oval(lerp(k.shine, Color.White, 0.65f), 0f, 2.5f, 13.2f, 10.2f)
         for (s in -1..1 step 2) rotate(s * 24f, Offset(s * 7.6f, 1.8f)) { oval(k.shade, s * 7.6f, 1.8f, 5.6f, 3.7f) }
     }
     for (s in -1..1 step 2) {

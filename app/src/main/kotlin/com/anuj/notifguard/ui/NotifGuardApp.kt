@@ -74,6 +74,7 @@ import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
@@ -329,6 +330,7 @@ val TabBarSpace = 24.dp
  *   joined to the camera; anything huge once the top is gone.
  */
 fun Modifier.coverStatusBar(scrolled: () -> Float): Modifier = composed {
+    RingFollows(scrolled)
     val ground = LocalBoard.current.ground
     val bar = WindowInsets.statusBars
     drawWithCache {

@@ -50,6 +50,7 @@ import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.ToggleRow
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.dayLabel
@@ -172,7 +173,7 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
     val board = LocalBoard.current
     Column(Modifier.fillMaxSize()) {
         TopBar(back) {
-            if (entry != null) PlateButton(if (copied) "Copied" else "Copy JSON") {
+            if (entry != null) PlateButton(if (copied) "Copied" else "Copy JSON", Modifier.padding(end = TextReach)) {
                 context.getSystemService(ClipboardManager::class.java)
                     .setPrimaryClip(ClipData.newPlainText("notification", RawJson.encode(entry.raw)))
                 copied = true

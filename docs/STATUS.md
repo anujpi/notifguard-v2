@@ -6,11 +6,11 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.7 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.8 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
-lets a picked person's or group's banner arrive in one of three ways. Design work is paused after two reviewed rounds (scored 65.5, then
-76 out of 100, against 40 for the first look). Testing on the phone comes first.
+lets a picked person's or group's banner arrive in one of three ways. Three design rounds were reviewed (65.5,
+76, then 81.5 out of 100 and 9 out of 10 for speed, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
 
@@ -19,14 +19,14 @@ lets a picked person's or group's banner arrive in one of three ways. Design wor
 - Banners: person, or group with its real name plus who wrote. Each arrives as Marble (the default), Cat or Sloth,
   chosen under "On your screen", with a short version when more messages follow within 3 minutes.
 - Private people, as many as you like: removed from the shade, no sound, secret vibration, each with their own
-  animation at the top (Plug in, Pluck, Draw, Marble, Cat or Sloth), messages in a vault behind fingerprint or PIN. With more than
+  animation at the top (Plug in, Wind, Draw, Marble, Cat or Sloth), messages in a vault behind fingerprint or PIN. With more than
   one, the vault opens on a list. Home only ever says "Private", never who or how many.
 - Everyone else: silent, left in the shade or moved to the Quiet box.
 - Setup guide, inbox, settings, allowed apps, quick settings tile, debug log with export.
 
 ## How it was tested
 
-- 357 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 367 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -112,11 +112,9 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## When design work resumes
 
-- A third round was started and stopped halfway: a new Quiet box, a calmer Inbox top, editor and vault
-  fixes, and "Wind", a cord thrown twice round the camera, to replace Pluck. It is kept on the branch
-  `wip/design-round-3`. It is unfinished and untested, so don't merge it as it is.
-- Still open from the last review: the Inbox starts its messages too low, the Quiet box is plainer
-  than Home, Pluck has no good ending, and the vault's lock is too big.
+- Open from the last review: Settings looks like any app's, and could show where everyone else's messages go; the
+  drawings of the cat, the sloth, the lock and the plugs don't look like one hand; motion has never been judged from a
+  recording of a phone.
 
 ## Notes for whoever resumes
 

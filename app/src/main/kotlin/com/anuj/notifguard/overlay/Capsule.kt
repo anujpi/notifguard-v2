@@ -61,7 +61,7 @@ internal val Edge = 10.dp
 private val Gap = 10.dp
 
 /** The widest it swings, about the camera. */
-private const val SWING = 3f
+private const val SWING = 1.5f
 
 /** The clear edge meant for other apps runs this far onto the plate, thinning away. */
 private val Taper = 7.dp

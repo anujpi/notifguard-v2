@@ -80,7 +80,8 @@ internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors,
 
 /**
  * What the animation leaves by the camera, and the message it can open into. Shows no name, ever.
- * [settled] is false while the animation is still running; the spot is tappable either way.
+ * [settled] is false while the animation is still running; the spot is tappable either way. When the words are to be
+ * shown, the plate with them is there from the first frame, and [act] brings its face.
  */
 @Composable
 internal fun PrivateHandle(
@@ -90,6 +91,7 @@ internal fun PrivateHandle(
     onUnfold: () -> Unit,
     onGone: () -> Unit,
     onLeaving: () -> Unit = {},
+    act: Act? = null,
 ) {
     val banner = entry.banner as Banner.Private
     val colors = banner.contact.aura.cord
@@ -99,7 +101,7 @@ internal fun PrivateHandle(
     val scope = rememberCoroutineScope()
     val gone by rememberUpdatedState(onGone)
     val unfold by rememberUpdatedState(onUnfold)
-    var unfolded by remember { mutableStateOf(false) }
+    var unfolded by remember { mutableStateOf(banner.reveal == PrivateReveal.SHOW_MESSAGE) }
     var pressed by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     val rest = remember { Animatable(0f) }
@@ -111,8 +113,8 @@ internal fun PrivateHandle(
         val lit = colors.lit(held)
         Array(SHADES) { CordColors(lerp(lit.base, colors.base, it / (SHADES - 1f))) }
     }
-    val hang = remember { Hang(reduced) }
-    val drag = remember { Drag() }
+    val hang = remember { act?.hang ?: Hang(reduced) }
+    val drag = remember { act?.drag ?: Drag() }
     val style = banner.contact.privateStyle
     val prepared by produceState(false, stage) {
         withContext(Dispatchers.Default) { stage.prepare(style) }
@@ -132,7 +134,7 @@ internal fun PrivateHandle(
         leaving = true
         onLeaving()
         try {
-            if (unfolded) hang.reel(reduced) else rest.animateTo(0f, tween(220))
+            if (unfolded) act?.leave() ?: hang.reel(reduced) else rest.animateTo(0f, tween(220))
         } finally {
             gone()
         }
@@ -149,16 +151,17 @@ internal fun PrivateHandle(
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (unfolded) act?.enter() ?: hang.enter(reduced)
+    }
     LaunchedEffect(settled) {
-        if (!settled) return@LaunchedEffect
+        if (!settled || unfolded) return@LaunchedEffect
         if (reduced) {
             rest.animateTo(1f, tween(500))
         } else {
             rest.snapTo(1f)
-            launch { rise.animateTo(1f, tween(300, delayMillis = 32)) }
-            delay(140)
+            rise.animateTo(1f, tween(300, delayMillis = 32))
         }
-        if (banner.reveal == PrivateReveal.SHOW_MESSAGE) reveal()
     }
     LaunchedEffect(unfolded, pressed, entry) {
         if (pressed || leaving) return@LaunchedEffect
@@ -216,17 +219,18 @@ internal fun PrivateHandle(
                 }
             }
         } else {
-            HungPlate(stage, colors, false, hang, drag, gestures) { PrivateContent(colors, banner.text, entry.count) }
+            HungPlate(stage, colors, false, hang, drag, gestures, act = act) { PrivateContent(colors, banner.text, entry.count, act) }
         }
     }
 }
 
 /** The message and nothing about who sent it: no name, initial or symbol. */
 @Composable
-private fun PrivateContent(colors: CordColors, text: String, count: Int) {
+private fun PrivateContent(colors: CordColors, text: String, count: Int, act: Act?) {
     val face = 38.dp
     Box(Modifier.fillMaxWidth().heightIn(min = 78.dp), contentAlignment = Alignment.CenterStart) {
-        Face(colors, null, face, Modifier.align(Alignment.TopStart).offset(x = SocketX - face / 2, y = SocketY - face / 2))
+        if (act != null) Box(Modifier.align(Alignment.TopStart)) { ActFace(act, colors, null) }
+        else Face(colors, null, face, Modifier.align(Alignment.TopStart).offset(x = SocketX - face / 2, y = SocketY - face / 2))
         Column(
             Modifier.fillMaxWidth().padding(start = TextStart, end = 14.dp, top = 13.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),

@@ -206,9 +206,15 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private fun openCapsule(id: Long, banner: Banner, stage: Stage): Boolean {
         val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
         val act = Act(banner, full, reduced())
-        if (act.hangs) {
+        return openPlate(banner, stage, act, secure = false) {
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }) } }
+        }
+    }
+
+    private fun openPlate(banner: Banner, stage: Stage, act: Act?, secure: Boolean, content: @Composable () -> Unit): Boolean {
+        if (act?.hangs == true) {
             // What dangles below the plate is over the app in use, so touches go through it. Added first: the plate covers it.
-            val below = params(secure = false).apply {
+            val below = params(secure).apply {
                 width = WindowManager.LayoutParams.MATCH_PARENT
                 height = stage.height.roundToInt()
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
@@ -218,10 +224,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             if (!window.add()) return false
             light = window
         }
-        val params = params(secure = false).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
-        return Window(params) {
-            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }) } }
-        }.also { capsule = it }.add()
+        val params = params(secure).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
+        return Window(params, content = content).also { capsule = it }.add()
     }
 
     private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
@@ -229,6 +233,17 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         val stage = staged(plain, banner.contact)
         val reduced = reduced()
         settled = reduced
+        if (banner.reveal == PrivateReveal.SHOW_MESSAGE) {
+            // The words are not kept waiting for an animation: the plate comes at once, and so does whoever brings its face.
+            settled = true
+            val first = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
+            val act = if (style.onAPlate == null) null else Act(banner, first, reduced)
+            return openPlate(banner, stage, act, secure = true) {
+                entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
+                    key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act) }
+                }
+            }
+        }
         if (!reduced) {
             val params = params(secure = true).apply {
                 width = WindowManager.LayoutParams.MATCH_PARENT

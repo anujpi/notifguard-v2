@@ -17,6 +17,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,7 +87,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -107,13 +111,16 @@ import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.PingSound
 import com.anuj.notifguard.core.PingVibration
+import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.onAPlate
 import com.anuj.notifguard.overlay.BannerPreview
 import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.service.waveform
+import com.anuj.notifguard.ui.LocalInstalledApps
 import com.anuj.notifguard.ui.PrivatePreview
 import com.anuj.notifguard.ui.VaultLock
 import com.anuj.notifguard.ui.components.BarFade
@@ -128,6 +135,7 @@ import com.anuj.notifguard.ui.components.GlyphIcon
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.IconTap
 import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
@@ -184,8 +192,8 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
 
-private fun nextAura(contacts: List<Contact>): Aura =
-    Aura.entries.firstOrNull { aura -> contacts.none { it.aura == aura } } ?: Aura.EMBER
+/** The colour fewest people have, the first of them in [Aura]'s order. */
+internal fun nextAura(contacts: List<Contact>): Aura = Aura.entries.minBy { aura -> contacts.count { it.aura == aura } }
 
 private enum class Panel { NONE, LINK, MANUAL, DISCARD, DELETE }
 
@@ -235,7 +243,9 @@ private fun Form(
     Box(Modifier.fillMaxSize().background(board.ground)) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f)) {
-                Column(Modifier.fillMaxSize().dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
+                // Without the bar the page itself has to stop above the navigation bar.
+                val clear = if (bar) Modifier else Modifier.navigationBarsPadding()
+                Column(Modifier.fillMaxSize().then(clear).dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
                     Header(draft) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
@@ -256,13 +266,17 @@ private fun Form(
                                 )
                             },
                         )
-                        Note(
+                        KindNote(
+                            listOf(
+                                "Their notifications are taken off your screen and kept behind your lock.",
+                                "The group can reach you, and is announced by its name.",
+                                "They can reach you. Everyone else stays silent.",
+                            ),
                             when {
-                                private -> "Their notifications are taken off your screen and kept behind your lock."
-                                draft.kind == ContactKind.GROUP -> "The group can reach you, and is announced by its name."
-                                else -> "They can reach you. Everyone else stays silent."
+                                private -> 0
+                                draft.kind == ContactKind.GROUP -> 1
+                                else -> 2
                             },
-                            Modifier.padding(top = 8.dp),
                         )
                     }
 
@@ -284,7 +298,7 @@ private fun Form(
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
-                    Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(if (private) styleName(draft.privateStyle) else styleName(draft.bannerStyle)) }) {
+                    Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, if (private) styleName(draft.privateStyle) else styleName(draft.bannerStyle)) {
                         Column(Modifier.padding(horizontal = Side)) {
                             val frame = Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp)
                             if (private) {
@@ -308,7 +322,9 @@ private fun Form(
                             }
                             PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
                                 if (graph.banners.canDraw) {
+                                    // One that doesn't play together with the words is shown by itself: he asked to see it.
                                     val reveal = graph.repository.settings.value.privateReveal
+                                        .let { if (it == PrivateReveal.SHOW_MESSAGE && draft.privateStyle.onAPlate == null) PrivateReveal.TAP_TO_PEEK else it }
                                     graph.banners.show(if (private) Banner.Private(draft, SAMPLE, 1, reveal, sample = true) {} else sample(draft))
                                 } else {
                                     runCatching { context.startActivity(graph.access.overlayIntent()) }
@@ -316,21 +332,13 @@ private fun Form(
                             }
                         }
                     }
-                    Fold("When they write", open == Line.WRITE, scroll, { toggle(Line.WRITE) }, { Value(whenTheyWrite(draft)) }) {
+                    Fold("When they write", open == Line.WRITE, scroll, { toggle(Line.WRITE) }, whenTheyWrite(draft)) {
                         if (!private) {
                             Label("Sound")
-                            FlowRow(
-                                Modifier.padding(horizontal = Side).selectableGroup(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                PingSound.entries.forEach {
-                                    Chip(soundName(it), it == draft.sound) {
-                                        val next = draft.copy(sound = it)
-                                        change(next)
-                                        graph.pings.ping(next)
-                                    }
-                                }
+                            Sounds(draft.sound) {
+                                val next = draft.copy(sound = it)
+                                change(next)
+                                graph.pings.ping(next)
                             }
                             Spacer(Modifier.height(20.dp))
                         }
@@ -342,7 +350,7 @@ private fun Form(
                         }
                         if (private) Note("Never a sound, only vibration.", Modifier.padding(horizontal = Side).padding(top = 8.dp))
                     }
-                    Fold("Cord and symbol", open == Line.LOOK, scroll, { toggle(Line.LOOK) }, { Look(draft) }) {
+                    Fold("Cord and symbol", open == Line.LOOK, scroll, { toggle(Line.LOOK) }, trailing = { Look(draft) }) {
                         Label("Cord colour")
                         CordPicker(draft.aura) { change(draft.copy(aura = it)) }
                         Spacer(Modifier.height(20.dp))
@@ -364,12 +372,12 @@ private fun Form(
                     if (original.id != 0L) {
                         ToggleRow(
                             if (private) "Keep them hidden" else "Can reach you",
-                            if (private) "Switch off and their notifications show like anyone else's." else "Switch off to silence them for a while.",
+                            if (private) "Switch off and their notifications show like anyone else's" else "Switch off to silence them for a while",
                             draft.enabled,
                         ) { change(draft.copy(enabled = it)) }
                         PlateButton("Delete", Modifier.padding(horizontal = Side).padding(top = 20.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                     }
-                    Spacer(Modifier.height(32.dp).then(if (bar) Modifier else Modifier.navigationBarsPadding()))
+                    Spacer(Modifier.height(32.dp))
                 }
                 BackBar(scroll, leave)
             }
@@ -424,6 +432,17 @@ private fun Form(
 
 private enum class Who { PERSON, GROUP, PRIVATE }
 
+/** One of [lines], in the room the longest of them needs, so that nothing below moves when it changes. */
+@Composable
+private fun KindNote(lines: List<String>, shown: Int) {
+    Box(Modifier.padding(top = 8.dp)) {
+        lines.forEachIndexed { i, line ->
+            if (i != shown) Note(line, Modifier.alpha(0f).clearAndSetSemantics {})
+        }
+        Note(lines[shown], Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
 @Composable
 private fun Section(title: String) = Heading(title, Modifier.padding(horizontal = Side).padding(top = 32.dp, bottom = 8.dp))
 
@@ -438,7 +457,8 @@ private fun Fold(
     open: Boolean,
     scroll: ScrollState,
     onToggle: () -> Unit,
-    value: @Composable () -> Unit,
+    detail: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val board = LocalBoard.current
@@ -455,7 +475,6 @@ private fun Fold(
         asked = false
     }
     Column(Modifier.bringIntoViewRequester(requester).onSizeChanged { size = it }) {
-        val large = density.fontScale > 1.3f
         Row(
             Modifier.fillMaxWidth()
                 .pressable {
@@ -467,24 +486,13 @@ private fun Fold(
                 .padding(horizontal = Side, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val name = @Composable { Text(title, style = MaterialTheme.typography.titleMedium, color = board.ink) }
-            if (large) {
-                Column(Modifier.weight(1f)) {
-                    name()
-                    value()
-                }
-            } else {
-                Box(Modifier.weight(1f)) { name() }
-                value()
-            }
+            RowText(title, detail, Modifier.weight(1f))
+            trailing?.invoke()
             GlyphIcon(Glyph.NEXT, Modifier.padding(start = 8.dp).rotate(if (open) -90f else 90f), board.sub, 20.dp)
         }
         if (open) Column(Modifier.padding(top = 4.dp, bottom = 20.dp), content = content)
     }
 }
-
-@Composable
-private fun Value(text: String) = Note(text)
 
 /** Their colour and symbol, as their plug shows them. */
 @Composable
@@ -494,13 +502,26 @@ private fun Look(contact: Contact) {
 }
 
 private fun whenTheyWrite(c: Contact): String {
-    val buzz = if (c.vibration == PingVibration.NONE) "no vibration" else vibrationName(c.vibration)
-    return if (c.tier == Tier.PRIVATE) buzz.replaceFirstChar(Char::uppercase) else "${soundName(c.sound)}, $buzz"
+    val buzz = when (c.vibration) {
+        PingVibration.TICK -> "one tick"
+        PingVibration.DOUBLE -> "double buzz"
+        PingVibration.HEARTBEAT -> "two beats"
+        PingVibration.LONG -> "long buzz"
+        PingVibration.NONE -> "no vibration"
+    }
+    if (c.tier == Tier.PRIVATE) return buzz.replaceFirstChar(Char::uppercase)
+    val sound = when (c.sound) {
+        PingSound.DEFAULT -> "Phone's sound"
+        PingSound.SOFT -> "Soft sound"
+        PingSound.BELL -> "Bell"
+        PingSound.NONE -> "Silent"
+    }
+    return "$sound, $buzz"
 }
 
 private fun styleName(s: PrivateStyle) = when (s) {
     PrivateStyle.AFTERGLOW -> "Plug in"
-    PrivateStyle.HEARTBEAT -> "Pluck"
+    PrivateStyle.HEARTBEAT -> "Wind"
     PrivateStyle.STARDUST -> "Draw"
     PrivateStyle.MARBLE -> "Marble"
     PrivateStyle.CAT -> "Cat"
@@ -528,12 +549,32 @@ private fun sample(draft: Contact): Banner {
 private fun Label(text: String) =
     Text(text, Modifier.padding(horizontal = Side).padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
 
+/** All four on one line. At large text they pair off, so none is left on its own. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Sounds(selected: PingSound, onSelect: (PingSound) -> Unit) {
+    val large = LocalDensity.current.fontScale > 1.15f
+    val modifier = Modifier.fillMaxWidth().padding(horizontal = Side).selectableGroup()
+    if (large) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PingSound.entries.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { Chip(soundName(it), it == selected, Modifier.weight(1f)) { onSelect(it) } }
+                }
+            }
+        }
+    } else FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PingSound.entries.forEach { Chip(soundName(it), it == selected) { onSelect(it) } }
+    }
+}
+
 private val BarHeight = 68.dp
 
 /** Back stays put, and the page dissolves under it. */
 @Composable
 private fun BackBar(scroll: ScrollState, onBack: () -> Unit) {
     val ground = LocalBoard.current.ground
+    RingFollows { scroll.value.toFloat() }
     Row(
         Modifier
             .fillMaxWidth()
@@ -549,7 +590,7 @@ private fun BackBar(scroll: ScrollState, onBack: () -> Unit) {
                 }
             }
             .statusBarsPadding()
-            .padding(start = 12.dp, top = 8.dp)
+            .padding(start = 6.dp, top = 8.dp)
             .heightIn(min = 56.dp)
             .padding(bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -665,14 +706,12 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
         interactionSource = source,
         maxLines = if (resting) 2 else Int.MAX_VALUE,
         decorationBox = { inner ->
-            Box(
-                Modifier.fillMaxWidth().drawBehind {
-                    if (name.isEmpty()) drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx()))
-                },
-            ) {
+            // A line under the name says it can be typed in. It goes while he types, where the cursor says so.
+            val line = Modifier.drawBehind { drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx())) }
+            Box(Modifier.fillMaxWidth().then(if (name.isEmpty()) line else Modifier)) {
                 if (name.isEmpty()) Text("Their name", style = style, color = board.sub)
                 Box(Modifier.alpha(if (resting) 0f else 1f)) { inner() }
-                if (resting) NameText(name, Modifier.fillMaxWidth().clearAndSetSemantics {}, style)
+                if (resting) NameText(name, line.clearAndSetSemantics {}, style)
             }
         },
     )
@@ -705,7 +744,8 @@ private fun HandleRow(handle: Handle, onRemove: () -> Unit) {
 private fun Unlinked() {
     CompositionLocalProvider(LocalBoard provides YellowBoard) {
         Row(
-            Modifier.padding(horizontal = Side).fillMaxWidth().background(YellowBoard.ground, PlateShape).padding(16.dp),
+            Modifier.padding(horizontal = Side).fillMaxWidth().background(YellowBoard.ground, PlateShape).padding(16.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SocketMark(44.dp)
@@ -771,22 +811,25 @@ private fun SymbolPicker(contact: Contact, onSelect: (String?) -> Unit) {
     val selected = contact.symbol
     var own by rememberSaveable { mutableStateOf(selected?.takeIf { it !in suggestedSymbols }.orEmpty()) }
     val letter = contact.initial.ifEmpty { "Aa" }
-    FlowRow(
-        Modifier.padding(horizontal = Side).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        (listOf<String?>(null) + suggestedSymbols).forEach { s ->
-            val on = s == selected
-            Box(
-                Modifier.size(48.dp).clip(CircleShape).background(if (on) Color.Transparent else board.low)
-                    .selectable(on, role = Role.RadioButton) { onSelect(s) }
-                    .semantics { contentDescription = s ?: "First letter of their name" },
-                contentAlignment = Alignment.Center,
-            ) {
-                // The chosen one is shown as it will be seen: on their plug.
-                if (on) Face(contact.aura.cord, s ?: letter, 48.dp)
-                else symbolPath(s)?.let { SymbolMark(it, 27.dp, board.ink) } ?: Text(s ?: letter, style = MaterialTheme.typography.titleLarge, color = board.ink)
+    val choices = listOf<String?>(null) + suggestedSymbols
+    Column(Modifier.fillMaxWidth().padding(horizontal = Side).selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Even columns from edge to edge.
+        choices.chunked(6).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                row.forEach { s ->
+                    val on = s == selected
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(if (on) Color.Transparent else board.low)
+                            .selectable(on, role = Role.RadioButton) { onSelect(s) }
+                            .semantics { contentDescription = s ?: "First letter of their name" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // The chosen one is shown as it will be seen: on their plug.
+                        if (on) Face(contact.aura.cord, s ?: letter, 48.dp)
+                        else symbolPath(s)?.let { SymbolMark(it, 27.dp, board.ink) } ?: Text(s ?: letter, style = MaterialTheme.typography.titleLarge, color = board.ink)
+                    }
+                }
+                repeat(6 - row.size) { Spacer(Modifier.size(48.dp)) }
             }
         }
     }
@@ -880,7 +923,7 @@ private fun Pattern(v: PingVibration, cord: CordColors?, modifier: Modifier) {
 }
 
 private fun soundName(s: PingSound) = when (s) {
-    PingSound.DEFAULT -> "Phone's own"
+    PingSound.DEFAULT -> "Phone"
     PingSound.SOFT -> "Soft"
     PingSound.BELL -> "Bell"
     PingSound.NONE -> "Silent"
@@ -913,7 +956,7 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 Chip("Other", more) { more = !more }
             }
             if (more) {
-                val apps = remember { graph.access.launchableApps() }
+                val apps = LocalInstalledApps.current
                 Field(query, { query = it }, "Search apps", Modifier.padding(vertical = 4.dp))
                 apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.take(4).forEach {
                     Box(Modifier.fillMaxWidth().pressable { app = it.packageName; more = false }.padding(vertical = 14.dp)) {
@@ -922,7 +965,7 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Segmented(listOf(HandleType.NAME to "Name", HandleType.PHONE to "Number", HandleType.USERNAME to "Username"), type, { type = it })
+            Segmented(listOf(HandleType.NAME to "Name", HandleType.PHONE to "Number", HandleType.USERNAME to "Username"), type, { type = it; if (it == HandleType.PHONE) value = value.filterNot(Char::isLetter).trim() })
             Field(
                 value,
                 { value = it },
@@ -935,13 +978,16 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 keyboard = if (type == HandleType.PHONE) KeyboardType.Phone else KeyboardType.Text,
             )
             if (type == HandleType.PHONE) {
+                if (value.isNotBlank() && value.count(Char::isDigit) < 7) Note("A number needs at least 7 digits.", Modifier.padding(bottom = 8.dp))
                 Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
             }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
             val valid = clean.isNotEmpty() && (type != HandleType.PHONE || clean.count(Char::isDigit) >= 7)
-            PlateButton("Add", Modifier.fillMaxWidth(), enabled = valid) {
-                if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
-                onAdd(Handle(app, type, clean))
+            Box(Modifier.fillMaxWidth().heightIn(min = 51.dp)) {
+                if (valid) PlateButton("Add", Modifier.fillMaxWidth()) {
+                    if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
+                    onAdd(Handle(app, type, clean))
+                }
             }
         }
     }

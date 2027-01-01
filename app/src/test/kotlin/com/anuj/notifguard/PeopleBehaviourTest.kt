@@ -6,6 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,12 +27,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onLast
+import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
+import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.ui.screens.firstGrapheme
+import com.anuj.notifguard.ui.screens.nextAura
+import com.anuj.notifguard.ui.screens.usualApps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -237,7 +249,7 @@ class PeopleBehaviourTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Edit Aman")
         fun line(title: String) = compose.onNodeWithText(title)
-        line("When they write").assert(says("Collapsed") and hasText("Phone's own, Double"))
+        line("When they write").assert(says("Collapsed") and hasText("Phone's sound, double buzz"))
         line("Cord and symbol").assert(says("Collapsed") and hasContentDescription("Blue, ⚽"))
         compose.onNodeWithText("Two beats").assertDoesNotExist()
 
@@ -267,7 +279,7 @@ class PeopleBehaviourTest {
         compose.onNodeWithText("On your screen").assert(says("Collapsed") and hasText("Plug in"))
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.tap("On your screen", scroll = true)
-        listOf("Pluck", "Draw", "Marble", "Cat", "Sloth", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Wind", "Draw", "Marble", "Cat", "Sloth", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
         compose.tap("Sloth", scroll = true)
         compose.tap("Play it at the top", scroll = true)
         val shown = graph.shown.last() as Banner.Private
@@ -293,6 +305,60 @@ class PeopleBehaviourTest {
         assertTrue(shown.sample)
         compose.tapLabel("Save")
         assertEquals(BannerStyle.CAT, graph.repository.contacts.value.first { it.name == "Aman" }.bannerStyle)
+    }
+
+    @Test fun `delete can be scrolled clear of the navigation bar`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Edit Aman")
+        compose.onNodeWithText("Delete").performScrollTo()
+        val bottom = compose.onNodeWithText("Delete").getUnclippedBoundsInRoot().bottom
+        assertTrue("Delete ends at $bottom", bottom <= 809.dp)
+    }
+
+    private fun top(text: String) = compose.onAllNodesWithText(text, useUnmergedTree = true)
+        .filter(!hasAnyAncestor(isSelectable())).onFirst().getUnclippedBoundsInRoot().top
+
+    private fun bounds(text: String) = compose.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    private fun title() = compose.onNode(hasText("Inbox") and isHeading(), useUnmergedTree = true).getUnclippedBoundsInRoot()
+
+    @Test fun `the inbox starts near the top, 4 from a name to its message and 28 to the next name`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Inbox tab")
+        assertEquals(56f, title().top.value, 1f)
+        assertTrue(top("Rahul") <= 230.dp)
+        val name = compose.onAllNodesWithText("Rahul", useUnmergedTree = true).filter(!hasAnyAncestor(isSelectable())).onFirst().getUnclippedBoundsInRoot()
+        val message = bounds("bro are you coming to the library or should I keep the seat")
+        assertEquals(4f, (message.top - name.bottom).value, 1f)
+        assertEquals(28f, (top("College Gang") - message.bottom).value, 1f)
+    }
+
+    @Test fun `the inbox title stays put with nobody picked or nothing to read`() {
+        val graph = FakeGraph()
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        fun corner() = title().let { it.left to it.top }
+        val bare = corner()
+        graph.repository.contacts.value = Demo.graph().repository.contacts.value
+        compose.waitForIdle()
+        assertEquals(bare, corner())
+        graph.repository.stored.value = Demo.messages
+        compose.waitForIdle()
+        assertEquals(bare, corner())
+    }
+
+    @Test fun `the usual app is the most frequent one, and the newest on a tie`() {
+        fun from(id: Long, app: String, time: Long) = Demo.messages.first().copy(id = time, contactId = id, packageName = app, time = time)
+        val usual = usualApps(listOf(from(1, "a", 1), from(1, "b", 2), from(1, "a", 3), from(2, "a", 1), from(2, "b", 2)))
+        assertEquals(mapOf<Long?, String>(1L to "a", 2L to "b"), usual)
+    }
+
+    @Test fun `a new person gets the colour fewest people have`() {
+        fun people(vararg auras: Aura) = auras.mapIndexed { i, a -> Contact(id = i + 1L, name = "n$i", aura = a) }
+        assertEquals(Aura.entries[0], nextAura(emptyList()))
+        assertEquals(Aura.entries[1], nextAura(people(Aura.entries[0])))
+        // All taken once, the first twice: the second is the first of the fewest.
+        assertEquals(Aura.entries[1], nextAura(people(*Aura.entries.toTypedArray(), Aura.entries[0])))
     }
 
     @Test fun `a typed symbol keeps one whole emoji`() {
