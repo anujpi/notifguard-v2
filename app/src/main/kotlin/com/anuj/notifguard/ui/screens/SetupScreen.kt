@@ -34,7 +34,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,12 +46,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -59,8 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
-import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.Camera
 import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Glyph
 import com.anuj.notifguard.ui.components.GuardLever
@@ -73,9 +76,11 @@ import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.SocketMark
+import com.anuj.notifguard.ui.components.Strangers
+import com.anuj.notifguard.ui.components.TAIL
+import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.strangers
 import com.anuj.notifguard.ui.components.drawCord
-import com.anuj.notifguard.ui.components.drawLane
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.flood
@@ -83,7 +88,6 @@ import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
-import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.launch
 
@@ -114,7 +118,6 @@ private fun Welcome(start: () -> Unit) {
     var on by rememberSaveable { mutableStateOf(false) }
     val board = if (on) GreenBoard else YellowBoard
     val camera = LocalCamera.current
-    val density = LocalDensity.current
 
     // The app only turns the system icons dark for Home, and this page is yellow too.
     val window = (LocalContext.current as? Activity)?.window
@@ -129,41 +132,43 @@ private fun Welcome(start: () -> Unit) {
     }
 
     val crowded = animateFloatAsState(if (on) 0f else 1f, moving(tween(450)), label = "crowd")
-    val cords = remember { listOf(Aura.EMBER.cord, Aura.GOLD.cord, Aura.OCEAN.cord) }
-    var words by remember { mutableStateOf(0f) }
 
     CompositionLocalProvider(LocalBoard provides board) {
         BoxWithConstraints(Modifier.fillMaxSize().flood(board)) {
-            val to = with(density) { words.toDp() }
             Column(
                 Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = maxHeight)
-                    .strangers(camera) { crowded.value },
+                    .strangers(camera) { crowded.value }
+                    .navigationBarsPadding()
+                    .padding(horizontal = Side),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                Spacer(Modifier.height(170.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { words = it.positionInParent().y }
-                        .navigationBarsPadding()
-                        .padding(horizontal = Side),
-                ) {
+                Column {
+                    Spacer(Modifier.height(Strangers.Bottom + 48.dp))
                     Text(
-                        if (on) "3 chats can reach you" else "Everyone can reach you",
+                        if (on) "Only your people can reach you" else "Everyone can reach you",
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
                         color = board.ink,
                     )
                     Note("Pick two or three people or groups. Only they ping you, and everyone else goes quiet.", Modifier.padding(top = 12.dp))
                     GuardLever(on, { on = it }, Modifier.padding(top = 32.dp))
-                    PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 20.dp), onClick = start)
                 }
+                PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp), onClick = start)
             }
         }
     }
+}
+
+/** What the most important step still open costs him, or null when none is. */
+internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean): String? = when {
+    !listening -> "The guard can't work until notification access is allowed."
+    !overlay -> "Banners won't show until drawing over other apps is allowed."
+    !battery -> "The phone may stop the guard until its battery use is unrestricted."
+    !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."
+    else -> null
 }
 
 /** One thing to switch on. [done] null = Android can't tell us, so it is never ticked off. */
@@ -250,20 +255,25 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     }
     val next = steps.indexOfFirst { it.done != true }.let { if (it < 0) steps.lastIndex else it }
     val scroll = rememberScrollState()
+    val cord = remember { SetupCord() }
+    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps)
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll)) {
-            StepsTitle(ready, if (first) null else back)
+        Column(
+            Modifier
+                .weight(1f)
+                .coverStatusBar { scroll.value.toFloat() }
+                .fadeAtBottom()
+                .verticalScroll(scroll)
+                .setupCord(cord, LocalCamera.current, plugged = steps[next].done != true),
+        ) {
+            StepsTitle(ready, open, if (first) null else back)
             steps.forEachIndexed { i, step ->
                 Step(
                     i + 1,
                     step,
-                    cord = when {
-                        i < next -> CordRun.THROUGH
-                        i == next && step.done != true -> CordRun.PLUGGED
-                        i == next -> CordRun.THROUGH
-                        else -> CordRun.NONE
-                    },
+                    next = i == next && step.done != true,
+                    socket = if (i == next) Modifier.onGloballyPositioned(cord::socket) else Modifier,
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -282,29 +292,78 @@ private val SocketSize = 32.dp
 /** Middle of the cord and of every socket on it. */
 private val CordX = Side + 16.dp
 
-/** The title, with the cord coming from the camera and bending down the left past it. */
+/** Where the cord ends: the middle of one socket, measured from the top of the scrolled column. */
+@Stable
+private class SetupCord {
+    private var column: LayoutCoordinates? = null
+    private var spot: LayoutCoordinates? = null
+    var end by mutableFloatStateOf(Float.NaN)
+        private set
+
+    fun column(c: LayoutCoordinates) {
+        column = c
+        find()
+    }
+
+    fun socket(c: LayoutCoordinates) {
+        spot = c
+        find()
+    }
+
+    private fun find() {
+        val socket = spot?.takeIf { it.isAttached } ?: return
+        end = (column?.takeIf { it.isAttached } ?: return).localPositionOf(socket, Offset(0f, socket.size.height / 2f)).y
+    }
+}
+
+/**
+ * One line from the camera, down the left through the sockets, to the socket [cord] ends at.
+ * [plugged] puts a plug on that end, over the socket.
+ */
+private fun Modifier.setupCord(cord: SetupCord, camera: Camera, plugged: Boolean): Modifier =
+    onGloballyPositioned(cord::column).drawWithCache {
+        val dp = 1.dp.toPx()
+        val x = CordX.toPx()
+        val cx = camera.x.toPx()
+        val road = camera.y.toPx() + 22 * dp
+        val turn = road + 92 * dp
+        val unit = CordWidth.toPx() / TAIL_WIDTH
+        val stroke = CordStroke(CordWidth.toPx(), StrokeCap.Butt)
+        val path = Path()
+        onDrawWithContent {
+            val end = cord.end
+            if (end.isNaN()) {
+                drawContent()
+                return@onDrawWithContent
+            }
+            path.rewind()
+            path.moveTo(cx, camera.y.toPx())
+            path.cubicTo(cx - 6 * dp, road, x, road - 8 * dp, x, turn)
+            // A plug takes the cord in a little way up its tail.
+            path.lineTo(x, if (plugged) end - (TAIL - 3) * unit else end)
+            drawCord(path, WhiteCord, stroke, lift = 0f)
+            drawContent()
+            if (plugged) drawPlug(Offset(x, end), WhiteCord, unit, degrees = -90f, seated = true)
+        }
+    }
+
+/** The page goes away into the button under it, so nothing is sliced. */
 @Composable
-private fun StepsTitle(ready: Boolean, close: (() -> Unit)?) {
-    val camera = LocalCamera.current
-    Column(
-        Modifier.fillMaxWidth().drawWithCache {
-            val w = CordWidth.toPx()
-            val x = CordX.toPx()
-            val cx = camera.x.toPx()
-            val cy = camera.y.toPx()
-            val road = cy + 22.dp.toPx()
-            val turn = road + 92.dp.toPx()
-            val bend = Path().apply {
-                moveTo(cx, cy)
-                cubicTo(cx - 6.dp.toPx(), road, x, road - 8.dp.toPx(), x, turn)
-            }
-            val stroke = CordStroke(w, StrokeCap.Butt)
-            onDrawBehind {
-                drawCord(bend, WhiteCord, stroke, lift = 0f)
-                drawLane(x, turn - 3.dp.toPx(), size.height + 1, w, WhiteCord)
-            }
-        },
-    ) {
+private fun Modifier.fadeAtBottom(): Modifier {
+    val ground = LocalBoard.current.ground
+    return drawWithCache {
+        val top = size.height - 16.dp.toPx()
+        val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, Offset(0f, top), Size(size.width, size.height - top))
+        }
+    }
+}
+
+@Composable
+private fun StepsTitle(ready: Boolean, open: String?, close: (() -> Unit)?) {
+    Column(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 8.dp, end = 12.dp).height(56.dp)) {
             if (close != null) IconTap(Glyph.CLOSE, "Back", Modifier.align(Alignment.CenterEnd), onClick = close)
         }
@@ -314,44 +373,23 @@ private fun StepsTitle(ready: Boolean, close: (() -> Unit)?) {
             style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
             color = LocalBoard.current.ink,
         )
-        Note(
-            if (ready) "It has what it needs. Any step still open is worth doing." else "Android keeps these on its own screens. Turn each one on, then come back.",
-            Modifier.padding(start = Lanes.Single, end = Side, top = 8.dp, bottom = 16.dp),
-        )
+        if (open != null) Note(open, Modifier.padding(start = Lanes.Single, end = Side, top = 8.dp))
+        Spacer(Modifier.height(20.dp))
     }
 }
 
-private enum class CordRun { THROUGH, PLUGGED, NONE }
-
 @Composable
-private fun Step(number: Int, step: StepSpec, cord: CordRun) {
+private fun Step(number: Int, step: StepSpec, next: Boolean, socket: Modifier) {
     val done = step.done == true
-    // Room above the next step's socket for the plug going into it.
-    val top = if (cord == CordRun.PLUGGED) 28.dp else 10.dp
     Row(
         Modifier
             .fillMaxWidth()
-            .drawWithCache {
-                val x = CordX.toPx()
-                val y = (top + SocketSize / 2).toPx()
-                val w = CordWidth.toPx()
-                val unit = CordWidth.toPx() / 12f
-                onDrawWithContent {
-                    // Behind a finished step's plug, but the open step's plug goes on top of its socket.
-                    if (cord == CordRun.THROUGH) drawLane(x, 0f, size.height + 1, w, WhiteCord)
-                    drawContent()
-                    if (cord == CordRun.PLUGGED) {
-                        val tail = y - 40 * unit
-                        if (tail > 0f) drawLane(x, 0f, tail, w, WhiteCord)
-                        drawPlug(Offset(x, y), WhiteCord, unit, degrees = -90f, seated = true)
-                    }
-                }
-            }
-            .padding(top = top, bottom = 10.dp, end = Side)
+            // Room above the next step's socket for the plug going into it.
+            .padding(top = if (next) 28.dp else 10.dp, bottom = 10.dp, end = Side)
             .animateContentSize(moving(spring(0.9f, 500f))),
     ) {
         Box(
-            Modifier.padding(start = Side, end = Lanes.Single - Side - SocketSize).size(SocketSize)
+            Modifier.padding(start = Side, end = Lanes.Single - Side - SocketSize).size(SocketSize).then(socket)
                 .semantics { contentDescription = if (done) "${step.title}: done" else "Step $number" },
         ) {
             if (done) SocketCheck(true, size = SocketSize) else SocketMark(SocketSize)
@@ -359,7 +397,7 @@ private fun Step(number: Int, step: StepSpec, cord: CordRun) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Heading(step.title, Modifier.padding(top = 2.dp))
             // Finished steps fold away, so what's left stands out.
-            if (!done) step.content(cord == CordRun.PLUGGED)
+            if (!done) step.content(next)
         }
     }
 }

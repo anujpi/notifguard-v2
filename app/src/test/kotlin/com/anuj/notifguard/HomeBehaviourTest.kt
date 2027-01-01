@@ -10,10 +10,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.ui.discreet
 import com.anuj.notifguard.ui.discreetLog
+import com.anuj.notifguard.ui.screens.openStepLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,6 +102,11 @@ class HomeBehaviourTest {
         compose.tap("Allowed apps", scroll = true)
         compose.tap("PhonePe")
         assertEquals(setOf("com.phonepe.app"), graph.repository.settings.value.allowedPackages)
+        compose.onNodeWithText("PhonePe").assertIsOn()
+        compose.tap("PhonePe")
+        compose.onNodeWithText("PhonePe").assertIsOff()
+        assertTrue(graph.repository.settings.value.allowedPackages.isEmpty())
+        compose.tap("PhonePe")
         assertEquals("TUCK_AWAY", graph.repository.settings.value.othersMode.name)
     }
 
@@ -108,7 +115,7 @@ class HomeBehaviourTest {
         compose.launch(graph)
         compose.tapLabel("Settings tab")
         compose.tap("Debug log", scroll = true)
-        compose.onNodeWithText("picked-direct").assertIsDisplayed()
+        compose.onNodeWithText("From a chat that can reach you").assertIsDisplayed()
         compose.tap("Rahul Sharma")
         compose.onNodeWithText("\"packageName\": \"com.whatsapp\"", substring = true).assertExists()
         compose.tap("Copy JSON")
@@ -130,6 +137,40 @@ class HomeBehaviourTest {
         compose.tap("Skip for now")
         assertTrue(graph.repository.settings.value.setupDone)
         compose.onNodeWithText("The guard can't work").assertIsDisplayed()
+    }
+
+    @Test fun `a switched app stays put until the search changes`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(allowedPackages = setOf("com.ubercab"))
+        compose.launch(graph)
+        compose.tapLabel("Settings tab")
+        compose.tap("Allowed apps", scroll = true)
+        fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
+        assertTrue(top("Uber") < top("Everything else"))
+        val before = top("WhatsApp")
+        compose.tap("WhatsApp")
+        assertEquals(before, top("WhatsApp"), 0.5f)
+        compose.onNodeWithContentDescription("Search apps").performTextInput("a")
+        compose.waitForIdle()
+        assertTrue(top("WhatsApp") < top("Everything else"))
+    }
+
+    @Test fun `setup names the open step that matters most`() {
+        assertEquals("The guard can't work until notification access is allowed.", openStepLine(false, false, false, false))
+        assertEquals("Banners won't show until drawing over other apps is allowed.", openStepLine(true, false, false, false))
+        assertEquals("The phone may stop the guard until its battery use is unrestricted.", openStepLine(true, true, false, false))
+        assertEquals("Samsung may stop the guard until NotifGuard is on its never sleeping list.", openStepLine(true, true, true, false))
+        assertEquals(null, openStepLine(true, true, true, true))
+    }
+
+    @Test fun `setup says ready once nothing is open`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(setupDone = false)
+        compose.launch(graph)
+        compose.tap("Set it up", scroll = true)
+        compose.onNodeWithText("Ready to guard").assertIsDisplayed()
+        compose.tap("I've added it", scroll = true)
+        compose.onNodeWithText("never sleeping list", substring = true).assertDoesNotExist()
     }
 
     @Test fun `filters for the private contact`() {

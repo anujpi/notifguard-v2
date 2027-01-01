@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -29,13 +28,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -46,15 +43,11 @@ import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Confirm
-import com.anuj.notifguard.ui.components.Empty
-import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.Hairline
-import com.anuj.notifguard.ui.components.Lanes
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.components.TopBar
@@ -64,7 +57,6 @@ import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.discreetLog
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.PlateShape
-import com.anuj.notifguard.ui.theme.WhiteCord
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -90,17 +82,29 @@ fun shareSamples(context: Context, entries: List<DebugEntry>) {
 
 private fun whenLabel(time: Long) = "${dayLabel(dayOf(time))}, ${clock(time)}"
 
-/** What happened to it: plugged through, kept behind the shutter, or left unconnected. */
-@Composable
-private fun Mark(reason: String) {
-    val rang = reason.startsWith("picked") || reason in setOf("allowed", "reminder", "guard-off")
-    LayoutBox(Modifier.size(MarkSize), contentAlignment = Alignment.Center) {
-        SocketMark(MarkSize, covered = reason.startsWith("private"))
-        if (rang) Face(WhiteCord, null, MarkSize * 0.74f)
-    }
+/** The engine's reason codes as he would say them. */
+private fun whatHappened(reason: String) = when (reason) {
+    "picked-direct" -> "From a chat that can reach you"
+    "picked-group" -> "From a group that can reach you"
+    "picked-in-group" -> "Someone who can reach you, in a group"
+    "picked-missed-call" -> "Missed call from someone who can reach you"
+    "private-direct" -> "Private message, moved to Private"
+    "private-group" -> "Private message in a group, moved to Private"
+    "private-missed-call" -> "Private missed call, moved to Private"
+    "private-activity" -> "Private activity, moved to Private"
+    "private-summary" -> "Private summary, removed from the shade"
+    "summary-kept" -> "Private summary, left in the shade"
+    "summary-tucked" -> "Summary line, removed from the shade"
+    "summary" -> "Summary line, left alone"
+    "allowed" -> "From an allowed app"
+    "reminder" -> "An alarm or reminder"
+    "guard-off" -> "Guard off, left alone"
+    "tucked" -> "Moved to the Quiet box"
+    "silenced" -> "Left in the shade with no sound"
+    "call" -> "A call, left alone"
+    "ongoing" -> "Ongoing notification, left alone"
+    else -> reason.replace('-', ' ')
 }
-
-private val MarkSize = 32.dp
 
 @Composable
 fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
@@ -131,27 +135,24 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                     }
                     Hairline(Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 8.dp))
                     if (log != null && log.isEmpty()) {
-                        Empty(
-                            "Nothing recorded",
-                            if (settings.debugLogging) "Ask someone to message you, then look here." else "Turn recording on, then ask someone to message you.",
+                        Note(
+                            if (settings.debugLogging) "Nothing recorded yet" else "Turn recording on to start",
+                            Modifier.padding(horizontal = Side, vertical = 12.dp),
                         )
                     }
                 }
                 items(log?.size ?: 0, key = { log!![it].id }) { i ->
                     val e = log!![i]
-                    Row(Modifier.fillMaxWidth().pressable { go(Routes.entry(e.id)) }.padding(horizontal = Side, vertical = 12.dp)) {
-                        Mark(e.reason)
-                        Column(Modifier.weight(1f).padding(start = Lanes.Single - Side - MarkSize)) {
-                            Text(
-                                e.raw.title ?: "No title",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = board.ink,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Note(e.reason, color = board.ink)
-                            Time("${appLabel(e.raw.packageName)}, ${whenLabel(e.time)}", Modifier.padding(top = 2.dp))
-                        }
+                    Column(Modifier.fillMaxWidth().pressable { go(Routes.entry(e.id)) }.padding(horizontal = Side, vertical = 12.dp)) {
+                        Text(
+                            e.raw.title ?: "No title",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = board.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Note(whatHappened(e.reason), color = board.ink)
+                        Time("${appLabel(e.raw.packageName)}, ${whenLabel(e.time)}", Modifier.padding(top = 4.dp))
                     }
                 }
             }
@@ -179,12 +180,9 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
         }
         if (entry == null) return@Column
         ScreenTitle(appLabel(entry.raw.packageName))
-        Row(Modifier.padding(horizontal = Side, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Mark(entry.reason)
-            Column(Modifier.padding(start = Lanes.Single - Side - MarkSize)) {
-                Note(entry.reason, color = board.ink)
-                Time(whenLabel(entry.time))
-            }
+        Column(Modifier.padding(horizontal = Side, vertical = 12.dp)) {
+            Note(whatHappened(entry.reason), color = board.ink)
+            Time(whenLabel(entry.time), Modifier.padding(top = 4.dp))
         }
         LayoutBox(
             Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(start = Side, end = Side, bottom = 12.dp)
@@ -192,7 +190,7 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
                 .verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(16.dp),
         ) {
             SelectionContainer {
-                Text(RawJson.encode(entry.raw), fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp, color = board.ink)
+                Text(RawJson.encode(entry.raw), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = board.ink)
             }
         }
     }

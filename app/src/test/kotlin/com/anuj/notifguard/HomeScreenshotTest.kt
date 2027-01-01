@@ -74,6 +74,8 @@ class HomeScreenshotTest {
         compose.launch(graph)
         compose.tap("Set it up", scroll = true)
         compose.shot("setup-4-granted")
+        compose.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 150.dp.toPx()), 2000) }
+        compose.shot("setup-7-granted-scrolled")
     }
 
     @Test fun quiet() {
@@ -139,6 +141,9 @@ class HomeScreenshotTest {
         compose.shot("settings-3-apps")
         compose.tap("PhonePe")
         compose.tap("WhatsApp")
+        // Back and in again: the allowed ones are sorted to the top when the page opens.
+        compose.tapLabel("Back")
+        compose.tap("Allowed apps", scroll = true)
         compose.shot("settings-6-apps-allowed")
     }
 

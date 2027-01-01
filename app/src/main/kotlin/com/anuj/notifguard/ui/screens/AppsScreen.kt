@@ -27,11 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.InstalledApp
 import com.anuj.notifguard.ui.components.Field
+import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
@@ -45,9 +46,10 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
-    // Order is fixed on entry so a row doesn't jump away from the finger that switched it.
-    val apps = remember { graph.access.launchableApps().sortedBy { it.packageName !in settings.allowedPackages } }
-    val shown = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
+    val apps = remember { graph.access.launchableApps() }
+    // Sorted on entry and on a new search only, so a row doesn't jump away from the finger that switched it.
+    val pinned = remember(query) { settings.allowedPackages }
+    val (first, rest) = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.partition { it.packageName in pinned }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(back)
         LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -55,29 +57,37 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
                 ScreenTitle("Allowed apps")
                 Note(allowedLine(settings.allowedPackages.size), Modifier.padding(horizontal = Side, vertical = 8.dp))
                 Field(query, { query = it }, "Search apps", Modifier.padding(horizontal = Side, vertical = 8.dp))
-                if (shown.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
+                if (first.isEmpty() && rest.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
             }
-            items(shown, key = { it.packageName }) { app ->
-                val on = app.packageName in settings.allowedPackages
-                AppRow(app.label, on) {
-                    scope.launch {
-                        graph.repository.updateSettings { s ->
-                            s.copy(allowedPackages = if (on) s.allowedPackages - app.packageName else s.allowedPackages + app.packageName)
+            fun rows(heading: String?, apps: List<InstalledApp>) {
+                if (heading != null) item(key = heading) {
+                    Heading(heading, Modifier.padding(start = Side, end = Side, top = 32.dp, bottom = 8.dp))
+                }
+                items(apps, key = { it.packageName }) { app ->
+                    val on = app.packageName in settings.allowedPackages
+                    AppRow(app.label, on) {
+                        scope.launch {
+                            graph.repository.updateSettings { s ->
+                                s.copy(allowedPackages = if (on) s.allowedPackages - app.packageName else s.allowedPackages + app.packageName)
+                            }
                         }
                     }
                 }
             }
+            rows("Allowed".takeIf { first.isNotEmpty() }, first)
+            // "Else" only makes sense under the first group.
+            rows("Everything else".takeIf { first.isNotEmpty() && rest.isNotEmpty() }, rest)
         }
     }
 }
 
+/** The three are about as long, so the rows below don't move when the count changes. */
 private fun allowedLine(count: Int) = when (count) {
-    0 -> "No app gets through yet. Tap the ones that may make their usual sound while the guard is on."
-    1 -> "1 app makes its usual sound while the guard is on. The rest stay quiet."
-    else -> "$count apps make their usual sound while the guard is on. The rest stay quiet."
+    0 -> "No app makes its usual sound while the guard is on."
+    1 -> "1 app makes its usual sound while the guard is on."
+    else -> "$count apps make their usual sound while the guard is on."
 }
 
-/** An app that gets through has a cord in from the edge, like a person. The rest are small and step back. */
 @Composable
 private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -89,15 +99,15 @@ private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
                 toggle()
             }
             .heightIn(min = 56.dp)
-            .padding(start = Side),
+            .padding(horizontal = Side),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             name,
             Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 16.dp),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (allowed) FontWeight.Bold else FontWeight.Medium),
-            color = if (allowed) LocalBoard.current.ink else LocalBoard.current.sub,
+            style = if (allowed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+            color = LocalBoard.current.ink,
         )
-        SocketCheck(allowed, size = 28.dp)
+        if (allowed) SocketCheck(true, size = 28.dp)
     }
 }

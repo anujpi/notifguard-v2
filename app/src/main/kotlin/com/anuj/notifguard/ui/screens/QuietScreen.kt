@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,14 +32,11 @@ import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Confirm
-import com.anuj.notifguard.ui.components.Empty
-import com.anuj.notifguard.ui.components.Lanes
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.pressable
@@ -68,8 +66,8 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
             LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     ScreenTitle("Quiet box")
-                    if (chats.isNotEmpty()) Note("These arrived without a sound.", Modifier.padding(start = Side, end = Side, top = 8.dp, bottom = 12.dp))
-                    if (stored != null && chats.isEmpty()) Empty("Nothing here", "Messages from everyone else wait here, without a sound.")
+                    if (chats.isNotEmpty()) Note("These arrived without a sound.", Modifier.padding(start = Side, end = Side, top = 8.dp, bottom = 20.dp))
+                    if (stored != null && chats.isEmpty()) Note("Nothing from everyone else yet", Modifier.padding(horizontal = Side, vertical = 20.dp))
                 }
                 items(chats.size, key = { chats[it].first.toString() }) { i ->
                     val (key, messages) = chats[i]
@@ -93,35 +91,36 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
     }
 }
 
-/** A chat with an empty socket beside it: nothing of theirs is plugged in. */
 @Composable
 private fun QuietChat(title: String, app: String, messages: List<StoredMessage>, open: Boolean, toggle: () -> Unit, openChat: () -> Unit) {
     val board = LocalBoard.current
-    Row(
+    val large = LocalDensity.current.fontScale > 1.15f
+    val time = stamp(messages.first().time)
+    Column(
         Modifier
             .fillMaxWidth()
             .pressable(label = if (open) "Show less" else "Show more", onClick = toggle)
             .animateContentSize(moving(spring(0.9f, 500f)))
-            .padding(start = Side, end = Side, top = 12.dp, bottom = 12.dp),
+            .padding(horizontal = Side, vertical = 12.dp),
     ) {
-        SocketMark(32.dp, Modifier.padding(top = 2.dp))
-        Column(Modifier.weight(1f).padding(start = Lanes.Single - Side - 32.dp)) {
-            Row {
-                NameText(title, Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.titleLarge, maxLines = 2)
-                Time(stamp(messages.first().time), Modifier.padding(start = 12.dp).alignByBaseline())
-            }
-            (if (open) messages else messages.take(1)).asReversed().forEach { m ->
-                Text(
-                    if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = board.ink,
-                    maxLines = if (open) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Time(if (messages.size > 1) "$app, ${messages.size} messages" else app, Modifier.padding(top = 4.dp))
-            if (open) PlateButton("Open chat", Modifier.padding(top = 12.dp), ButtonTone.LINE, onClick = openChat)
+        Row {
+            NameText(title, Modifier.weight(1f).alignByBaseline(), MaterialTheme.typography.titleLarge)
+            if (!large) Time(time, Modifier.padding(start = 12.dp).alignByBaseline())
         }
+        if (large) Time(time)
+        (if (open) messages else messages.take(1)).asReversed().forEach { m ->
+            Text(
+                if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
+                Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyLarge,
+                color = board.ink,
+                maxLines = if (open) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        // "Swiggy" under Swiggy says nothing.
+        val from = listOfNotNull(app.takeIf { it != title }, "${messages.size} messages".takeIf { messages.size > 1 })
+        if (from.isNotEmpty()) Time(from.joinToString(), Modifier.padding(top = 4.dp))
+        if (open) PlateButton("Open chat", Modifier.padding(top = 12.dp), ButtonTone.LINE, onClick = openChat)
     }
 }
