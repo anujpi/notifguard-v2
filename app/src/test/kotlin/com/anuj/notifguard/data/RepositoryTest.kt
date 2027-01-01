@@ -138,6 +138,10 @@ class RepositoryTest {
         assertTrue(repository.locked.value)
         assertTrue(repository.contacts.value.isEmpty())
         assertEquals(0L, repository.saveContact(PRIYA))
+        // Bringing people back from a file says so too, and leaves the settings.
+        val settings = repository.settings.value
+        assertTrue(runCatching { repository.bringBack(Backup(listOf(PRIYA), settings.copy(bannersOn = false))) }.isFailure)
+        assertEquals(settings, repository.settings.value)
         val seen = MutableStateFlow<List<StoredMessage>?>(null)
         val reading = launch(Dispatchers.Default) { repository.messages(Box.INBOX).collect { seen.value = it } }
         assertTrue(withTimeout(5_000) { seen.first { it != null } }!!.isEmpty())

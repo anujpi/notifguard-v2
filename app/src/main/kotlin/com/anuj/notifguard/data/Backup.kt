@@ -140,7 +140,7 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             here.remove(old)
             var next = filed.at(now).copy(id = old?.id ?: 0, upUntil = filed.upUntil?.takeIf { it > now })
             if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups)
-            saveContact(next)
+            check(saveContact(next) != 0L) { "Nothing can be saved now" }
         }
         // How this phone stands is its own: setup, hints already seen, and whether the guard is on.
         updateSettings { phone ->
