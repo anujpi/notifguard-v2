@@ -301,14 +301,16 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val board = LocalBoard.current
-    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val chosen = options.indexOfFirst { it.first == selected }
+    val index = chosen.coerceAtLeast(0)
     val at by animateFloatAsState(index.toFloat(), moving(spring(0.85f, 700f)), label = "segment")
     Row(
         modifier.fillMaxWidth().height(IntrinsicSize.Min).background(board.low, PlateShape).selectableGroup()
             .drawBehind {
                 val w = size.width / options.size
                 val gap = 4.dp.toPx()
-                drawRoundRect(board.ink, Offset(w * at + gap, gap), Size(w - gap * 2, size.height - gap * 2), CornerRadius(5.dp.toPx()))
+                // None of these when the choice is in another row of them.
+                if (chosen >= 0) drawRoundRect(board.ink, Offset(w * at + gap, gap), Size(w - gap * 2, size.height - gap * 2), CornerRadius(5.dp.toPx()))
             },
     ) {
         options.forEach { (value, label) ->

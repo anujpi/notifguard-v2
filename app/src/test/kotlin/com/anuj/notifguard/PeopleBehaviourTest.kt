@@ -21,6 +21,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onLast
 import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.ui.screens.firstGrapheme
@@ -258,13 +260,19 @@ class PeopleBehaviourTest {
     }
 
     @Test fun `a private contact's animation is one line away`() {
-        compose.launch(Demo.graph(), FakeVault(succeeds = true))
+        val graph = Demo.graph()
+        compose.launch(graph, FakeVault(succeeds = true))
         compose.tapLabel("Open private messages", scroll = true)
         compose.tap("Edit")
         compose.onNodeWithText("On your screen").assert(says("Collapsed") and hasText("Plug in"))
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.tap("On your screen", scroll = true)
-        listOf("Pluck", "Draw", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Pluck", "Draw", "Marble", "Cat", "Sloth", "Play it at the top").forEach { compose.onNodeWithText(it).assertExists() }
+        compose.tap("Sloth", scroll = true)
+        compose.tap("Play it at the top", scroll = true)
+        val shown = graph.shown.last() as Banner.Private
+        assertEquals(PrivateStyle.SLOTH, shown.contact.privateStyle)
+        assertTrue(shown.sample)
         compose.tap("When they write", scroll = true)
         compose.onNodeWithText("Never a sound, only vibration.").assertExists()
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()

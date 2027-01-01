@@ -46,6 +46,7 @@ class Stage(
             PrivateStyle.AFTERGLOW -> plugIn.prepare()
             PrivateStyle.HEARTBEAT -> pluck
             PrivateStyle.STARDUST -> draw
+            PrivateStyle.MARBLE, PrivateStyle.CAT, PrivateStyle.SLOTH -> Unit
         }
     }
 

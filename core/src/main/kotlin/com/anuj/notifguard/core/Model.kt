@@ -91,7 +91,7 @@ data class Handle(val packageName: String?, val type: HandleType, val value: Str
 @Serializable enum class Aura { EMBER, ROSE, GOLD, JADE, OCEAN, ORCHID, ICE, LIME }
 @Serializable enum class PingSound { DEFAULT, SOFT, BELL, NONE }
 @Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
-@Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST }
+@Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST, MARBLE, CAT, SLOTH }
 
 /** How a picked person's or group's banner arrives. */
 @Serializable enum class BannerStyle { MARBLE, CAT, SLOTH }

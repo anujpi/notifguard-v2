@@ -288,11 +288,14 @@ private fun Form(
                         Column(Modifier.padding(horizontal = Side)) {
                             val frame = Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp)
                             if (private) {
-                                Segmented(
-                                    PrivateStyle.entries.map { it to styleName(it) },
-                                    draft.privateStyle,
-                                    { change(draft.copy(privateStyle = it)) },
-                                )
+                                PrivateStyle.entries.chunked(3).forEachIndexed { i, row ->
+                                    Segmented(
+                                        row.map { it to styleName(it) },
+                                        draft.privateStyle,
+                                        { change(draft.copy(privateStyle = it)) },
+                                        Modifier.padding(top = if (i == 0) 0.dp else 8.dp),
+                                    )
+                                }
                                 preview(draft.privateStyle, draft.aura, draft.symbol, frame)
                             } else {
                                 Segmented(
@@ -306,7 +309,7 @@ private fun Form(
                             PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
                                 if (graph.banners.canDraw) {
                                     val reveal = graph.repository.settings.value.privateReveal
-                                    graph.banners.show(if (private) Banner.Private(draft, SAMPLE, 1, reveal) {} else sample(draft))
+                                    graph.banners.show(if (private) Banner.Private(draft, SAMPLE, 1, reveal, sample = true) {} else sample(draft))
                                 } else {
                                     runCatching { context.startActivity(graph.access.overlayIntent()) }
                                 }
@@ -499,6 +502,9 @@ private fun styleName(s: PrivateStyle) = when (s) {
     PrivateStyle.AFTERGLOW -> "Plug in"
     PrivateStyle.HEARTBEAT -> "Pluck"
     PrivateStyle.STARDUST -> "Draw"
+    PrivateStyle.MARBLE -> "Marble"
+    PrivateStyle.CAT -> "Cat"
+    PrivateStyle.SLOTH -> "Sloth"
 }
 
 private fun styleName(s: BannerStyle) = when (s) {

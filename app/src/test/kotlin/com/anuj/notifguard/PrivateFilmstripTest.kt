@@ -21,6 +21,7 @@ import com.anuj.notifguard.ui.theme.cord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,6 +46,28 @@ class PrivateFilmstripTest {
     @Test fun drawFlower() = strips("draw-flower", PrivateStyle.STARDUST, Aura.ROSE, "\uD83C\uDF38")
 
     @Test fun drawStar() = strips("draw-star", PrivateStyle.STARDUST, Aura.LIME, "\u2B50")
+
+    @Test fun marble() = strips("lone-marble", PrivateStyle.MARBLE, Aura.ROSE, null)
+    @Test fun cat() = strips("lone-cat", PrivateStyle.CAT, Aura.GOLD, null)
+    @Test fun sloth() = strips("lone-sloth", PrivateStyle.SLOTH, Aura.OCEAN, null)
+
+    /** The window that stays behind is 96 dp wide and [Stage.restHeight] tall; anything outside would be cut off. */
+    @Test fun whatRestsFitsTheWindowThatStays() {
+        val px = 2f
+        val w = (384 * px).toInt()
+        val h = (250 * px).toInt()
+        for (style in PrivateStyle.entries) {
+            val stage = Stage.preview(w.toFloat())
+            stage.prepare(style)
+            val shot = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            CanvasDrawScope().draw(Density(px), LayoutDirection.Ltr, ComposeCanvas(shot.asImageBitmap()), Size(w.toFloat(), h.toFloat())) {
+                drawPrivate(style, 1f, stage, Aura.ROSE.cord)
+            }
+            for (y in 0 until h) for (x in 0 until w) if (android.graphics.Color.alpha(shot.getPixel(x, y)) > 8) {
+                assertTrue("$style at $x, $y", kotlin.math.abs(x - w / 2) <= 48 * px && y <= stage.restHeight)
+            }
+        }
+    }
 
     /** Every offered symbol and three typed ones, as they stay by the camera: at phone size and large. */
     @Test fun drawRest() {

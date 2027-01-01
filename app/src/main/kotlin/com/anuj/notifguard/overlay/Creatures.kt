@@ -128,11 +128,16 @@ internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Fl
         scale(up, up, Offset.Zero)
     }) {
         withTransform({ translate(-x, -top) }) { outside { oval(Color.White, x, top, 7.9f, 6.5f) } }
-        oval(k.shade, 0f, 0.5f, 6.6f, 5.4f)
-        oval(k.base, -0.2f, -0.2f, 6.2f, 4.8f)
-        stroke(k.shade, -1.9f, 1.4f, -1.9f, 3.9f, 1.1f)
-        stroke(k.shade, 1.7f, 1.4f, 1.7f, 3.9f, 1.1f)
+        drawPaw(k)
     }
+}
+
+/** One front paw over an edge at y = 0. */
+internal fun DrawScope.drawPaw(k: CordColors) {
+    oval(k.shade, 0f, 0.5f, 6.6f, 5.4f)
+    oval(k.base, -0.2f, -0.2f, 6.2f, 4.8f)
+    stroke(k.shade, -1.9f, 1.4f, -1.9f, 3.9f, 1.1f)
+    stroke(k.shade, 1.7f, 1.4f, 1.7f, 3.9f, 1.1f)
 }
 
 /** Three claws over the plate's lower edge; off it ([edge] false) they have a white edge all round. */

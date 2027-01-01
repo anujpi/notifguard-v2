@@ -14,6 +14,9 @@ fun DrawScope.drawPrivate(style: PrivateStyle, progress: Float, stage: Stage, co
     PrivateStyle.AFTERGLOW -> drawPlugIn(progress, stage, colors)
     PrivateStyle.HEARTBEAT -> drawPluck(progress, stage, colors)
     PrivateStyle.STARDUST -> drawDraw(progress, stage, colors)
+    PrivateStyle.MARBLE -> drawLoneMarble(progress * style.durationMillis, stage, colors)
+    PrivateStyle.CAT -> drawLoneCat(progress * style.durationMillis, stage, colors)
+    PrivateStyle.SLOTH -> drawLoneSloth(progress * style.durationMillis, stage, colors)
 }
 
 val PrivateStyle.durationMillis: Int
@@ -21,6 +24,9 @@ val PrivateStyle.durationMillis: Int
         PrivateStyle.AFTERGLOW -> 1500
         PrivateStyle.HEARTBEAT -> 1200
         PrivateStyle.STARDUST -> 1600
+        PrivateStyle.MARBLE -> LONE_MARBLE
+        PrivateStyle.CAT -> LONE_CAT
+        PrivateStyle.SLOTH -> LONE_SLOTH
     }
 
 /** How strongly the system lets the animation show over another app: less than full from Android 12. */

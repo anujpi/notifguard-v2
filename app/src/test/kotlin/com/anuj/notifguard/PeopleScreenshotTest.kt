@@ -86,6 +86,10 @@ class PeopleScreenshotTest {
         compose.shot("editor-8-private")
         compose.tap("On your screen", scroll = true)
         compose.shot("editor-9-private-animation")
+        compose.tap("Cat", scroll = true)
+        compose.mainClock.advanceTimeBy(3_500)
+        compose.onNodeWithText("Play it at the top").performScrollTo()
+        compose.shot("editor-11-private-cat")
     }
 
     @Test fun editorAnimation() {

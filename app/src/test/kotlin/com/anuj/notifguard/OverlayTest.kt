@@ -18,6 +18,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.overlay.Banner
@@ -47,7 +48,7 @@ private fun person(id: Long, text: String = "hi", onOpen: () -> Unit = {}) =
     Banner.Person(Contact(id, "P$id"), "WhatsApp", text, onOpen)
 
 private fun secret(reveal: PrivateReveal, onOpen: () -> Unit = {}, count: Int = 1) =
-    Banner.Private(Contact(99, "Hidden Name", tier = Tier.PRIVATE), "the secret text", count, reveal, onOpen)
+    Banner.Private(Contact(99, "Hidden Name", tier = Tier.PRIVATE), "the secret text", count, reveal, onOpen = onOpen)
 
 class BannerQueueTest {
     private val queue = BannerQueue()
@@ -332,6 +333,19 @@ class OverlayWindowTest {
             presenter.show(styled(1, BannerStyle.SLOTH, sample = true))
             idle()
             assertEquals(2, views().size)
+        }
+    }
+
+    @Test
+    fun everyPrivateAnimationIsSecureEndsAndLeaves() {
+        ShadowSettings.setCanDrawOverlays(true)
+        for (style in PrivateStyle.entries) {
+            val contact = Contact(50L + style.ordinal, "Hidden Name", tier = Tier.PRIVATE, privateStyle = style)
+            presenter.show(Banner.Private(contact, "the secret text", 1, PrivateReveal.TAP_TO_PEEK) {})
+            idle()
+            assertEquals("$style", 2, views().size)
+            assertTrue("$style", views().all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+            assertTrue("$style", goesWithin(13_000))
         }
     }
 

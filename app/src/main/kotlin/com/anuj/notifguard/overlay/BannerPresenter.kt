@@ -36,6 +36,7 @@ sealed interface Banner {
         val text: String,
         val count: Int,
         val reveal: PrivateReveal,
+        override val sample: Boolean = false,
         override val onOpen: () -> Unit,
     ) : Banner
 }

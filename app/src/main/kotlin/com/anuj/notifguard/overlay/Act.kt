@@ -169,7 +169,7 @@ private fun resting(group: Boolean, rear: Boolean) = when {
 // Springs as functions of time, so any moment of an animation can be drawn without playing up to it.
 
 /** 0 to 1 and over, settling: [damping] below 1. */
-private fun spring(ms: Float, damping: Float, stiffness: Float): Float {
+internal fun spring(ms: Float, damping: Float, stiffness: Float): Float {
     if (ms <= 0) return 0f
     val s = ms / 1000
     val w = sqrt(stiffness)
@@ -178,18 +178,18 @@ private fun spring(ms: Float, damping: Float, stiffness: Float): Float {
 }
 
 /** One knock, dying away. */
-private fun kick(ms: Float, damping: Float, stiffness: Float): Float {
+internal fun kick(ms: Float, damping: Float, stiffness: Float): Float {
     if (ms <= 0) return 0f
     val s = ms / 1000
     val w = sqrt(stiffness)
     return exp(-damping * w * s) * sin(w * sqrt(1 - damping * damping) * s)
 }
 
-private fun smooth(k: Float) = k * k * (3 - 2 * k)
+internal fun smooth(k: Float) = k * k * (3 - 2 * k)
 private fun out(k: Float) = 1 - (1 - k) * (1 - k)
 
 /** 1, and for a moment after [at] down to 0 and back: an eyelid. */
-private fun blink(t: Float, at: Float, millis: Float): Float {
+internal fun blink(t: Float, at: Float, millis: Float): Float {
     val k = t.span(at, at + millis)
     return if (k <= 0 || k >= 1) 1f else kotlin.math.abs(2 * k - 1)
 }
