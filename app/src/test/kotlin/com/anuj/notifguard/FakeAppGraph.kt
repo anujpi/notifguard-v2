@@ -14,9 +14,11 @@ import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawMessage
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.RawPerson
+import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.DebugEntry
+import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
@@ -56,7 +58,7 @@ class FakeRepository : GuardRepository {
     override fun seenSenders(): Flow<List<SeenSender>> = seen.asStateFlow()
     override suspend fun recordSeen(sender: SeenSender) = seen.update { it + sender }
     override fun debugLog(): Flow<List<DebugEntry>> = log.asStateFlow()
-    override suspend fun logRaw(raw: RawNotification, reason: String) =
+    override suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen?) =
         log.update { it + DebugEntry(it.size + 1L, System.currentTimeMillis(), raw, reason) }
     override suspend fun clearDebugLog() = log.update { emptyList() }
 }
@@ -183,7 +185,7 @@ object Demo {
         messages = listOf(RawMessage("bro are you coming", ago(4), RawPerson("Rahul Sharma"))),
     )
     val log = listOf(
-        DebugEntry(1, ago(4), raw, "picked-direct"),
+        DebugEntry(1, ago(4), raw, "picked-direct", Sample("DIRECT", "Rahul Sharma", raw = raw)),
         DebugEntry(2, ago(19), raw.copy(key = "2", title = "College Gang 🎓: Sneha Iyer", conversationTitle = "College Gang 🎓", isGroupConversation = true), "picked-group"),
         DebugEntry(3, ago(200), raw.copy(key = "3", packageName = "in.swiggy.android", title = "Flat 50% off till midnight", messages = emptyList()), "silenced"),
         DebugEntry(4, ago(8), raw.copy(key = "4", title = PRIVATE_NAME), "secret-entry"),

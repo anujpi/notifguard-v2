@@ -6,6 +6,9 @@ import androidx.room.withTransaction
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
+import com.anuj.notifguard.core.Expect
+import com.anuj.notifguard.core.Pseudonyms
+import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
@@ -38,7 +41,7 @@ private class MessagePayload(val group: String?, val sender: String, val text: S
 private class SeenPayload(val packageName: String, val name: String, val isGroup: Boolean, val handles: List<Handle>)
 
 @Serializable
-private class DebugPayload(val raw: RawNotification, val reason: String)
+private class DebugPayload(val raw: RawNotification, val reason: String, val sample: Sample? = null)
 
 private val json = Json {
     ignoreUnknownKeys = true
@@ -228,12 +231,14 @@ class RoomGuardRepository(
     override fun debugLog(): Flow<List<DebugEntry>> = dao.debug().map { rows ->
         rows.mapNotNull { row ->
             val entry = open(DebugPayload.serializer(), row.data) ?: return@mapNotNull null
-            DebugEntry(row.id, row.time, entry.raw, entry.reason)
+            DebugEntry(row.id, row.time, entry.raw, entry.reason, entry.sample)
         }
     }.flowOn(Dispatchers.Default)
 
-    override suspend fun logRaw(raw: RawNotification, reason: String) {
-        val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason))
+    override suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen?) {
+        // Should the copy ever fail to build, the entry itself is still worth having.
+        val sample = seen?.let { runCatching { shareable(it, reason) }.getOrNull() }
+        val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason, sample))
         db.withTransaction {
             dao.insertDebug(DebugRow(time = System.currentTimeMillis(), data = data))
             dao.trimDebug(DEBUG_CAP)
@@ -241,6 +246,10 @@ class RoomGuardRepository(
     }
 
     override suspend fun clearDebugLog() = dao.clearDebug()
+
+    private fun shareable(seen: Seen, told: String) = Pseudonyms(crypto::fingerprint).sample(
+        seen.raw, seen.contacts, seen.settings, seen.replay, seen.active, Expect.of(seen.decision), told,
+    )
 
     /** Every way a contact can be written down, for matching what is already stored. */
     private class Names(private val contact: Contact) {

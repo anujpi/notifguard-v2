@@ -25,6 +25,7 @@ import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.overlay.Banner
@@ -180,9 +181,13 @@ class GuardProcessor(
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
         val frame = if (logs && decision.showBanner) banners.takeFirstFrame() else null
+        // Only a summary line is judged by the rest of the shade, which has then been read already.
+        val others = if (logs && raw.isGroupSummary) active.toList() else emptyList()
         val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
         fun log(outcome: String) {
-            if (logs) writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome) }
+            if (!logs) return
+            val seen = Seen(raw, contacts, settings, replay, others, decision)
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome, seen) }
         }
         val unseen = when {
             !decision.showBanner || frame != null -> ""
