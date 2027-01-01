@@ -100,6 +100,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Handle
@@ -110,6 +111,7 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.BannerPreview
 import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.service.waveform
 import com.anuj.notifguard.ui.PrivatePreview
@@ -282,25 +284,31 @@ private fun Form(
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
-                    if (private) {
-                        Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(styleName(draft.privateStyle)) }) {
-                            Column(Modifier.padding(horizontal = Side)) {
+                    Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(if (private) styleName(draft.privateStyle) else styleName(draft.bannerStyle)) }) {
+                        Column(Modifier.padding(horizontal = Side)) {
+                            val frame = Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp)
+                            if (private) {
                                 Segmented(
                                     PrivateStyle.entries.map { it to styleName(it) },
                                     draft.privateStyle,
                                     { change(draft.copy(privateStyle = it)) },
                                 )
-                                preview(
-                                    draft.privateStyle, draft.aura, draft.symbol,
-                                    Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
+                                preview(draft.privateStyle, draft.aura, draft.symbol, frame)
+                            } else {
+                                Segmented(
+                                    BannerStyle.entries.map { it to styleName(it) },
+                                    draft.bannerStyle,
+                                    { change(draft.copy(bannerStyle = it)) },
                                 )
-                                PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
-                                    if (graph.banners.canDraw) {
-                                        val reveal = graph.repository.settings.value.privateReveal
-                                        graph.banners.show(Banner.Private(draft, "This is how a message will arrive.", 1, reveal) {})
-                                    } else {
-                                        runCatching { context.startActivity(graph.access.overlayIntent()) }
-                                    }
+                                BannerPreview(sample(draft), frame)
+                                Note("More messages within a few minutes get a short version.", Modifier.padding(bottom = 12.dp))
+                            }
+                            PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
+                                if (graph.banners.canDraw) {
+                                    val reveal = graph.repository.settings.value.privateReveal
+                                    graph.banners.show(if (private) Banner.Private(draft, SAMPLE, 1, reveal) {} else sample(draft))
+                                } else {
+                                    runCatching { context.startActivity(graph.access.overlayIntent()) }
                                 }
                             }
                         }
@@ -491,6 +499,23 @@ private fun styleName(s: PrivateStyle) = when (s) {
     PrivateStyle.AFTERGLOW -> "Plug in"
     PrivateStyle.HEARTBEAT -> "Pluck"
     PrivateStyle.STARDUST -> "Draw"
+}
+
+private fun styleName(s: BannerStyle) = when (s) {
+    BannerStyle.MARBLE -> "Marble"
+    BannerStyle.CAT -> "Cat"
+    BannerStyle.SLOTH -> "Sloth"
+}
+
+private const val SAMPLE = "This is how a message will arrive."
+
+/** What their banner will look like, whoever they turn out to be. */
+private fun sample(draft: Contact): Banner {
+    val group = draft.kind == ContactKind.GROUP
+    val name = draft.name.trim().ifEmpty { if (group) "Group" else "Name" }
+    val contact = draft.copy(name = name)
+    return if (group) Banner.Group(contact, name, "Someone", "WhatsApp", SAMPLE, {}, sample = true)
+    else Banner.Person(contact, "WhatsApp", SAMPLE, {}, sample = true)
 }
 
 @Composable

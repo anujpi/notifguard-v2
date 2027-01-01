@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import com.anuj.notifguard.core.BannerStyle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -268,6 +269,22 @@ class PeopleBehaviourTest {
         compose.onNodeWithText("Never a sound, only vibration.").assertExists()
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.onNodeWithText("Keep them hidden").assertExists()
+    }
+
+    @Test fun `a person's animation can be chosen, tried and is kept`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.tapLabel("Edit Aman")
+        compose.onNodeWithText("On your screen").assert(says("Collapsed") and hasText("Marble"))
+        compose.tap("On your screen", scroll = true)
+        compose.onNodeWithContentDescription("Preview").assertExists()
+        compose.tap("Cat", scroll = true)
+        compose.tap("Play it at the top", scroll = true)
+        val shown = graph.shown.last()
+        assertEquals(BannerStyle.CAT, shown.contact.bannerStyle)
+        assertTrue(shown.sample)
+        compose.tapLabel("Save")
+        assertEquals(BannerStyle.CAT, graph.repository.contacts.value.first { it.name == "Aman" }.bannerStyle)
     }
 
     @Test fun `a typed symbol keeps one whole emoji`() {
