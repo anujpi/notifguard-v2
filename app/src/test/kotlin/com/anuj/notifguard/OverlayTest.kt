@@ -96,6 +96,13 @@ class BannerQueueTest {
     }
 
     @Test
+    fun severalPrivatePeopleAllGetTheirTurn() {
+        (1L..8L).forEach { queue.offer(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(it, "S$it", tier = Tier.PRIVATE))) }
+        queue.offer(person(20))
+        assertEquals((2L..8L).toList(), queue.pending.map { it.banner.contact.id })
+    }
+
+    @Test
     fun privateCountsAccumulate() {
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK, count = 3))
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
@@ -402,5 +409,23 @@ class OverlayWindowTest {
         frames(16)
         at(MotionEvent.ACTION_MOVE, 0.9f)
         assertTrue(goesWithin(2_500))
+    }
+
+    @Test
+    fun theRehearsalIsNeverSeenOrTouchedAndGivesWay() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.warm(emptyList())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        val params = views().single().second
+        assertEquals(0f, params.alpha)
+        assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        presenter.show(person(1))
+        idle()
+        assertEquals(1f, views().single().second.alpha)
+        presenter.dismissAll()
+        // Once is enough.
+        presenter.warm(emptyList())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        assertEquals(0, views().size)
     }
 }

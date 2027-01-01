@@ -2,7 +2,7 @@ package com.anuj.notifguard.overlay
 
 /**
  * One banner on screen, the rest waiting. Another message from someone already in line updates
- * their entry instead of queuing; past [capacity] the newest waiting entry is replaced.
+ * their entry instead of queuing; past [capacity] the newest waiting entry is replaced, though never a private one.
  */
 class BannerQueue(private val capacity: Int = 5) {
     /** [id] stays the same across updates, so the UI changes in place. */
@@ -30,9 +30,8 @@ class BannerQueue(private val capacity: Int = 5) {
             shown == null -> current = entry(banner)
             waiting.size < capacity -> waiting.addLast(entry(banner))
             else -> {
-                // Her banner is never the one pushed out.
                 val victim = waiting.indexOfLast { it.banner !is Banner.Private }
-                if (victim >= 0) waiting[victim] = entry(banner)
+                if (victim >= 0) waiting[victim] = entry(banner) else if (banner is Banner.Private) waiting.addLast(entry(banner))
             }
         }
     }

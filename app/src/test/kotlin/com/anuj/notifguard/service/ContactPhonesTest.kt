@@ -91,6 +91,9 @@ class ContactPhonesTest {
         provider.numbers = listOf("+911111122222" to "11111 22222")
         app.contentResolver.notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
         shadowOf(android.os.Looper.getMainLooper()).idle()
+        // Meanwhile the old answer is given at once, so no message waits for it.
+        assertEquals(1, setOf(listOf("9876543210", "2223456789"), listOf("1111122222")).count { it == phones(link) })
+        repeat(200) { if (phones(link) != listOf("1111122222")) Thread.sleep(10) }
         assertEquals(listOf("1111122222"), phones(link))
     }
 

@@ -41,4 +41,7 @@ interface BannerPresenter {
     /** Safe from any thread. Queues behind the current banner; the same contact's banner is updated in place. */
     fun show(banner: Banner)
     fun dismissAll()
+
+    /** Does the slow first-time work of drawing banners for [contacts] before a message needs it. */
+    fun warm(contacts: List<Contact>) {}
 }

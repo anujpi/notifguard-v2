@@ -11,6 +11,7 @@ import com.anuj.notifguard.core.TextCleaner
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Finds the phone numbers behind a contact link. WhatsApp names its chats "...@lid", which holds no number,
@@ -19,6 +20,8 @@ import java.util.concurrent.TimeUnit
 class ContactPhones(private val context: Context) : (String) -> List<String> {
     private val known = ConcurrentHashMap<String, List<String>>()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "contact-phones").apply { isDaemon = true } }
+    private val refresher = Executors.newSingleThreadExecutor { Thread(it, "contact-refresh").apply { isDaemon = true } }
+    private val refreshing = AtomicBoolean()
     private var watching = false
 
     fun allowed(): Boolean =
@@ -64,20 +67,34 @@ class ContactPhones(private val context: Context) : (String) -> List<String> {
         }
     }
 
-    /** A number added or changed in Contacts counts from the next message. */
+    /**
+     * A number added or changed in Contacts counts within moments. Until it is read the old answer stands: messaging
+     * apps touch Contacts all day, and a message must not wait for that.
+     */
     private fun watch() {
         if (watching) return
         context.contentResolver.registerContentObserver(
             ContactsContract.AUTHORITY_URI, true,
             object : ContentObserver(null) {
-                override fun onChange(selfChange: Boolean) = known.clear()
+                override fun onChange(selfChange: Boolean) {
+                    // One look at the end covers a burst of changes.
+                    if (refreshing.compareAndSet(false, true)) refresher.execute(::refresh)
+                }
             },
         )
         watching = true
     }
 
+    private fun refresh() {
+        refreshing.set(false)
+        known.keys.toList().forEach { link ->
+            val contact = contactUri(link) ?: return@forEach
+            runCatching { read(contact) }.getOrNull()?.let { known[link] = it }
+        }
+    }
+
     private companion object {
-        const val LIMIT = 500
+        const val LIMIT = 200
         const val WAIT_MS = 1500L
     }
 }

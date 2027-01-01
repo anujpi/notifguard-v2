@@ -103,9 +103,9 @@ internal class Hang(reduced: Boolean) {
             fade.animateTo(1f, tween(220))
             return@coroutineScope
         }
-        launch { cord.animateTo(1f, tween(90, easing = easeIn)) }
+        launch { cord.animateTo(1f, tween(60, easing = easeIn)) }
         // The cord gets there first; the plate comes already hung on it.
-        delay(100)
+        delay(60)
         plate.snapTo(1f)
         launch { lift.animateTo(0f, spring(0.62f, 520f)) }
         delay(60)

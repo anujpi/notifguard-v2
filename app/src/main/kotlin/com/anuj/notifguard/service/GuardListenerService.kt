@@ -39,7 +39,11 @@ class GuardListenerService : NotificationListenerService() {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // With no screen lock there is no USER_PRESENT, only SCREEN_ON.
-            if (intent.action == Intent.ACTION_USER_PRESENT || !graph.isLocked()) graph.processor.unlocked()
+            if (intent.action == Intent.ACTION_USER_PRESENT || !graph.isLocked()) {
+                graph.processor.unlocked()
+                // In case the app started behind a dark screen.
+                graph.banners.warm(graph.repository.contacts.value)
+            }
         }
     }
     private var watchingScreen = false
@@ -56,7 +60,10 @@ class GuardListenerService : NotificationListenerService() {
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.
-            repository.contacts.collect { sweep() }
+            repository.contacts.collect {
+                sweep()
+                graph.banners.warm(it)
+            }
         }
     }
 
