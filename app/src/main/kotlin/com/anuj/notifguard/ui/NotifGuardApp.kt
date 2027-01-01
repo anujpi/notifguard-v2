@@ -1,5 +1,14 @@
 package com.anuj.notifguard.ui
 
+import com.anuj.notifguard.ui.components.Camera
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsetsSides
 import com.anuj.notifguard.ui.components.LocalAppIcons
 import com.anuj.notifguard.ui.components.AppIcons
 import com.anuj.notifguard.core.Tier
@@ -215,7 +224,9 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             popExitTransition = { if (reduced) ExitTransition.None else slideOutHorizontally(travel) { it * toward(targetState.route, initialState.route) } },
         ) {
             fun NavGraphBuilder.screen(path: String, content: @Composable (String?) -> Unit) = composable(path) { entry ->
-                Box(Modifier.fillMaxSize().background(GreenBoard.ground).then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) { content(entry.arguments?.getString("id")) }
+                Box(Modifier.fillMaxSize().background(GreenBoard.ground).clearOfSides().then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) {
+                    CompositionLocalProvider(LocalCamera provides pageCamera()) { content(entry.arguments?.getString("id")) }
+                }
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
@@ -225,7 +236,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             }
             composable(Routes.HOME) {
                 CompositionLocalProvider(LocalBoard provides home) {
-                    Box(Modifier.fillMaxSize().flood(home).aboveTabBar()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                    // The board floods from the camera over the whole screen; only what stands on it keeps off the sides.
+                    Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar()) {
+                        CompositionLocalProvider(LocalCamera provides pageCamera()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                    }
                 }
             }
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
@@ -288,8 +302,9 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .background(board.low)
+            .clearOfSides()
             .drawBehind {
-                drawRect(board.low)
                 val w = 40.dp.toPx()
                 drawRect(board.ink, Offset(size.width / tabs.size * (at + 0.5f) - w / 2, 0f), Size(w, 3.dp.toPx()))
             }
@@ -310,6 +325,25 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
             ) { Text(label, style = MaterialTheme.typography.titleMedium, color = if (on) board.ink else board.sub, maxLines = 1) }
         }
     }
+}
+
+/** The system bars and the camera's cut-out at the left and right, which a phone on its side has. */
+@Composable
+fun sideInsets(): WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+
+@Composable
+private fun Modifier.clearOfSides(): Modifier = windowInsetsPadding(sideInsets())
+
+/** The camera as a page kept clear of the sides sees it. With no hole at the top, cords come from the middle of the page. */
+@Composable
+private fun pageCamera(): Camera {
+    val camera = LocalCamera.current
+    val density = LocalDensity.current
+    val sides = sideInsets()
+    val left = sides.getLeft(density, LayoutDirection.Ltr)
+    val right = sides.getRight(density, LayoutDirection.Ltr)
+    val shift = with(density) { (if (camera.hole) left.toFloat() else (left + right) / 2f).toDp() }
+    return if (shift == 0.dp) camera else Camera(camera.x - shift, camera.y, camera.hole)
 }
 
 /** Paints the board. A new colour spreads from the camera, the way the cords come. */

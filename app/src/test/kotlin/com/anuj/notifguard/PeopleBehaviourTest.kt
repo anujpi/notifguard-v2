@@ -84,7 +84,7 @@ class PeopleBehaviourTest {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithContentDescription("Name").performTextInput("Dev")
+        compose.field("Name").performTextInput("Dev")
         // Save stays found as "Save", can't be pressed, and says what is missing, as does the chats section.
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a chat")).performClick()
         compose.onNodeWithText("Link a chat, so the guard knows it's them").assertIsDisplayed()
@@ -101,7 +101,7 @@ class PeopleBehaviourTest {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Edit Rahul")
-        compose.onNodeWithContentDescription("Name").performTextInput("x")
+        compose.field("Name").performTextInput("x")
         compose.tapLabel("Back")
         compose.onNodeWithText("Discard changes?").assertIsDisplayed()
         compose.tap("Discard")
@@ -130,7 +130,7 @@ class PeopleBehaviourTest {
         compose.launch(Demo.graph(), vault)
         compose.tapLabel("Open private messages", scroll = true)
         compose.tap("Edit")
-        compose.onNodeWithContentDescription("Name").assertExists()
+        compose.field("Name").assertExists()
         compose.tapLabel("Back")
         compose.tapLabel("Back")
         assertEquals(1, vault.prompts)
@@ -167,7 +167,7 @@ class PeopleBehaviourTest {
         compose.tap("Private")
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
-        compose.onNodeWithContentDescription("Name").performTextInput("Zoya")
+        compose.field("Name").performTextInput("Zoya")
         compose.tap("Type it in", scroll = true)
         compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Zoya K")
         compose.tap("Add")
@@ -239,13 +239,13 @@ class PeopleBehaviourTest {
     @Test fun `the button says why it can't save`() {
         compose.launch(Demo.graph())
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Add a name"))
-        compose.onNodeWithText("To save, add a name").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a recent chat, or add a name and a chat"))
+        compose.onNodeWithText("To save, link a recent chat, or add a name and a chat").assertIsDisplayed()
         compose.onNodeWithText("Type a name").assertIsDisplayed()
         compose.tapLabel("Back")
         compose.tapLabel("Edit Rahul")
         compose.onNodeWithContentDescription("Save").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Name").performTextInput("x")
+        compose.field("Name").performTextInput("x")
         compose.onNodeWithContentDescription("Save").assertIsEnabled()
     }
 

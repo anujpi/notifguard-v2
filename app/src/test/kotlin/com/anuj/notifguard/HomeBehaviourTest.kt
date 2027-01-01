@@ -80,7 +80,7 @@ class HomeBehaviourTest {
         compose.waitForIdle()
         assertEquals(listOf("key-3"), graph.opened)
         compose.tapLabel("Edit Rahul")
-        compose.onNodeWithContentDescription("Name").assertExists()
+        compose.field("Name").assertExists()
     }
 
     @Test fun `home claims no guard while Android is not listening`() {

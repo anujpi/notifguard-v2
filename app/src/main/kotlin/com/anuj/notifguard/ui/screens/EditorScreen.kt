@@ -1,5 +1,10 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.components.labelled
+import com.anuj.notifguard.ui.components.Unlearned
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -222,6 +227,7 @@ private fun Form(
     val private = draft.tier == Tier.PRIVATE
     val dirty = draft != original
     val problem = when {
+        draft.name.isBlank() && draft.handles.isEmpty() -> "Link a recent chat, or add a name and a chat"
         draft.name.isBlank() -> "Add a name"
         draft.handles.isEmpty() -> "Link a chat"
         else -> null
@@ -398,9 +404,11 @@ private fun Form(
             }
         }
 
-        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }) { senders ->
+        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }, { panel = Panel.MANUAL }) { senders ->
             val handles = (draft.handles + senders.flatMap { it.handles }).distinct()
-            change(draft.copy(handles = handles, name = draft.name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() }))
+            // Ticking a group makes this a group; the sheet only offers one where that leaves nothing behind.
+            val kind = if (senders.any { it.isGroup }) ContactKind.GROUP else draft.kind
+            change(draft.copy(kind = kind, handles = handles, name = draft.name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() }))
             panel = Panel.NONE
         }
         ManualSheet(graph, panel == Panel.MANUAL, { panel = Panel.NONE }) {
@@ -699,13 +707,16 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
     val focused by source.collectIsFocusedAsState()
     // A long name is cut to two lines with dots until he goes to type in it.
     val resting = !focused && name.isNotEmpty()
-    BasicTextField(
+    val focus = LocalFocusManager.current
+    Unlearned { BasicTextField(
         name,
-        onChange,
-        Modifier.fillMaxWidth().semantics { contentDescription = "Name" },
+        // One line of words that may wrap: Enter is Done, and a pasted line break is a space.
+        { typed -> if (typed.filterNot(::breaksLine) != name) onChange(typed.replace(LineBreaks, " ")) else if (typed != name) focus.clearFocus() },
+        Modifier.fillMaxWidth().labelled("Name", name),
         textStyle = style.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions { focus.clearFocus() },
         interactionSource = source,
         maxLines = if (resting) 2 else Int.MAX_VALUE,
         decorationBox = { inner ->
@@ -720,8 +731,12 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
                 if (resting) NameText(name, line.clearAndSetSemantics {}, style)
             }
         },
-    )
+    ) }
 }
+
+private val LineBreaks = Regex("[\\r\\n]+")
+
+private fun breaksLine(c: Char) = c == '\n' || c == '\r'
 
 private fun appName(packageName: String?) = packageName?.let(AppNames::label) ?: "Any app"
 
@@ -944,6 +959,8 @@ private fun vibrationName(v: PingVibration) = when (v) {
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+private const val SHOWN_APPS = 4
+
 @Composable
 private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, onAdd: (Handle) -> Unit) {
     var app by remember(visible) { mutableStateOf<String?>(AppNames.WHATSAPP) }
@@ -964,11 +981,14 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
             if (more) {
                 val apps = LocalInstalledApps.current
                 Field(query, { query = it }, "Search apps", Modifier.padding(vertical = 4.dp))
-                apps.filter { it.label.contains(query.trim(), ignoreCase = true) }.take(4).forEach {
+                val found = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
+                found.take(SHOWN_APPS).forEach {
                     Box(Modifier.fillMaxWidth().pressable { app = it.packageName; more = false }.padding(vertical = 14.dp)) {
                         Text(it.label, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
                     }
                 }
+                val more = found.size - SHOWN_APPS
+                if (more > 0) Note("$more more. Search by name to find yours.", Modifier.padding(vertical = 8.dp))
             }
             Spacer(Modifier.height(20.dp))
             Segmented(listOf(HandleType.NAME to "Name", HandleType.PHONE to "Number", HandleType.USERNAME to "Username"), type, { type = it; if (it == HandleType.PHONE) value = value.filterNot(Char::isLetter).trim() })

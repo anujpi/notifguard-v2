@@ -364,7 +364,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         if (originals.isNotEmpty()) add(
             StepSpec("Hide the originals", null) {
-                Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away.")
+                Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away. Android's Notification history, if on in your phone's settings, may still keep what they wrote.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     originals.forEach { app ->
                         PlateButton(AppNames.label(app), tone = ButtonTone.FLAT, glyph = if (app in visited) Glyph.CHECK else null) {

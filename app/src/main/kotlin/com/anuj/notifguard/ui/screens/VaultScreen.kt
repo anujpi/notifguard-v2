@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -156,7 +159,10 @@ private fun LockedDoor(
     }
     // Somebody's cord goes in under the cover. It is white, so it says nothing about whose.
     var cover by remember { mutableStateOf(Offset.Unspecified) }
-    Column(Modifier.fillMaxSize().background(board.ground).cordTo { cover }) {
+    // Where this page starts: its sides may be kept clear of the camera and the bar.
+    var page by remember { mutableStateOf(Offset.Zero) }
+    val door = { if (cover.isSpecified) cover - page else cover }
+    Column(Modifier.fillMaxSize().onGloballyPositioned { page = it.positionInRoot() }.background(board.ground).cordTo(door)) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 // Everything sits low, by the button, and the cord has the room above to come down in.
@@ -182,7 +188,8 @@ private fun LockedDoor(
                     Note(
                         if (possible) error ?: "Your fingerprint or PIN opens this."
                         else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
-                        Modifier.padding(top = 8.dp, bottom = 32.dp),
+                        // A failed unlock is said as it appears.
+                        Modifier.padding(top = 8.dp, bottom = 32.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }

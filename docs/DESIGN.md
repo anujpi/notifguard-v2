@@ -135,6 +135,7 @@ other backing: nothing may tint or dim the app behind.
   centred hole, cords come from the middle of the top edge.
 - Tab pages end at the bar, so nothing scrolls under it. Leave `TabBarSpace` under the last row. Other
   pages handle the navigation inset themselves (`navigationBarsPadding`).
+- On its side, pages and the tab bar keep clear of the cut-out and the buttons at left and right; the board and a sheet's scrim run under them.
 - A page that scrolls puts `coverStatusBar { pixels }` outside the scroll. Pages dissolve into it and into the tab bar
   over 16 dp; a page with its own fixed bar does the same.
 - Going into a page pulls it in from the right, going back lets it out. Tabs slide in the order of the bar.
@@ -186,7 +187,8 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
 **Editor.** What the guard needs is open; the rest is two closed lines.
 1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.
-3. "Chats that reach you as Rahul": the links, "Link a recent chat", "Type it in". With none linked this section says
+3. "Chats that reach you as Rahul": the links, "Link a recent chat", "Type it in". A person with nothing linked is offered groups too, and
+   ticking one makes it a group; with a chat linked, or for a private person, only people are listed. With none linked this section says
    "Link a chat, so the guard knows it's them", once. It is the only place that says it.
 4. A closed line "When they write", with the current choices as its value ("Phone's own, Double"). Opens in place to
    sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
@@ -312,6 +314,8 @@ a comma, or put it elsewhere.
 | Everyone else, choice 1 | Leave in the shade | Keep silently |
 | Everyone else, choice 2 | Move to the Quiet box | Tuck away |
 | Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in, and Settings says so. The editor's "Play it at the top" plays the chosen animation anyway) | Tap to peek |
+
+A field's label is spoken beside what is typed, never in place of it, and name fields ask the keyboard not to learn.
 
 Spoken labels stay as they are (tests and habits rely on them): "Guard", "Edit <name>", "Open private
 messages", "Add someone", "Inbox tab", "Back", "Name", "Close", "Private message".
