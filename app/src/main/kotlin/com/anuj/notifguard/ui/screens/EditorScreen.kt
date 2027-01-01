@@ -223,15 +223,21 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
 /** One more ping for what stayed unread, and after how long. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PingsAgain(draft: Contact, change: (Contact) -> Unit) {
+private fun PingsAgain(graph: AppGraph, draft: Contact, change: (Contact) -> Unit) {
     val after = draft.againAfter
-    ToggleRow("Ping again if I miss it", if (after == null) "Once more, if it is still unread" else "Once, about $after minutes later", after != null) {
+    val onTime = rememberAccess(graph).onTime
+    val context = LocalContext.current
+    ToggleRow("Ping again if I miss it", if (after == null) "Once more, if it is still unread" else "Once, ${if (onTime) "" else "about "}$after minutes later", after != null) {
         change(draft.copy(againAfter = if (it) 10 else null))
     }
     if (after != null) FlowRow(Modifier.padding(horizontal = Side).padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(5, 10, 30).forEach { m ->
             Chip("$m min", m == after, Modifier.semantics { contentDescription = "After $m minutes" }) { change(draft.copy(againAfter = m)) }
         }
+    }
+    if (after != null && !onTime) Column(Modifier.padding(start = Side - TextReach, end = Side, bottom = 12.dp)) {
+        Note("Can be a few minutes late while the phone sleeps.", Modifier.padding(start = TextReach))
+        PlateButton("Make it on time", tone = ButtonTone.TEXT) { runCatching { context.startActivity(graph.access.alarmsIntent()) } }
     }
 }
 
@@ -457,7 +463,7 @@ private fun Form(
                         ToggleRow("Ping me when they write in groups too", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     }
                     if (!private) {
-                        PingsAgain(draft, change)
+                        PingsAgain(graph, draft, change)
                         Nights(draft, change)
                     }
                     if (original.id != 0L) {

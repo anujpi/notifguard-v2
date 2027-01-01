@@ -11,6 +11,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -27,7 +28,7 @@ class AgainEditorTest {
         compose.tapLabel("Edit Rahul")
         compose.onNodeWithText("Once more, if it is still unread").performScrollTo()
         compose.tap("Ping again if I miss it", scroll = true)
-        compose.onNodeWithText("Once, about 10 minutes later").assertExists()
+        compose.onNodeWithText("Once, 10 minutes later").assertExists()
         compose.tapLabel("After 30 minutes", scroll = true)
         compose.onNodeWithText("Off at night").performScrollTo()
         compose.waitForIdle()
@@ -41,6 +42,27 @@ class AgainEditorTest {
     }
 
     @Test fun `it fits large text`() = choose(1.5f, "editor-14-again-large")
+
+    private fun late(fontScale: Float?, shot: String) {
+        graph.access.current = graph.access.current.copy(onTime = false)
+        compose.launch(graph, fontScale = fontScale)
+        compose.tapLabel("Edit Rahul")
+        compose.onNodeWithText("Ping again if I miss it").performScrollTo()
+        compose.onNodeWithText("Make it on time").assertDoesNotExist()
+        compose.tap("Ping again if I miss it", scroll = true)
+        compose.onNodeWithText("Once, about 10 minutes later").assertExists()
+        compose.onNodeWithText("Off at night").performScrollTo()
+        compose.waitForIdle()
+        compose.shot(shot)
+    }
+
+    @Test fun `without the permission it says so, and leads there`() {
+        late(null, "editor-15-late")
+        compose.tap("Make it on time", scroll = true)
+        assertEquals("fake.alarms", shadowOf(compose.activity).nextStartedActivity.action)
+    }
+
+    @Test fun `being late fits large text`() = late(1.5f, "editor-15-late-large")
 
     @Test fun `it can be turned off again`() {
         graph.repository.contacts.value = graph.repository.contacts.value.map { if (it.id == 1L) it.copy(againAfter = 5) else it }

@@ -31,6 +31,8 @@ data class AccessStatus(
     val contacts: Boolean = true,
     /** Needed only for what is left in the shade for private messages. */
     val notifications: Boolean = true,
+    /** Needed only for "Ping again if I miss it" to be on time. */
+    val onTime: Boolean = true,
 ) {
     /** False means nobody is being kept quiet, whatever the guard switch says. */
     val guards: Boolean get() = notificationAccess && listenerConnected
@@ -46,6 +48,8 @@ interface SystemAccess {
     fun appInfoIntent(): Intent
     fun overlayIntent(): Intent
     fun batteryIntent(): Intent
+    /** Android 12 and newer: "Alarms & reminders". */
+    fun alarmsIntent(): Intent
     /** Samsung's "Never sleeping apps" list; null on other phones. */
     fun neverSleepingIntent(): Intent?
     /** The other app's notification settings, to switch off its popup and lock-screen content. */

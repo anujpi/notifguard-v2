@@ -77,6 +77,7 @@ class FakeAccess : SystemAccess {
     override fun appInfoIntent() = Intent("fake.appinfo")
     override fun overlayIntent() = Intent("fake.overlay")
     override fun batteryIntent() = Intent("fake.battery")
+    override fun alarmsIntent() = Intent("fake.alarms")
     override fun neverSleepingIntent() = if (samsung) Intent("fake.sleep") else null
     override fun notificationSettingsIntent(packageName: String) = Intent("fake.notifications")
     override fun launchableApps() = listOf(
