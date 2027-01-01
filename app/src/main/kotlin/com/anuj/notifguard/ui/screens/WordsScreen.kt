@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 
 private const val MOST_WORDS = 20
 
-/** The words that get a message through, whoever wrote it. */
+/** The words that get a message through, even from somebody he did not pick. */
 @Composable
 fun WordsScreen(graph: AppGraph, back: () -> Unit) {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
@@ -40,7 +40,7 @@ fun WordsScreen(graph: AppGraph, back: () -> Unit) {
             // So that "through" never stands alone.
             ScreenTitle("Words that get\u00A0through")
             Note(
-                "A message with one of these pings you, whoever wrote it. At most once in five minutes from one chat.",
+                "A chat or mail with one of these pings you, even from someone you didn't pick. People you switched off stay off.",
                 Modifier.padding(horizontal = Side, vertical = 8.dp),
             )
             ListEditor(

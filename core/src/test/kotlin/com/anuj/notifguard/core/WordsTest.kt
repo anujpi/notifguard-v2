@@ -243,14 +243,39 @@ class WordsTest {
     }
 
     @Test
-    fun `an earlier private message in a group keeps the words quiet`() {
-        val group = Samples.waGroup(group = "Trek", sender = "Vivek", text = "exam").copy(
-            messages = listOf(Samples.msg(her.name, "hello", 1000), Samples.msg("Vivek", "exam", 2000)),
-        )
+    fun `a private message in a group silences only itself`() {
+        fun group(vararg messages: RawMessage) = Samples.waGroup(group = "Trek", sender = "Vivek", text = "exam").copy(messages = messages.toList())
         for (private in listOf(her.copy(enabled = false, includeGroups = false), her.copy(includeGroups = false))) {
-            asBefore(group, contacts = listOf(private))
+            engine = DefaultGuardEngine()
+            val d = decide(group(Samples.msg(her.name, "hello", 1000), Samples.msg("Vivek", "exam", 2000)), contacts = listOf(private))
+            pinged(d)
+            // What she wrote isn't put in the Inbox along with it.
+            assertEquals(listOf("exam"), d.newMessages.map { it.text })
+            asBefore(group(Samples.msg(her.name, "exam", 1000), Samples.msg("Vivek", "hello", 2000)), contacts = listOf(private))
         }
     }
+
+    @Test
+    fun `whoever he switched off doesn't ping through a group either`() {
+        val off = rahul.copy(enabled = false, includeGroups = false)
+        for (contact in listOf(off, off.copy(backAt = 10_000_000))) {
+            asBefore(Samples.waGroup(group = "Trek", sender = rahul.name, text = "exam"), contacts = listOf(contact))
+            engine = DefaultGuardEngine()
+            pinged(decide(Samples.waGroup(group = "Trek", sender = "Vivek", text = "exam"), contacts = listOf(contact)))
+        }
+    }
+
+    @Test
+    fun `a stranger who names somebody private is heard, but not shown`() {
+        for (private in listOf(her, her.copy(enabled = false, includeGroups = false))) {
+            engine = DefaultGuardEngine()
+            check(decide(stranger("exam with ${her.name}"), contacts = listOf(private)), "word", Shade.KEEP, AlertKind.DEFAULT, false, StoreIn.INBOX)
+        }
+    }
+
+    @Test
+    fun `a word deep in a mail is not enough`() =
+        asBefore(Samples.app(AppNames.GMAIL, "Shop", "Big sale", null).copy(bigText = "Big sale\nHi, no exam today"))
 
     @Test
     fun `a switched off private person's mail says nothing`() {

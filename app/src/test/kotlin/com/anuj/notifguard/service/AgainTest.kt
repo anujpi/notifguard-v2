@@ -9,6 +9,8 @@ import androidx.core.app.Person
 import androidx.test.core.app.ApplicationProvider
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PingPlayer
+import com.anuj.notifguard.COLLEGE
+import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
@@ -92,6 +94,17 @@ class AgainTest {
         assertEquals(1, run.inbox().size)
         // The early look used up the alarm, so it was set once more.
         assertEquals(listOf(NOON + 10 * MINUTE, NOON + 10 * MINUTE, null), alarms)
+    }
+
+    @Test
+    fun `a group member made private meanwhile isn't shown by the second ping`() {
+        val run = Run(COLLEGE.copy(againAfter = 10))
+        run.rig.post(Fake.whatsAppGroup("CSE B 2027", "Priya", "see you", time = now), through = run.processor)
+        assertEquals(1, run.rig.banners.size)
+        runBlocking { run.rig.repository.saveContact(PRIYA) }
+        run.due()
+        assertEquals(2, run.rig.pinged.size)
+        assertEquals(1, run.rig.banners.size)
     }
 
     @Test

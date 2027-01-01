@@ -38,6 +38,8 @@ class Again(
     private val stored: suspend () -> Unit,
     private val main: CoroutineScope,
     private val clock: () -> Long,
+    /** Whether what the banner would say was written by somebody who is private by now. */
+    private val hidden: (Decision) -> Boolean,
     private val reading: CoroutineContext,
     /** Wakes the phone at that time, or no longer for null. */
     private val alarm: (Long?) -> Unit,
@@ -87,7 +89,7 @@ class Again(
     suspend fun due() = playing.withLock {
         while (true) {
             val (id, next) = waiting.entries.firstOrNull { it.value.due <= clock() }?.toPair() ?: break
-            val unread = runCatching { withContext(reading) { unread(id, next.raw.key) } }.getOrDefault(false)
+            val unread = runCatching { withContext(reading) { unread(id, next.decision) } }.getOrDefault(false)
             // He may have answered, or they may have written again, while that was read.
             if (waiting[id] !== next) continue
             waiting.remove(id)
@@ -98,10 +100,12 @@ class Again(
         armed?.let(alarm)
     }
 
-    private suspend fun unread(id: Long, key: String): Boolean {
+    private suspend fun unread(id: Long, decision: Decision): Boolean {
+        val key = decision.parsed.raw.key
+        val said = decision.newMessages.map { it.text }
         if (shade?.has(key) != true) return false
         stored()
-        return repository.messages(Box.INBOX).first().any { it.contactId == id && it.notificationKey == key && !it.read && !it.mine }
+        return repository.messages(Box.INBOX).first().any { it.contactId == id && it.notificationKey == key && !it.read && !it.mine && it.text in said }
     }
 
     private fun play(id: Long, it: Waiting) {
@@ -110,7 +114,7 @@ class Again(
         val settings = repository.settings.value.at(now)
         if (!contact.enabled || contact.tier != Tier.PICKED || contact.againAfter == null || !settings.guardOn) return
         pings.ping(contact)
-        if (settings.bannersOn && it.decision.showBanner) banner(it.decision, contact)
+        if (settings.bannersOn && it.decision.showBanner && !hidden(it.decision)) banner(it.decision, contact)
         if (settings.debugLogging) log(it.raw, "${it.decision.reason}. Pinged again after ${it.minutes} min")
     }
 

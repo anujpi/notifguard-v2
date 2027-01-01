@@ -93,7 +93,7 @@ class GuardProcessor(
     private var noted: Boolean? = null
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
-    val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, reading, againAlarm)
+    val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
 
     init {
         io.launch {
@@ -230,6 +230,14 @@ class GuardProcessor(
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
             log(shown + unseen + gone + played)
         }
+    }
+
+    private fun hidden(decision: Decision): Boolean {
+        val parsed = decision.parsed
+        val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return false
+        val private = repository.contacts.value.filter { it.enabled && it.tier == Tier.PRIVATE }.map { it.copy(includeGroups = true) }
+        val own = parsed.raw.messages.filter { it.sender == message.sender }
+        return private.isNotEmpty() && matcher.match(parsed.copy(raw = parsed.raw.copy(messages = own), sender = message.sender ?: parsed.sender), private) != null
     }
 
     private fun logAgain(raw: RawNotification, reason: String) {

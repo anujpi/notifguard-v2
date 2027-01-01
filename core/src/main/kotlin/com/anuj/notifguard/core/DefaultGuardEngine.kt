@@ -186,15 +186,16 @@ class DefaultGuardEngine(
         val worded = settings.guardOn && settings.words.isNotEmpty() && (mail || raw.packageName in AppNames.chat) &&
             !raw.isGroupSummary && parsed.kind != ConversationKind.MISSED_CALL
         fun says(text: String) = Words.hit(text, settings.words)
-        /** Mail has its words in the subject or the sender's line as much as in the body; a chat only in what was written. */
-        val subject = worded && mail && listOfNotNull(raw.title, raw.text, raw.bigText).any(::says)
+        val muted = Muted(parsed, contacts)
+        /** Mail is asked for its sender and subject. Its body would hold his own name in every newsletter. A chat is asked only for what was written. */
+        val subject = worded && mail && listOfNotNull(raw.title, raw.text).any(::says)
         fun hitIn(messages: List<ParsedMessage>) =
-            if (!worded) null else if (mail) messages.lastOrNull().takeIf { subject } else messages.lastOrNull { says(it.text) }
+            if (!worded) null else if (mail) messages.lastOrNull().takeIf { subject } else messages.lastOrNull { says(it.text) && !muted.wrote(it) }
 
         if (match != null && isChat) {
             val inGroup = match.inGroup
             // Their groups don't count, but his words do, wherever they are written.
-            val hit = if (inGroup && !match.contact.includeGroups) hitIn(new)?.takeIf { !barred(parsed, contacts, off(parsed)) } else null
+            val hit = if (inGroup && !match.contact.includeGroups) hitIn(new)?.takeIf { off(parsed) == null && !muted.whole } else null
             val announce = settings.guardOn && !replay && new.isNotEmpty() &&
                 (!inGroup || match.contact.includeGroups || hit != null) && firstToTell(match.contact, raw, byLine = false)
             return decision(
@@ -220,10 +221,11 @@ class DefaultGuardEngine(
         }
 
         // The whole notification is asked, not only what is new: a repost must not be tucked away a moment later.
-        val spoken = worded && if (mail) subject else isChat && parsed.messages.any { says(it.text) }
-        if (spoken && !barred(parsed, contacts, if (isChat) off else off(parsed))) {
+        val spoken = worded && if (mail) subject else isChat && parsed.messages.any { says(it.text) && !muted.wrote(it) }
+        if (spoken && (if (isChat) off else off(parsed)) == null && !muted.whole) {
             // Only now is a mail that no chat app would call a message marked as seen, and from here it is always kept.
-            val fresh = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw)))
+            // What somebody private wrote in between stays where the app put it.
+            val fresh = if (isChat) new.filterNot(muted::private) else unseen(parsed, listOfNotNull(plain(raw)))
             val hit = hitIn(fresh)
             var announce = hit != null && !replay
             if (announce && match == null) {
@@ -238,7 +240,7 @@ class DefaultGuardEngine(
             return decision(
                 reason = "word",
                 alert = if (announce || sounds) AlertKind.DEFAULT else AlertKind.NONE,
-                banner = announce && settings.bannersOn && !popsUp,
+                banner = announce && settings.bannersOn && !popsUp && !muted.named(hit),
                 // What comes after in the same unread chat is no more than it would have been.
                 store = if (hit != null) StoreIn.INBOX else StoreIn.QUIET,
                 contact = null,
@@ -341,17 +343,29 @@ class DefaultGuardEngine(
         return matcher.match(parsed.copy(raw = parsed.raw.copy(messages = own), sender = message.sender), listOf(contact)) != null
     }
 
-    /**
-     * Whose words never count: somebody he switched off himself, and anybody private, switched off too, whose name
-     * would otherwise land on a banner. Their messages earlier in a group count as theirs.
-     */
-    private fun barred(parsed: ParsedNotification, contacts: List<Contact>, off: Contact?): Boolean {
-        if (off != null) return true
-        val private = contacts.filter { it.tier == Tier.PRIVATE }.map { it.copy(enabled = true, includeGroups = true) }
-        return private.isNotEmpty() && (
-            matcher.match(parsed, private) != null ||
-                parsed.raw.packageName in AppNames.mail && private.any { PrivateMentions(it, parsed.raw.packageName).asActor(parsed.raw) }
-            )
+    /** Private people and whoever he switched off himself: their words never count, in whatever chat they write them. */
+    private inner class Muted(private val parsed: ParsedNotification, contacts: List<Contact>) {
+        private val raw = parsed.raw
+        private val private = contacts.filter { it.tier == Tier.PRIVATE }.map(::heard)
+        private val all = private + contacts.filter { it.tier == Tier.PICKED && !it.enabled }.map(::heard)
+        /** Otherwise all there is to go by is whose chat it is, or who spoke last. */
+        private val signed = parsed.kind == ConversationKind.GROUP && raw.messages.isNotEmpty()
+
+        private fun heard(contact: Contact) = contact.copy(enabled = true, includeGroups = true)
+
+        /** Nothing here may count, whoever wrote which line of it. */
+        val whole by lazy {
+            all.isNotEmpty() && (!signed && matcher.match(parsed, all) != null ||
+                raw.packageName in AppNames.mail && private.any { PrivateMentions(it, raw.packageName).asActor(raw) })
+        }
+
+        fun wrote(message: ParsedMessage) = signed && all.any { wrote(it, message, parsed) }
+        fun private(message: ParsedMessage) = signed && private.any { wrote(it, message, parsed) }
+
+        /** A stranger names somebody private. */
+        fun named(message: ParsedMessage?) = private.any { c ->
+            PrivateMentions(c, raw.packageName).let { m -> listOf(message?.text, message?.sender?.name, parsed.conversationName, raw.title).any(m::inText) }
+        }
     }
 
     private fun plain(raw: RawNotification): ParsedMessage? =
