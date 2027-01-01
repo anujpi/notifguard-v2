@@ -159,7 +159,7 @@ private fun LockedDoor(
                 Text(
                     "Private",
                     Modifier.padding(start = Side, end = Side, top = 28.dp).semantics { heading() },
-                    style = MaterialTheme.typography.displayLarge,
+                    style = MaterialTheme.typography.displayMedium,
                     color = board.ink,
                 )
                 Note(
@@ -227,7 +227,7 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         return
     }
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
-    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, board.ground)) {
+    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current)) {
         // Back sits at the text edge, clear of the bend.
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = Lanes.Single - 12.dp, end = Side, top = 16.dp).heightIn(min = 56.dp),
@@ -272,7 +272,7 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
 /** Their name, with the cord plugged into it. */
 @Composable
 private fun Who(lanes: Lanes, contact: Contact) {
-    val style = MaterialTheme.typography.displayLarge
+    val style = MaterialTheme.typography.displayMedium
     val line = with(LocalDensity.current) { style.lineHeight.toDp() }
     LaneRow(
         lanes,

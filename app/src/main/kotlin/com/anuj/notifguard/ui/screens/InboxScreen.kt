@@ -55,6 +55,8 @@ import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.lanePage
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.rememberLanes
+import com.anuj.notifguard.ui.components.singleLane
+import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.discreet
@@ -86,16 +88,17 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val days = visible.groupBy { dayOf(it.time) }
     // With nothing at all to hang on them, no cords are drawn and the text takes the ordinary edge.
     val bare = stored != null && all.isEmpty()
-    val lanes = rememberLanes(if (bare) emptyList() else people)
-    val only = filter?.let(lanes::of)?.takeIf { it >= 0 }
+    val newest = people.sortedByDescending { c -> all.firstOrNull { it.contactId == c.id }?.time ?: 0L }
+    val chosen = people.firstOrNull { it.id == filter }
+    val lanes = if (chosen == null) rememberLanes(if (bare) emptyList() else newest) else remember(chosen) { singleLane(chosen.aura.cord, chosen.id) }
     val edge = if (bare) Side else Lanes.Gutter
     val list = rememberLazyListState()
 
     Box(
         Modifier.fillMaxSize()
             // Once scrolled, the cords stop short of the clock.
-            .coverStatusBar { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
-            .lanePage(lanes, LocalCamera.current, LocalBoard.current.ground, only) {
+            .coverStatusBar { if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100_000f }
+            .lanePage(lanes, LocalCamera.current) {
             if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100_000f
         },
     ) {
@@ -145,7 +148,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                 }
                 items(messages, key = { it.id }) { m ->
                     val contact = contacts.firstOrNull { it.id == m.contactId }
-                    InboxRow(lanes, only, m, contact, unread = !m.read || m.id in fresh) {
+                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh) {
                         graph.chats.open(m.notificationKey, m.packageName)
                         scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
                     }
@@ -159,7 +162,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
 private fun String.short() = if (length <= 18) this else take(16).trimEnd() + "…"
 
 @Composable
-private fun InboxRow(lanes: Lanes, only: Int?, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
+private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val type = MaterialTheme.typography
     val top = 10.dp
@@ -171,7 +174,6 @@ private fun InboxRow(lanes: Lanes, only: Int?, m: StoredMessage, contact: Contac
         lanes,
         stop = lanes.of(m.contactId),
         stopAt = stopAt,
-        only = only,
         face = {
             if (contact != null) Face(contact, 32.dp)
             else Face(WhiteCord, mark(m.senderName), 32.dp)

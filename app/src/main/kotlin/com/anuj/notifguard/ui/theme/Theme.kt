@@ -68,6 +68,12 @@ class CordColors(val base: Color) {
 /** The cord for anything that isn't a person: a setting, a step, the whole app. */
 val WhiteCord = CordColors(Color(0xFFF4F4F0))
 
+/** Everyone who wasn't picked. They have no colour, so nobody's own cord is mistaken for one of them. */
+val StrangerCord = CordColors(Color(0xFF41484C))
+
+/** Several people sharing one lane. */
+val SharedCord = CordColors(Color(0xFF8FA39B))
+
 private val cords = Aura.entries.associateWith {
     CordColors(
         when (it) {
@@ -77,18 +83,12 @@ private val cords = Aura.entries.associateWith {
             Aura.JADE -> Color(0xFF56D6A8)
             Aura.OCEAN -> Color(0xFF7CC7FF)
             Aura.ORCHID -> Color(0xFFC3A2FF)
-            Aura.ICE -> Color(0xFFF4F4F0)
+            Aura.ICE -> Color(0xFFE865F5)
             Aura.LIME -> Color(0xFFC6E84F)
         },
     )
 }
 val Aura.cord: CordColors get() = cords.getValue(this)
-
-private val dimCords = HashMap<Pair<Color, Color>, CordColors>()
-
-/** [cord] pushed back into the board, for lanes that are filtered out. */
-fun lerpCord(cord: CordColors, ground: Color): CordColors =
-    dimCords.getOrPut(cord.base to ground) { CordColors(lerp(cord.base, ground, 0.72f)) }
 
 /** What the colour is called, for the picker's screen reader label. */
 val Aura.label: String
@@ -99,7 +99,7 @@ val Aura.label: String
         Aura.JADE -> "Mint"
         Aura.OCEAN -> "Blue"
         Aura.ORCHID -> "Lilac"
-        Aura.ICE -> "White"
+        Aura.ICE -> "Purple"
         Aura.LIME -> "Lime"
     }
 
@@ -121,18 +121,17 @@ val AnekTight = FontFamily(anek(700, 75f))
 
 private const val TABULAR = "tnum"
 
+/**
+ * Four sizes, far enough apart that none is taken for another, and one small size for times.
+ * These six styles are all there is; the rest of Material's are left unset on purpose.
+ */
 private val type = Typography(
-    displayLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 60.sp, lineHeight = 66.sp, letterSpacing = (-0.9).sp),
     displayMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.5).sp),
-    headlineLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 31.sp, lineHeight = 34.sp, letterSpacing = (-0.2).sp),
-    headlineMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 27.sp),
-    titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.5.sp, lineHeight = 24.sp),
-    bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 18.5.sp, lineHeight = 25.sp),
-    bodyMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 16.5.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR),
-    labelLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp),
-    labelMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp),
+    headlineLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 31.sp, lineHeight = 36.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
+    bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 18.sp, lineHeight = 24.sp),
+    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR),
 )
 
 private val scheme = darkColorScheme(

@@ -23,7 +23,7 @@ import com.anuj.notifguard.ui.TabBarSpace
 import com.anuj.notifguard.ui.components.Choice
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
-import com.anuj.notifguard.ui.components.PlugChoice
+import com.anuj.notifguard.ui.components.PickOne
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.ToggleRow
@@ -43,11 +43,11 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         scope.launch { graph.repository.updateSettings(change) }
     }
     val scroll = rememberScrollState()
-    Column(Modifier.fillMaxSize().coverStatusBar { scroll.value > 0 }.verticalScroll(scroll).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
         Spacer(Modifier.height(28.dp))
         ScreenTitle("Settings")
         Section("Everyone else")
-        PlugChoice(
+        PickOne(
             listOf(
                 Choice(OthersMode.SILENCE, "Leave in the shade", "Their notifications stay there, with no sound."),
                 Choice(OthersMode.TUCK_AWAY, "Move to the Quiet box", "Taken out of the shade and kept in the app."),
@@ -70,7 +70,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         }
 
         Section("Private messages")
-        PlugChoice(
+        PickOne(
             listOf(
                 Choice(PrivateReveal.ANIMATION_ONLY, "Animation only", "It plays at the top. No words."),
                 Choice(PrivateReveal.TAP_TO_PEEK, "Tap to read", "Words show only when you tap the animation."),

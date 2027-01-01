@@ -73,7 +73,7 @@ import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.SocketMark
-import com.anuj.notifguard.ui.components.cordFan
+import com.anuj.notifguard.ui.components.strangers
 import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawLane
 import com.anuj.notifguard.ui.components.drawPlug
@@ -140,7 +140,7 @@ private fun Welcome(start: () -> Unit) {
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = maxHeight)
-                    .cordFan(cords, camera, 74.dp, maxOf(to - 28.dp, 150.dp), { crowded.value }),
+                    .strangers(camera) { crowded.value },
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Spacer(Modifier.height(170.dp))
@@ -154,7 +154,7 @@ private fun Welcome(start: () -> Unit) {
                     Text(
                         if (on) "3 chats can reach you" else "Everyone can reach you",
                         Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.displayLarge.copy(lineBreak = LineBreak.Heading),
+                        style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
                         color = board.ink,
                     )
                     Note("Pick two or three people or groups. Only they ping you, and everyone else goes quiet.", Modifier.padding(top = 12.dp))
@@ -252,7 +252,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     val scroll = rememberScrollState()
 
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).coverStatusBar { scroll.value > 0 }.verticalScroll(scroll)) {
+        Column(Modifier.weight(1f).coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll)) {
             StepsTitle(ready, if (first) null else back)
             steps.forEachIndexed { i, step ->
                 Step(

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -96,13 +97,13 @@ fun Hairline(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height
 fun Heading(text: String, modifier: Modifier = Modifier) = Text(
     text,
     modifier.semantics { heading() },
-    style = MaterialTheme.typography.headlineMedium,
+    style = MaterialTheme.typography.titleLarge,
     color = LocalBoard.current.ink,
 )
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier, color: Color = LocalBoard.current.sub, align: TextAlign? = null) =
-    Text(text, modifier, style = MaterialTheme.typography.bodyMedium, color = color, textAlign = align)
+    Text(text, modifier, style = MaterialTheme.typography.bodyLarge, color = color, textAlign = align)
 
 /** A clock time or day. Figures are tabular, so a column of them lines up on the right. */
 @Composable
@@ -115,17 +116,18 @@ fun Time(text: String, modifier: Modifier = Modifier, strong: Boolean = false) =
     overflow = TextOverflow.Ellipsis,
 )
 
-/** A name. Long ones get narrower before they wrap, and wrap before they are cut. */
+/** A name. Long ones get narrower, then wrap between words, then end in dots. Never broken inside a word. */
 @Composable
-fun NameText(name: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineLarge, maxLines: Int = 1, color: Color = LocalBoard.current.ink) {
+fun NameText(name: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineLarge, maxLines: Int = 2, color: Color = LocalBoard.current.ink) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(modifier) {
         val room = constraints.maxWidth
-        val fitting = remember(name, style, room, measurer) {
-            if (room == Constraints.Infinity || measurer.measure(name, style, softWrap = false, maxLines = 1).size.width <= room) style
-            else style.copy(fontFamily = AnekTight, letterSpacing = TextUnit.Unspecified)
-        }
-        Text(name, style = fitting, color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+        val tight = remember(style) { style.copy(fontFamily = AnekTight, letterSpacing = TextUnit.Unspecified, lineBreak = LineBreak.Simple) }
+        val fits = { text: String, s: TextStyle -> room == Constraints.Infinity || measurer.measure(text, s, softWrap = false, maxLines = 1).size.width <= room }
+        val whole = remember(name, style, room, measurer) { fits(name, style) }
+        // A word wider than the line would be broken anywhere; cut the line instead.
+        val wraps = whole || remember(name, style, room, measurer) { name.split(' ').all { fits(it, tight) } }
+        Text(name, style = if (whole) style else tight, color = color, maxLines = if (wraps) maxLines else 1, softWrap = wraps, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -158,7 +160,7 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) = Text(
     color = LocalBoard.current.ink,
 )
 
-/** SOLID: the one thing to do here. LINE: anything else. DANGER: deletes something; always says what. */
+/** SOLID: the one thing to do here. LINE: anything else. DANGER: deletes something; always says what. Disabled: words only. */
 enum class ButtonTone { SOLID, LINE, DANGER }
 
 /** A plate on the board. Filled ones stand proud of it and go down when pressed. */
@@ -179,19 +181,19 @@ fun PlateButton(
     val down by animateDpAsState(if (pressed && !flat) 3.dp else 0.dp, moving(tween(60)), label = "press")
     val fill = when {
         flat -> if (pressed) board.low else Color.Transparent
-        tone == ButtonTone.DANGER -> Rubber
+        // On yellow the thing to do is black already.
+        tone == ButtonTone.DANGER -> if (board.isLight) Paint else Rubber
         else -> board.ink
     }
     val ink = when {
         !enabled -> board.sub
-        tone == ButtonTone.DANGER -> Paint
+        tone == ButtonTone.DANGER -> if (board.isLight) Rubber else Paint
         tone == ButtonTone.LINE -> board.ink
         else -> board.onInk
     }
     // The side of the plate, seen under it.
     val side = when {
-        tone == ButtonTone.DANGER -> Color.Black
-        board.isLight -> Color.Black
+        fill == Rubber || fill == YellowBoard.ink -> Color.Black
         else -> SteelDark
     }
     Box(
@@ -208,7 +210,7 @@ fun PlateButton(
             Modifier
                 .offset { IntOffset(0, down.roundToPx()) }
                 .background(fill, PlateShape)
-                .then(if (flat) Modifier.border(2.dp, board.line, PlateShape) else Modifier)
+                .then(if (flat && enabled) Modifier.border(2.dp, board.line, PlateShape) else Modifier)
                 .defaultMinSize(minHeight = 48.dp)
                 .padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
@@ -218,7 +220,7 @@ fun PlateButton(
                 GlyphIcon(glyph, tint = ink, size = 20.dp)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, style = MaterialTheme.typography.labelLarge, color = ink, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+            Text(text, style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -238,7 +240,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
     ) {
         if (dot != null) Face(dot.cord, null, 14.dp, Modifier.padding(end = 0.dp))
         if (dot != null) Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = if (selected) board.onInk else board.ink, maxLines = 1, softWrap = false)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = if (selected) board.onInk else board.ink, maxLines = 1, softWrap = false)
     }
 }
 
@@ -275,7 +277,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
                 }
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (on) board.onInk else if (off) board.sub else board.ink,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
@@ -363,9 +365,11 @@ fun Field(
 /** Something needs him before the app can do its job. Yellow, because that is what yellow means. */
 @Composable
 fun Alert(title: String, detail: String, action: String?, modifier: Modifier = Modifier, onAction: () -> Unit = {}) {
+    // On a yellow board the plate needs an edge to be one.
+    val edge = if (LocalBoard.current.isLight) Modifier.border(2.dp, YellowBoard.ink, PlateShape) else Modifier
     CompositionLocalProvider(LocalBoard provides YellowBoard) {
         Row(
-            modifier.fillMaxWidth().background(YellowBoard.ground, PlateShape).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+            modifier.fillMaxWidth().background(YellowBoard.ground, PlateShape).then(edge).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RowText(title, detail, Modifier.weight(1f))
@@ -422,12 +426,11 @@ fun Confirm(visible: Boolean, title: String, detail: String, confirm: String, on
     }
 }
 
-/** Nothing here yet: an empty socket, what will fill it, and the way to make that happen. */
+/** Nothing here yet: what will fill it, and the way to make that happen. */
 @Composable
 fun Empty(title: String, detail: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = Side, vertical = 32.dp)) {
-        SocketMark(72.dp)
-        Heading(title, Modifier.padding(top = 20.dp))
+        Heading(title)
         Note(detail, Modifier.padding(top = 4.dp).widthIn(max = 320.dp))
         if (action != null) PlateButton(action, Modifier.padding(top = 20.dp), onClick = onAction)
     }

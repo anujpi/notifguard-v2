@@ -190,8 +190,8 @@ object Demo {
             )
         }
         repository.contacts.value = six + listOfNotNull(private.takeIf { privateContact })
-        repository.stored.value = six.mapIndexedNotNull { i, c ->
-            if (i == 4) null else msg(
+        repository.stored.value = six.mapIndexed { i, c ->
+            msg(
                 100L + i, Box.INBOX, c.id, if (i == 1) "Venkata Subramaniam" else c.name,
                 if (i % 2 == 0) "ok" else "the hall ticket PDF is on the portal now, download it before the site goes down again and send me yours also",
                 7 + i * 190, group = names[1].takeIf { i == 1 }, read = i > 1,

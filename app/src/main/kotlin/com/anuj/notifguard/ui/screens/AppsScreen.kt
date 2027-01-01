@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -34,10 +35,7 @@ import com.anuj.notifguard.ui.components.Field
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import androidx.compose.ui.text.font.FontWeight
-import com.anuj.notifguard.ui.components.PlugAndCord
-import com.anuj.notifguard.ui.components.PlugState
-import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
@@ -100,6 +98,6 @@ private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (allowed) FontWeight.Bold else FontWeight.Medium),
             color = if (allowed) LocalBoard.current.ink else LocalBoard.current.sub,
         )
-        PlugAndCord(WhiteCord, if (allowed) PlugState.IN else PlugState.NONE)
+        SocketCheck(allowed, size = 28.dp)
     }
 }

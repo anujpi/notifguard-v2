@@ -42,10 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -66,8 +66,8 @@ import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
-import androidx.compose.ui.graphics.drawscope.clipRect
 import com.anuj.notifguard.ui.components.CameraSocket
+import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
@@ -79,19 +79,15 @@ import com.anuj.notifguard.ui.screens.SettingsScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
 import com.anuj.notifguard.ui.screens.rememberAccess
-import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
-import com.anuj.notifguard.ui.theme.Rubber
-import com.anuj.notifguard.ui.theme.SteelDark
-import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.moving
+import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlin.math.hypot
 
 /** Implemented by the Application so the activity can reach the shared objects. */
 interface GraphOwner {
@@ -244,7 +240,7 @@ private fun NavHostController.tab(route: String) = navigate(route) {
     restoreState = true
 }
 
-/** Three words and one white plug, pushed into the bar from above at the place you are. */
+/** Three words, and a bar over the one you are on. */
 @Composable
 private fun TabBar(current: String?, onSelect: (String) -> Unit) {
     val board = LocalBoard.current
@@ -255,14 +251,8 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
             .fillMaxWidth()
             .drawBehind {
                 drawRect(board.low)
-                val dp = 1.dp.toPx()
-                val x = size.width / tabs.size * (at + 0.5f)
-                val w = 34 * dp
-                val body = if (board.isLight) Rubber else WhiteCord.base
-                val rib = if (board.isLight) SteelDark else WhiteCord.shade
-                // Inside the bar: sticking out, it would cover whatever scrolls past.
-                clipRect { drawRoundRect(body, Offset(x - w / 2, -6 * dp), Size(w, 17 * dp), CornerRadius(4 * dp)) }
-                for (i in 0..3) drawRect(rib, Offset(x - 10 * dp + i * 6 * dp, 2 * dp), Size(2 * dp, 6 * dp))
+                val w = 40.dp.toPx()
+                drawRect(board.ink, Offset(size.width / tabs.size * (at + 0.5f) - w / 2, 0f), Size(w, 3.dp.toPx()))
             }
             .navigationBarsPadding(),
     ) {
@@ -276,10 +266,9 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
                         selected = on
                         contentDescription = "$label tab"
                     }
-                    .height(TabBarHeight)
-                    .padding(top = 12.dp),
+                    .height(TabBarHeight),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) board.ink else board.sub, maxLines = 1) }
+            ) { Text(label, style = MaterialTheme.typography.titleMedium, color = if (on) board.ink else board.sub, maxLines = 1) }
         }
     }
 }
@@ -308,18 +297,41 @@ internal fun Modifier.flood(board: Board): Modifier = composed {
 
 private val TabBarHeight = 60.dp
 
+/** How far content takes to disappear into a bar, so a line of text is never sliced. */
+private val BarFade = 16.dp
+
 /** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
-private fun Modifier.aboveTabBar() = navigationBarsPadding().padding(bottom = TabBarHeight)
+private fun Modifier.aboveTabBar(): Modifier = composed {
+    val ground = LocalBoard.current.ground
+    navigationBarsPadding().padding(bottom = TabBarHeight).drawWithCache {
+        val top = size.height - BarFade.toPx()
+        val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
+        onDrawWithContent {
+            drawContent()
+            drawRect(fade, Offset(0f, top), Size(size.width, BarFade.toPx()))
+        }
+    }
+}
 
 /** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
 val TabBarSpace = 24.dp
 
-/** Keeps the status bar readable once a page has scrolled under it. Put it outside the scroll. */
-fun Modifier.coverStatusBar(scrolled: () -> Boolean): Modifier = composed {
+/**
+ * Keeps the status bar readable once a page has scrolled under it. Put it outside the scroll.
+ * @param scrolled pixels the page has moved up. The cover comes in over the first 40 dp, while the cords are still
+ *   joined to the camera; anything huge once the top is gone.
+ */
+fun Modifier.coverStatusBar(scrolled: () -> Float): Modifier = composed {
     val ground = LocalBoard.current.ground
     val bar = WindowInsets.statusBars
-    drawWithContent {
-        drawContent()
-        if (scrolled()) drawRect(ground, size = Size(size.width, bar.getTop(this).toFloat()))
+    drawWithCache {
+        val height = bar.getTop(this).toFloat()
+        val end = height + BarFade.toPx()
+        val cover = Brush.verticalGradient(0f to ground, height / end to ground, 1f to ground.copy(alpha = 0f), startY = 0f, endY = end)
+        onDrawWithContent {
+            drawContent()
+            val shown = (scrolled() / 40.dp.toPx()).coerceIn(0f, 1f)
+            if (shown > 0f) drawRect(cover, size = Size(size.width, end), alpha = shown)
+        }
     }
 }

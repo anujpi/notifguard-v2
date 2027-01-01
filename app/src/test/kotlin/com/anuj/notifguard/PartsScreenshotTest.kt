@@ -11,10 +11,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -33,22 +33,24 @@ import com.anuj.notifguard.ui.components.LaneRow
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
+import com.anuj.notifguard.ui.components.Patch
+import com.anuj.notifguard.ui.components.PatchCord
+import com.anuj.notifguard.ui.components.PickOne
 import com.anuj.notifguard.ui.components.PlateButton
-import com.anuj.notifguard.ui.components.PlugAndCord
-import com.anuj.notifguard.ui.components.PlugState
-import com.anuj.notifguard.ui.components.PlugChoice
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Segmented
 import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.ToggleRow
-import com.anuj.notifguard.ui.components.cordFan
 import com.anuj.notifguard.ui.components.lanePage
+import com.anuj.notifguard.ui.components.patch
+import com.anuj.notifguard.ui.components.patchSocket
 import com.anuj.notifguard.ui.components.rememberLanes
+import com.anuj.notifguard.ui.components.rememberPatch
+import com.anuj.notifguard.ui.components.singleLane
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
-import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.cord
 import org.junit.Rule
@@ -74,34 +76,35 @@ class PartsScreenshotTest {
         compose.shot(name)
     }
 
-    private fun fan(name: String, board: Board, people: Int, crowded: Float) = page(name, board) {
-        val colors = Aura.entries.take(people).map { it.cord }
-        Column(Modifier.fillMaxSize().cordFan(colors, LocalCamera.current, 74.dp, 262.dp, { crowded })) {
+    private fun patch(name: String, board: Board, people: Int, crowded: Float) = page(name, board) {
+        val patch = rememberPatch(Aura.entries.take(people).mapIndexed { i, a -> PatchCord(i.toLong(), a.cord, group = i == 2, plugged = i != 1) })
+        Column(Modifier.fillMaxSize().patch(patch, LocalCamera.current, board.line, board.isLight, { crowded })) {
             Spacer(Modifier.height(280.dp))
-            colors.forEachIndexed { i, c ->
-                Row(Modifier.padding(start = 24.dp).height(82.dp), verticalAlignment = Alignment.CenterVertically) {
-                    NameText(Demo.names[i], Modifier.weight(1f), maxLines = 2)
-                    PlugAndCord(c, if (i == 1) PlugState.OUT else PlugState.IN, group = i == 2)
+            patch.cords.forEachIndexed { i, c ->
+                Row(Modifier.padding(start = 24.dp).height((560 / people).coerceAtMost(96).dp)) {
+                    NameText(Demo.names[i % 6], Modifier.weight(1f))
+                    Spacer(Modifier.size(Patch.SocketRoom, 40.dp).patchSocket(patch, c.id))
                 }
             }
         }
     }
 
-    @Test fun fanThree() = fan("parts-fan-3", GreenBoard, 3, 0f)
-    @Test fun fanSix() = fan("parts-fan-6", GreenBoard, 6, 0f)
-    @Test fun fanCrowd() = fan("parts-fan-crowd", YellowBoard, 3, 1f)
-    @Test fun fanCrowdHalf() = fan("parts-fan-crowd-half", YellowBoard, 3, 0.5f)
+    @Test fun patchOne() = patch("parts-patch-1", GreenBoard, 1, 0f)
+    @Test fun patchThree() = patch("parts-patch-3", GreenBoard, 3, 0f)
+    @Test fun patchEight() = patch("parts-patch-8", GreenBoard, 8, 0f)
+    @Test fun patchCrowd() = patch("parts-patch-crowd", YellowBoard, 3, 1f)
+    @Test fun patchCrowdHalf() = patch("parts-patch-crowd-half", YellowBoard, 6, 0.5f)
 
-    private fun lanes(name: String, people: Int, only: Int? = null) = page(name, GreenBoard) {
-        val who = List(people) { Contact(it.toLong(), Demo.names[it], aura = Aura.entries[it]) }
-        val lanes = rememberLanes(who)
-        Column(Modifier.fillMaxSize().lanePage(lanes, LocalCamera.current, GreenBoard.ground, only)) {
+    private fun lanes(name: String, people: Int, only: Boolean = false) = page(name, GreenBoard) {
+        val who = List(people) { Contact(it.toLong(), Demo.names[it % 6], aura = Aura.entries[it]) }
+        val lanes = if (only) singleLane(who[1].aura.cord, 1) else rememberLanes(who)
+        Column(Modifier.fillMaxSize().lanePage(lanes, LocalCamera.current)) {
             Spacer(Modifier.height(200.dp))
-            repeat(6) { i ->
-                val stop = (i * 2) % people
-                LaneRow(lanes, Modifier.height(78.dp), stop = stop, only = only, face = { Face(who[stop], 32.dp) }) {
+            repeat(7) { i ->
+                val c = if (only) who[1] else who[(i * 2) % people]
+                LaneRow(lanes, Modifier.height(78.dp), stop = lanes.of(c.id), face = { Face(c, 30.dp) }) {
                     Column(Modifier.padding(top = 10.dp, end = 24.dp)) {
-                        NameText(who[stop].name, style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
+                        NameText(c.name, style = androidx.compose.material3.MaterialTheme.typography.titleLarge, maxLines = 1)
                         Note("match at 7, don't be late")
                     }
                 }
@@ -110,8 +113,8 @@ class PartsScreenshotTest {
     }
 
     @Test fun lanesThree() = lanes("parts-lanes-3", 3)
-    @Test fun lanesSix() = lanes("parts-lanes-6", 6)
-    @Test fun lanesOne() = lanes("parts-lanes-only", 3, only = 1)
+    @Test fun lanesSeven() = lanes("parts-lanes-7", 7)
+    @Test fun lanesOne() = lanes("parts-lanes-only", 3, only = true)
 
     private fun controls(name: String, board: Board, fontScale: Float? = null) = page(name, board, fontScale) {
         Column(Modifier.padding(top = 44.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -134,21 +137,13 @@ class PartsScreenshotTest {
             Field("", {}, "Search apps", Modifier.padding(horizontal = 24.dp))
             ToggleRow("Show banners", "A plate at the top with who wrote, and where.", true) {}
             ToggleRow("Alarms and reminders", null, false) {}
-            PlugChoice(listOf(Choice(0, "Leave them in the shade", "No sound."), Choice(1, "Move them out", "Only in the Quiet box.")), 1, {})
+            PickOne(listOf(Choice(0, "Leave them in the shade", "No sound."), Choice(1, "Move them out", "Only in the Quiet box.")), 1, {})
         }
     }
 
     private fun marks(name: String, board: Board) = page(name, board) {
         Column(Modifier.padding(top = 44.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ScreenTitle("Marks")
-            Row(Modifier.height(96.dp).padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                NameText("Spare cord", Modifier.weight(1f))
-                PlugAndCord(WhiteCord, PlugState.OUT, scale = 1.6f)
-            }
-            Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                NameText("Nothing in it", Modifier.weight(1f))
-                PlugAndCord(WhiteCord, PlugState.NONE)
-            }
             FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SocketCheck(false)
                 SocketCheck(true)
@@ -173,7 +168,7 @@ class PartsScreenshotTest {
     @Test fun type() = page("parts-type", GreenBoard) {
         Column(Modifier.padding(24.dp).padding(top = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val t = androidx.compose.material3.MaterialTheme.typography
-            listOf(t.displayLarge, t.displayMedium, t.headlineLarge, t.headlineMedium, t.titleLarge, t.titleMedium, t.bodyLarge, t.bodyMedium, t.bodySmall, t.labelLarge, t.labelMedium)
+            listOf(t.displayMedium, t.displayMedium, t.headlineLarge, t.titleLarge, t.titleLarge, t.titleMedium, t.bodyLarge, t.bodyLarge, t.bodySmall, t.titleMedium, t.titleMedium)
                 .forEach { Text("College Gang 8:59 pm", style = it, color = GreenBoard.ink, maxLines = 1) }
         }
     }

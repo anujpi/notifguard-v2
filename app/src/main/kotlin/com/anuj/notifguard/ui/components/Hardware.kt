@@ -1,8 +1,6 @@
 package com.anuj.notifguard.ui.components
 
 import android.view.View
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -27,23 +25,16 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -152,60 +143,6 @@ fun SocketMark(size: Dp, modifier: Modifier = Modifier, covered: Boolean = false
     }
 }
 
-/** How far a plugged-in cord needs, from its socket's left edge to the right edge of the screen. */
-val PlugSpace = 112.dp
-
-/** Far enough out that the plug is past the edge of the screen. */
-private const val ABSENT = -3.2f
-private val PlugSocket = 21.dp
-
-enum class PlugState {
-    IN,
-    /** Pulled out, resting beside the socket. */
-    OUT,
-    /** No plug at all, and the socket is small: most of a long list is like this. */
-    NONE,
-}
-
-/**
- * A socket at the left of [PlugSpace] with a cord coming in from the right edge of the screen.
- * @param group three thinner cords, as a group's banner has
- * @param scale of the plug and socket; takes [PlugSpace] times this much width
- */
-@Composable
-fun PlugAndCord(colors: CordColors, state: PlugState, modifier: Modifier = Modifier, group: Boolean = false, scale: Float = 1f) {
-    val rim = LocalBoard.current.line
-    val seat by animateFloatAsState(
-        when (state) { PlugState.IN -> 1f; PlugState.OUT -> 0f; PlugState.NONE -> ABSENT },
-        if (LocalReducedMotion.current) tween(0) else spring(0.55f, 420f),
-        label = "plug",
-    )
-    Spacer(
-        modifier.width(PlugSpace * scale).heightIn(min = 48.dp * scale).drawWithCache {
-            val path = Path()
-            val dp = scale.dp.toPx()
-            val stroke = CordStroke(TAIL_WIDTH * dp * if (group) 0.55f else 1f)
-            onDrawBehind {
-                val near = ((seat - ABSENT) / -ABSENT).coerceIn(0f, 1f)
-                val at = Offset((PlugSocket.value + 1) * dp, size.height / 2)
-                drawSocket(at, (11 + (PlugSocket.value - 11) * near) * dp, rim)
-                if (near <= 0f) return@onDrawBehind
-                val out = (1f - seat) * 30 * dp
-                val drop = (1f - seat).coerceIn(0f, 1f) * 9 * dp
-                val x = at.x + out
-                val y = at.y + drop
-                for (i in if (group) -1..1 else 0..0) {
-                    path.rewind()
-                    path.moveTo(x + (TAIL - 4) * dp, y + i * 2.5f * dp)
-                    path.cubicTo(x + 64 * dp, y + i * 4 * dp, size.width - 12 * dp, y + (i * 11 - 5) * dp, size.width + 16 * dp, y + (i * 14 - 8) * dp)
-                    drawCord(path, colors, stroke)
-                }
-                drawPlug(Offset(x, y), colors, dp, seated = seat > 0.6f)
-            }
-        },
-    )
-}
-
 /** The guard switch. Says what it is and how it stands; nothing else has to explain it. */
 @Composable
 fun GuardLever(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -250,76 +187,34 @@ fun SocketCheck(on: Boolean, modifier: Modifier = Modifier, size: Dp = 32.dp) {
 
 class Choice<T>(val value: T, val title: String, val detail: String? = null, val enabled: Boolean = true)
 
-/**
- * One plug, several sockets: every pick-one list in the app. Choosing pulls the plug out, runs it along
- * to the new socket and pushes it in.
- */
+/** Pick one: the answer is bold with a tick, the rest step back. */
 @Composable
-fun <T> PlugChoice(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, cord: CordColors = WhiteCord) {
-    val rim = LocalBoard.current.line
+fun <T> PickOne(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val board = LocalBoard.current
-    val reduced = LocalReducedMotion.current
     val haptic = LocalHapticFeedback.current
-    val centres = remember { mutableStateMapOf<Int, Float>() }
-    val index = options.indexOfFirst { it.value == selected }
-    val target = centres[index]
-    val y = remember { Animatable(Float.NaN) }
-    val out = remember { Animatable(0f) }
-    var shown by remember { mutableStateOf(index) }
-    LaunchedEffect(index, target) {
-        if (target == null) return@LaunchedEffect
-        // First layout, or the text size changed: nothing moved, so nothing should be seen moving.
-        if (y.value.isNaN() || reduced || shown == index) {
-            out.snapTo(0f)
-            y.snapTo(target)
-        } else {
-            out.animateTo(1f, tween(90))
-            y.animateTo(target, spring(0.85f, Spring.StiffnessMediumLow * 2))
-            out.animateTo(0f, spring(0.6f, 900f))
-        }
-        shown = index
-    }
-    Column(
-        modifier.fillMaxWidth().selectableGroup().drawWithCache {
-            val path = Path()
-            val dp = 1.dp.toPx()
-            val stroke = CordStroke(TAIL_WIDTH * 0.8f * dp)
-            onDrawBehind {
-                val x = size.width - (PlugSpace - PlugSocket).toPx()
-                centres.forEach { (i, cy) -> if (i < options.size) drawSocket(Offset(x, cy), (if (i == shown) 17 else 11) * dp, rim) }
-                if (y.value.isNaN()) return@onDrawBehind
-                val px = x + out.value * 24 * dp
-                path.rewind()
-                path.moveTo(px + (TAIL - 3) * 0.8f * dp, y.value)
-                path.cubicTo(px + 56 * dp, y.value, size.width - 16 * dp, y.value + 4 * dp, size.width + 14 * dp, y.value + 7 * dp)
-                drawCord(path, cord, stroke)
-                drawPlug(Offset(px, y.value), cord, 0.8f * dp, seated = out.value < 0.4f)
-            }
-        },
-    ) {
-        options.forEachIndexed { i, option ->
+    Column(modifier.fillMaxWidth().selectableGroup()) {
+        options.forEach { option ->
+            val on = option.value == selected
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .onGloballyPositioned { centres[i] = it.positionInParent().y + it.size.height / 2f }
-                    .selectable(option.value == selected, remember { MutableInteractionSource() }, null, option.enabled, Role.RadioButton) {
-                        if (option.value != selected) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    .selectable(on, remember { MutableInteractionSource() }, null, option.enabled, Role.RadioButton) {
+                        if (!on) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                         onSelect(option.value)
                     }
                     .heightIn(min = 56.dp)
-                    .padding(start = Side, end = PlugSpace + 8.dp, top = 9.dp, bottom = 9.dp),
+                    .padding(horizontal = Side, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    // What isn't chosen steps back, so the list reads as one answer.
-                    val on = option.value == selected
+                Column(Modifier.weight(1f).padding(end = 16.dp)) {
                     Text(
                         option.title,
-                        style = if (on) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                        color = if (on && option.enabled) board.ink else board.sub,
+                        style = if (on) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                        color = if (option.enabled) board.ink else board.sub,
                     )
                     if (option.detail != null) Note(option.detail)
                 }
+                SocketCheck(on, size = 28.dp)
             }
         }
     }

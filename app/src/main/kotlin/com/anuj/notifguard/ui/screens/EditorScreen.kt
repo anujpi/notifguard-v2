@@ -429,7 +429,7 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
         val beside = maxWidth - SocketFromRight - SocketRadius - 12.dp - Side
         val besideStyle = remember(shown, beside, density) {
             val room = with(density) { beside.roundToPx() }
-            listOf(type.displayLarge, type.displayMedium)
+            listOf(type.displayMedium, type.displayMedium)
                 .drop(if (contact.name.isEmpty()) 1 else 0)
                 .firstOrNull { measurer.measure(shown, it, softWrap = false, maxLines = 1).size.width <= room }
         }
@@ -682,7 +682,7 @@ private fun Vibrations(selected: PingVibration, onSelect: (PingVibration) -> Uni
                 Text(
                     vibrationName(v),
                     Modifier.widthIn(min = 92.dp),
-                    style = MaterialTheme.typography.labelLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     color = if (on) board.onInk else board.ink,
                 )
                 Pattern(v, if (on) DarkCord else WhiteCord, Modifier.weight(1f).padding(start = 12.dp).height(28.dp))

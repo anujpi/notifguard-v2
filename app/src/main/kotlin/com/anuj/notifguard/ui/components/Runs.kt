@@ -6,7 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -14,157 +19,264 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.ui.theme.CordColors
 import com.anuj.notifguard.ui.theme.LocalBoard
-import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.Rubber
+import com.anuj.notifguard.ui.theme.SharedCord
+import com.anuj.notifguard.ui.theme.StrangerCord
 import com.anuj.notifguard.ui.theme.cord
-import com.anuj.notifguard.ui.theme.lerpCord
+import kotlin.math.cos
+import kotlin.math.sin
 
-/** Colours of the crowd that pours in when the guard is off. */
-private val crowd = listOf(Aura.ICE, Aura.JADE, Aura.OCEAN, Aura.EMBER, Aura.ICE, Aura.ORCHID, Aura.OCEAN, Aura.ICE, Aura.ROSE, Aura.EMBER, Aura.ICE).map { it.cord }
+/** Everyone else's cords, pouring out of the camera and off the right edge above the words. */
+class Strangers internal constructor(density: Density, private val camera: Offset, private val right: Float) {
+    private val dp = density.density
+    private val stroke = CordStroke(9 * dp)
+    private val paths = List(COUNT) { Path() }
+    private val whole = Path()
+    private val measure = PathMeasure()
 
-/**
- * Cords leaving the camera and running off the right edge between [from] and [to] (measured from the
- * top of the screen). First in the list is the uppermost. They never enter the area left of the camera
- * or below [to], so text can be set there.
- *
- * @param crowded 0..1: how much of everyone else's cords has come out of the camera too
- * @param sway moves the cords sideways by this many dp, for a nudge after something changed
- */
-fun Modifier.cordFan(
-    cords: List<CordColors>,
-    camera: Camera,
-    from: Dp,
-    to: Dp,
-    crowded: () -> Float = { 0f },
-    sway: () -> Float = { 0f },
-): Modifier = drawWithCache {
-    val dp = 1.dp.toPx()
-    val path = Path()
-    val part = Path()
-    val measure = PathMeasure()
-    val n = cords.size
-    val width = (if (n <= 4) 13f else 13f - (n - 4) * 1.6f).coerceAtLeast(7f)
-    val own = CordStroke(width * dp)
-    val many = CordStroke(10 * dp)
-    val cx = camera.x.toPx()
-    val cy = camera.y.toPx()
-    val top = from.toPx()
-    val run = to.toPx() - top
-    fun route(t: Float, s: Float) {
-        val end = top + run * t
-        val fall = end - cy
-        val right = size.width + 18 * dp
-        path.rewind()
-        path.moveTo(cx, cy)
-        path.cubicTo(
-            cx + (4 - 4 * t) * dp + s, cy + fall * (0.62f + 0.2f * t),
-            right - (right - cx) * (0.52f - 0.12f * t) + s, end - fall * (0.62f - 0.1f * t),
-            right, end,
-        )
-    }
-    onDrawBehind {
-        val s = sway() * dp
-        val out = crowded()
-        if (out > 0.001f) for (i in crowd.indices.reversed()) {
-            route((i + 0.5f) / crowd.size, s)
+    /** @param out 0..1, how much of them has come out */
+    fun draw(scope: DrawScope, out: Float, sway: Float = 0f) {
+        if (out <= 0.001f) return
+        for (i in 0 until COUNT) {
+            val t = i / (COUNT - 1f)
+            val end = (46 + 52 * t) * dp
+            whole.rewind()
+            whole.moveTo(camera.x, camera.y)
+            whole.cubicTo(camera.x + (30 - 26 * t) * dp + sway, end + (4 + 26 * t) * dp, right - (110 - 30 * t) * dp + sway, end - 26 * dp, right + 16 * dp, end)
+            measure.setPath(whole, false)
+            paths[i].rewind()
             // Each one starts a little after the one above it.
-            val grown = ((out * 1.6f - 0.6f * i / crowd.size)).coerceIn(0f, 1f)
-            if (grown <= 0f) continue
-            measure.setPath(path, false)
-            part.rewind()
-            measure.getSegment(0f, measure.length * grown, part, true)
-            drawCord(part, crowd[i], many)
+            val grown = (out * 1.6f - 0.6f * t).coerceIn(0f, 1f)
+            if (grown > 0f) measure.getSegment(0f, measure.length * grown, paths[i], true)
         }
-        for (i in n - 1 downTo 0) {
-            route(if (n == 1) 0.3f else i / (n - 1f), s)
-            drawCord(path, cords[i], own)
+        with(scope) {
+            drawCordShadow(paths[COUNT - 1], stroke)
+            for (i in COUNT - 1 downTo 0) drawCord(paths[i], StrangerCord, stroke, lift = 0f)
         }
+    }
+
+    companion object {
+        private const val COUNT = 5
+        /** Words start below this. */
+        val Bottom = 112.dp
     }
 }
 
+/** [Strangers] on their own, for a page without people. */
+fun Modifier.strangers(camera: Camera, out: () -> Float): Modifier = drawWithCache {
+    val crowd = Strangers(this, Offset(camera.x.toPx(), camera.y.toPx()), size.width)
+    onDrawBehind { crowd.draw(this, out()) }
+}
+
+/** One cord on the patch board. [plugged] false leaves the plug hanging beside its socket. */
+@Immutable
+data class PatchCord(val id: Long, val colors: CordColors, val group: Boolean = false, val plugged: Boolean = true)
+
 /**
- * Cords running down the left of a page, one per person, with messages as stops on them.
- * Up to three keep full width; more are drawn closer and thinner so the text edge never moves.
+ * The cords of a whole page, top to bottom in the order of their sockets. Each is one line from the camera to
+ * its own socket: across to the right edge, down in a bundle with the others, and off it at its row.
+ *
+ * Put [patch] on the scrolled column and [patchSocket] on the empty space at the end of each row.
  */
-class Lanes(val cords: List<CordColors>, private val ids: List<Long>) {
-    private val n = cords.size.coerceAtLeast(1)
-    val pitch: Dp = if (n <= 3) 22.dp else (50f / (n - 1)).dp
-    val width: Dp = if (n <= 3) 11.dp else (pitch * 0.56f).coerceIn(4.dp, 11.dp)
-    fun x(i: Int): Dp = 30.dp + pitch * i
-    /** -1 for someone who was deleted since. */
-    fun of(contactId: Long?): Int = ids.indexOf(contactId)
+@Stable
+class Patch internal constructor(val cords: List<PatchCord>) {
+    internal val n = cords.size
+    /** Cords lie closer as there are more of them, so the bundle is never wider than [Bundle]. */
+    internal val thick = if (n <= 4) 7f else if (n <= 7) 6f else 5f
+    internal val pitch = if (n <= 1) 0f else minOf(thick + 0.5f, (Bundle.value - thick) / (n - 1))
+    internal val at = FloatArray(n) { Float.NaN }
+    private val spots = arrayOfNulls<LayoutCoordinates>(n)
+    private var root: LayoutCoordinates? = null
+    /** Read by the drawing, so it follows a row that moved. */
+    internal var placed by mutableIntStateOf(0)
+        private set
+
+    internal fun root(c: LayoutCoordinates) {
+        root = c
+        for (i in 0 until n) find(i)
+    }
+
+    internal fun spot(i: Int, c: LayoutCoordinates) {
+        spots[i] = c
+        find(i)
+    }
+
+    private fun find(i: Int) {
+        val spot = spots[i]?.takeIf { it.isAttached } ?: return
+        val y = (root?.takeIf { it.isAttached } ?: return).localPositionOf(spot, Offset(0f, spot.size.height / 2f)).y
+        if (y != at[i]) {
+            at[i] = y
+            placed++
+        }
+    }
 
     companion object {
-        /** Where text starts beside lanes. */
-        val Gutter = 104.dp
-        val Single = 72.dp
+        internal val Bundle = 24.dp
+        internal val Margin = 8.dp
+        /** Keep this much free at the right of a page with a bundle running down it. */
+        val Room = Bundle + Margin + 12.dp
+        /** And this much beside a socket, from the edge of the screen. */
+        val SocketRoom = 102.dp
+        /** A socket's centre, from the right edge of the screen. */
+        val SocketX = 77.dp
+        val SocketSize = 28.dp
     }
 }
 
 @Composable
-fun rememberLanes(people: List<Contact>): Lanes = remember(people.map { it.id to it.aura }) { Lanes(people.map { it.aura.cord }, people.map { it.id }) }
+fun rememberPatch(cords: List<PatchCord>): Patch = remember(cords) { Patch(cords) }
 
-/** One lane, for a page about a single cord. */
-fun singleLane(cord: CordColors) = Lanes(listOf(cord), listOf(0L))
+/** The space for a socket: [Patch.SocketRoom] wide, its centre at the middle of this node's height. */
+fun Modifier.patchSocket(patch: Patch, id: Long): Modifier {
+    val i = patch.cords.indexOfFirst { it.id == id }
+    return if (i < 0) this else onGloballyPositioned { patch.spot(i, it) }
+}
+
+/**
+ * @param crowded 0..1: how much of everyone else's cords has come out of the camera too
+ * @param sway moves the slack sideways by this many dp, for a nudge after something changed
+ */
+fun Modifier.patch(
+    patch: Patch,
+    camera: Camera,
+    rim: Color,
+    onYellow: Boolean,
+    crowded: () -> Float = { 0f },
+    sway: () -> Float = { 0f },
+): Modifier = onGloballyPositioned(patch::root).drawWithCache {
+    val dp = 1.dp.toPx()
+    val n = patch.n
+    val stroke = CordStroke(patch.thick * dp)
+    val paths = List(n) { Path() }
+    val from = Offset(camera.x.toPx(), camera.y.toPx())
+    val crowd = Strangers(this, from, size.width)
+    val halo = if (onYellow) Rubber else Color.Unspecified
+    val unit = 0.62f * dp
+    val socket = size.width - Patch.SocketX.toPx()
+    val edge = size.width - (Patch.Margin.value + patch.thick / 2) * dp
+    onDrawBehind {
+        // Only so that a row that moves redraws this.
+        if (patch.placed < 0) return@onDrawBehind
+        val s = sway() * dp
+        crowd.draw(this, crowded(), s)
+        for (i in 0 until n) {
+            val y = patch.at[i]
+            val path = paths[i]
+            path.rewind()
+            if (y.isNaN()) continue
+            val back = n - 1 - i
+            val x = edge - back * patch.pitch * dp
+            val low = back * patch.pitch * dp
+            val turn = minOf(112 * dp + low, y - 54 * dp)
+            path.moveTo(from.x, from.y)
+            // The first person's cord takes the lowest road and the inside of the bundle, so none ever cross.
+            path.cubicTo(from.x + 2 * dp + s, from.y + 66 * dp + low * 1.25f, x + s, from.y + 18 * dp + low * 1.1f, x, turn)
+            val seated = patch.cords[i].plugged
+            val leave = y - (if (seated) 30 else 52) * dp
+            path.lineTo(x, leave)
+            val a = if (seated) 0f else LOOSE
+            val tx = socket + (if (seated) 0f else LooseX * dp) + cos(a) * (TAIL - 3) * unit
+            val ty = y + (if (seated) 0f else LooseY * dp) + sin(a) * (TAIL - 3) * unit
+            val reach = (x - tx) * 0.75f + 6 * dp
+            path.cubicTo(x, leave + (ty - leave) * 0.6f, tx + cos(a) * reach, ty + sin(a) * reach, tx, ty)
+        }
+        for (i in 0 until n) drawCordShadow(paths[i], stroke)
+        for (i in n - 1 downTo 0) {
+            val y = patch.at[i]
+            if (y.isNaN()) continue
+            val c = patch.cords[i]
+            drawSocket(Offset(socket, y), Patch.SocketSize.toPx() / 2, rim)
+            val seat = if (c.plugged) Offset(socket, y) else Offset(socket + LooseX * dp, y + LooseY * dp)
+            val degrees = if (c.plugged) 0f else LOOSE_DEGREES
+            if (halo != Color.Unspecified) drawPlug(seat, c.colors, unit, degrees, c.plugged, halo)
+            if (c.group) drawRibbon(paths[i], c.colors, stroke, halo) else drawCord(paths[i], c.colors, stroke, lift = 0f, halo = halo)
+            drawPlug(seat, c.colors, unit, degrees, c.plugged)
+        }
+    }
+}
+
+private const val LOOSE_DEGREES = -38f
+private const val LOOSE = LOOSE_DEGREES / 180f * 3.1415927f
+private const val LooseX = 13f
+private const val LooseY = 11f
+
+/**
+ * Cords running down the left of a page, one per person, with messages as stops on them.
+ * The first is nearest the words. Up to five; with more people, four keep their own and the rest share one.
+ */
+@Immutable
+class Lanes(val cords: List<CordColors>, private val ids: List<Long>) {
+    private val n = cords.size.coerceAtLeast(1)
+    private val pitch: Dp = when (n) { 1, 2, 3 -> 20.dp; 4 -> 15.dp; else -> 11.5.dp }
+    val width: Dp = when (n) { 1, 2, 3 -> 10.dp; 4 -> 8.dp; else -> 6.5.dp }
+
+    fun x(i: Int): Dp = (if (n == 1 && ids.size <= 1) Single else Gutter) - 28.dp - pitch * i
+
+    /** The lane they are on, or -1 for someone who was deleted since. */
+    fun of(contactId: Long?): Int = ids.indexOf(contactId).coerceAtMost(cords.lastIndex)
+
+    companion object {
+        const val MOST = 5
+        /** Where text starts beside several lanes. */
+        val Gutter = 100.dp
+        /** Where text starts beside one. */
+        val Single = 72.dp
+    }
+}
+
+/** @param people whoever wrote last first */
+@Composable
+fun rememberLanes(people: List<Contact>): Lanes = remember(people.map { it.id to it.aura }) {
+    val own = people.map { it.aura.cord }
+    Lanes(if (own.size <= Lanes.MOST) own else own.take(Lanes.MOST - 1) + SharedCord, people.map { it.id })
+}
+
+/** One lane, for a page about a single cord. Text starts at [Lanes.Single]. */
+fun singleLane(cord: CordColors, id: Long = 0) = Lanes(listOf(cord), listOf(id))
 
 /**
  * The lanes of a whole page: from the camera across to the left, then down to the bottom edge. Put it on
  * the page's box, behind the list, so the cords never end where the messages do.
  *
  * @param scrolled pixels the page has moved up; the bend goes with it. Anything huge once it is off screen.
- * @param only the lane that stays bright when the page is filtered
  */
-fun Modifier.lanePage(lanes: Lanes, camera: Camera, ground: Color, only: Int? = null, scrolled: () -> Float = { 0f }): Modifier = drawWithCache {
+fun Modifier.lanePage(lanes: Lanes, camera: Camera, scrolled: () -> Float = { 0f }): Modifier = drawWithCache {
     val dp = 1.dp.toPx()
-    val w = lanes.width.toPx()
-    val stroke = CordStroke(w, StrokeCap.Butt)
+    val stroke = CordStroke(lanes.width.toPx(), StrokeCap.Butt)
     val cx = camera.x.toPx()
     val cy = camera.y.toPx()
-    val n = lanes.cords.size
-    val turns = FloatArray(n)
-    val paths = List(n) { i ->
-        val x = lanes.x(i).toPx()
-        // The leftmost lane takes the highest road, so no two cross.
-        val road = cy + (22 + 15f * i * (lanes.pitch / 22.dp)) * dp
-        turns[i] = road + 92 * dp
-        Path().apply {
-            moveTo(cx, cy)
-            cubicTo(cx - 6 * dp, road, x, road - 8 * dp, x, turns[i])
-        }
-    }
-    val shown = lanes.cords.mapIndexed { i, c -> dimmed(c, only, i, ground) }
+    val path = Path()
     onDrawBehind {
         val up = scrolled()
-        for (i in n - 1 downTo 0) {
-            if (turns[i] > up) translate(0f, -up) { drawCord(paths[i], shown[i], stroke, lift = 0f) }
-            // Over the end of the bend, whose layers are not cut off level.
-            drawLane(lanes.x(i).toPx(), (turns[i] - up - 3 * dp).coerceAtLeast(0f), size.height, w, shown[i])
+        for (i in lanes.cords.indices.reversed()) {
+            val x = lanes.x(i).toPx()
+            // The leftmost lane takes the highest road, so no two cross.
+            val road = cy + 64 * dp - (lanes.x(0) - lanes.x(i)).toPx() * 0.8f
+            val turn = road + 92 * dp
+            path.rewind()
+            if (turn > up) {
+                path.moveTo(cx, cy - up)
+                path.cubicTo(cx - 6 * dp, road - up, x, road - 8 * dp - up, x, turn - up)
+            } else path.moveTo(x, -stroke.width)
+            path.lineTo(x, size.height + stroke.width)
+            drawCord(path, lanes.cords[i], stroke, lift = 0f)
         }
     }
-}
-
-private fun dimmed(c: CordColors, only: Int?, i: Int, ground: Color) =
-    if (only == null || only == i) c else lerpCord(c, ground)
-
-/** Who draws the cords beside a row. */
-enum class Lane {
-    /** [lanePage] does. */
-    PAGE,
-    /** The row does, top to bottom. */
-    THROUGH,
-    /** The row does, and they end at its stop. */
-    ENDS,
 }
 
 /**
- * A row beside the lanes. [stop] is the lane this row hangs on, with [face] as
- * the plug at [stopAt] from the row's top and a short lead to the text.
+ * A row beside the lanes. [stop] is the lane this row is on: its [face] sits on that lane at [stopAt] from the
+ * row's top, and the other lanes pass behind it with a gap. Nothing reaches across to the text; the matching
+ * colour and the empty rest of the line say who it is.
  */
 @Composable
 fun LaneRow(
@@ -172,33 +284,27 @@ fun LaneRow(
     modifier: Modifier = Modifier,
     stop: Int? = null,
     stopAt: Dp = 24.dp,
-    only: Int? = null,
     gutter: Dp = Lanes.Gutter,
-    faceSize: Dp = 32.dp,
-    lane: Lane = Lane.PAGE,
-    face: @Composable BoxScope.() -> Unit = {},
+    faceSize: Dp = 30.dp,
+    face: (@Composable BoxScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val ground = LocalBoard.current.ground
+    val lane = stop?.coerceAtLeast(0)
     Box(
         modifier.fillMaxWidth().drawWithCache {
             val w = lanes.width.toPx()
-            val y = stopAt.toPx()
-            val lead = 4.dp.toPx()
-            val shown = lanes.cords.mapIndexed { i, c -> dimmed(c, only, i, ground) }
-            val hung = stop?.let { dimmed(if (it >= 0) lanes.cords[it] else WhiteCord, only, it, ground) }
+            val gap = faceSize.toPx() / 2 + 3.dp.toPx()
             onDrawBehind {
-                if (lane != Lane.PAGE) for (i in shown.indices) {
-                    drawLane(lanes.x(i).toPx(), 0f, if (lane == Lane.THROUGH) size.height + 1 else y, w, shown[i])
-                }
-                if (stop != null && hung != null) {
-                    val from = if (stop >= 0) lanes.x(stop).toPx() else lanes.x(0).toPx()
-                    drawLine(hung.base, Offset(from, y), Offset(gutter.toPx() - 8.dp.toPx(), y), lead, StrokeCap.Round)
-                }
+                // A single lane has no neighbours to keep clear of.
+                if (lane == null || face == null || lanes.cords.size == 1) return@onDrawBehind
+                val at = Offset(lanes.x(lane).toPx(), stopAt.toPx())
+                drawCircle(ground, gap, at)
+                if (stop >= 0) drawLane(at.x, at.y - gap - w / 2, at.y + gap + w / 2, w, lanes.cords[lane])
             }
         },
     ) {
-        if (stop != null) Box(Modifier.offset(x = lanes.x(stop.coerceAtLeast(0)) - faceSize / 2, y = stopAt - faceSize / 2), content = face)
+        if (lane != null && face != null) Box(Modifier.offset(x = lanes.x(lane) - faceSize / 2, y = stopAt - faceSize / 2), content = face)
         Box(Modifier.padding(start = gutter), content = content)
     }
 }

@@ -28,11 +28,27 @@ class CordStroke(val width: Float, cap: StrokeCap = StrokeCap.Round) {
     internal val outer = Stroke(width, cap = cap, join = StrokeJoin.Round)
     internal val inner = Stroke(width * 0.77f, cap = cap, join = StrokeJoin.Round)
     internal val shine = Stroke(width * 0.16f, cap = cap, join = StrokeJoin.Round)
-    /** A clear edge, so the cord holds on any app behind it. */
+    internal val ribbon = Stroke(width * 0.92f, cap = cap, join = StrokeJoin.Round)
+    internal val groove = Stroke(width * 0.48f, cap = cap, join = StrokeJoin.Round)
+    internal val core = Stroke(width * 0.26f, cap = cap, join = StrokeJoin.Round)
+    /** An edge, so the cord holds on any app behind it, and on yellow. */
     internal val halo = Stroke(width * 1.34f, cap = cap, join = StrokeJoin.Round)
 }
 
 private val Shadow = Color(0x33000000)
+
+/** The shadow alone, for cords that lie together: draw every shadow first, then every cord with lift 0. */
+fun DrawScope.drawCordShadow(path: Path, stroke: CordStroke) =
+    translate(stroke.width * 0.24f, stroke.width * 0.55f) { drawPath(path, Shadow, style = stroke.outer) }
+
+/** A group's cord: three strands side by side in one sheath's width, so it bends and bundles like any other. */
+fun DrawScope.drawRibbon(path: Path, colors: CordColors, stroke: CordStroke, halo: Color = Color.Unspecified) {
+    if (halo != Color.Unspecified) drawPath(path, halo, style = stroke.halo)
+    drawPath(path, colors.shade, style = stroke.outer)
+    drawPath(path, colors.base, style = stroke.ribbon)
+    drawPath(path, colors.shade, style = stroke.groove)
+    drawPath(path, colors.base, style = stroke.core)
+}
 
 /**
  * @param lift how far the cord hangs in front of the board: moves its shadow. 0 draws none.
@@ -153,15 +169,11 @@ fun DrawScope.drawFace(at: Offset, radius: Float, colors: CordColors) {
     drawCircle(colors.base, radius * 0.93f, Offset(at.x - radius * 0.02f, at.y - radius * 0.06f))
 }
 
-/** A group's plug: two more behind it, so a group is never taken for a person. Keeps within the same circle. */
+/** A group's plug: another behind it, so a group is never taken for a person. Keeps within the same circle. */
 fun DrawScope.drawGroupFace(at: Offset, radius: Float, colors: CordColors) {
     val r = radius * 0.8f
-    for (i in 2 downTo 1) {
-        val x = at.x - radius + r + (radius - r) * i
-        drawCircle(Rubber, r, Offset(x + radius * 0.05f, at.y))
-        drawCircle(colors.shade, r * 0.95f, Offset(x, at.y))
-    }
-    drawCircle(Rubber, r, Offset(at.x - radius + r + radius * 0.05f, at.y))
+    drawCircle(colors.shade, r, Offset(at.x + radius - r, at.y))
+    drawCircle(Rubber, r, Offset(at.x - radius + r + radius * 0.1f, at.y))
     drawFace(Offset(at.x - radius + r, at.y), r, colors)
 }
 

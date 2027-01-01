@@ -240,6 +240,6 @@ internal fun CountBadge(count: Int, loose: Boolean = false) {
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("$count", style = MaterialTheme.typography.labelMedium, color = if (loose) board.ink else board.onInk)
+        Text("$count", style = MaterialTheme.typography.titleMedium, color = if (loose) board.ink else board.onInk)
     }
 }

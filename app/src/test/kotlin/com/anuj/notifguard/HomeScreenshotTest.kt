@@ -2,7 +2,11 @@ package com.anuj.notifguard
 
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.ui.NotifGuardApp
 import org.junit.Rule
@@ -24,8 +28,6 @@ class HomeScreenshotTest {
     @Test fun home() {
         compose.launch(Demo.graph())
         compose.shot("home-1-on")
-        scrollTo("5 messages in the Quiet box")
-        compose.shot("home-2-scrolled")
     }
 
     @Test fun homeOff() {
@@ -97,6 +99,10 @@ class HomeScreenshotTest {
     @Test fun homeFull() {
         compose.launch(Demo.full())
         compose.shot("home-7-six")
+        compose.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 260.dp.toPx()), 2000) }
+        compose.shot("home-2-scrolled")
+        scrollTo("5 messages in the Quiet box")
+        compose.shot("home-2-scrolled-end")
     }
 
     @Test fun homeFullOffLarge() {
