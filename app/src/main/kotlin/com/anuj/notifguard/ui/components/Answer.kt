@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anuj.notifguard.ui.theme.moving
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.chat
@@ -21,7 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.key
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.MutableState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -70,6 +71,7 @@ fun AnswerSheet(graph: AppGraph, to: StoredMessage?, name: String, onClose: () -
     var shown by remember { mutableStateOf(to) }
     if (to != null) shown = to
     val message = shown ?: return
+    val words = message.chat?.let(viewModel<SheetDrafts>()::of)
     Sheet(to != null, answerTo(message, name), onClose) {
         Detail(appLabel(message.packageName), Modifier.padding(start = Side, end = Side, bottom = 8.dp))
         Text(
@@ -81,7 +83,7 @@ fun AnswerSheet(graph: AppGraph, to: StoredMessage?, name: String, onClose: () -
             maxLines = 4,
             overflow = TextOverflow.Ellipsis,
         )
-        key(message.id) { AnswerLine(graph, message, "Your reply", Modifier.padding(horizontal = Side), focused = true, onSent = onClose) }
+        key(message.id) { AnswerLine(graph, message, "Your reply", Modifier.padding(horizontal = Side), focused = true, onSent = onClose, words = words) }
     }
 }
 
@@ -131,12 +133,14 @@ fun AnswerLine(
     open: Boolean = true,
     onSent: () -> Unit = {},
     onFill: () -> Unit = {},
+    /** Where the words outlast this field. */
+    words: MutableState<TextFieldValue>? = null,
 ) {
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
-    // What is said to somebody private is never put in Android's saved state.
-    var typed by if (to.box == Box.VAULT) remember { mutableStateOf(TextFieldValue()) }
-        else rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    // What is typed is never put in Android's saved state: it may be to somebody private.
+    val own = remember { mutableStateOf(TextFieldValue()) }
+    var typed by words ?: own
     val text = typed.text
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     // The sheet leaves once it has sent, and mustn't grow on the way out.

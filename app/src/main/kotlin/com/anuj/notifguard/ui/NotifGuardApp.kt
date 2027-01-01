@@ -1,7 +1,8 @@
 package com.anuj.notifguard.ui
 
 import com.anuj.notifguard.data.keepTime
-import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.components.SheetDrafts
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anuj.notifguard.ui.components.LocalAnswer
 import com.anuj.notifguard.ui.components.AnswerSheet
 import com.anuj.notifguard.ui.components.Camera
@@ -224,10 +225,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             isAppearanceLightNavigationBars = board.isLight
         }
     }
-    var answering by remember { mutableStateOf<StoredMessage?>(null) }
+    val sheet = viewModel<SheetDrafts>()
     // Whether or not the guard itself is running to do it.
     LaunchedEffect(graph) { graph.repository.keepTime() }
-    CompositionLocalProvider(LocalAnswer provides { answering = it }) { Box(Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }) { Box(Modifier.fillMaxSize()) {
         // A page is pulled in from the right, where the cords go, and let back out the same way.
         // Tabs lie side by side in the bar's order.
         NavHost(
@@ -296,7 +297,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         val ring = animateFloatAsState(if (corded) 1f else 0f, moving(tween(200)), label = "ring")
         CameraSocket { ring.value }
         Box(Modifier.fillMaxSize().clearOfSides()) {
-            AnswerSheet(graph, answering, people.firstOrNull { it.id == answering?.contactId }?.name.orEmpty()) { answering = null }
+            AnswerSheet(graph, sheet.answering, people.firstOrNull { it.id == sheet.answering?.contactId }?.name.orEmpty()) { sheet.answering = null }
         }
     }
 }
