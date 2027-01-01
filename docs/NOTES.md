@@ -228,11 +228,15 @@ routes between them.
   exists only on a phone.
 - Screenshot tests write every screen to `app/build/screenshots/`.
 
-**Turning a bug on your phone into a test.** With Settings > Debug log on, the app keeps each notification
-as it arrived, with the reason for the decision. Export the entry, put the JSON in
-`core/src/test/resources/samples/`, and write down what should have happened. The app logs in the
-same format the tests read, so nothing needs converting. Read the file before committing it: the
-private person is masked, other people's messages are not.
+**Turning a bug on your phone into a test.** With Settings > Debug log on, each notification is kept with what was
+done about it. Open the log and tap **Share for testing** (all entries, or one from its page): every name, number, id
+and word is swapped for a made-up one of the same shape, the same one wherever it appears, private people included.
+Put the file in `core/src/test/resources/samples/` and it replays as it is; change `expect` where the app got it wrong.
+Entries recorded before this button existed have no such copy, and what was masked in them can't be brought back.
+
+A sample is a notification plus `cases`: who is picked or private, and the expected reason, shade, sound, banner, box
+and person. **Copy JSON** and **Share all** give the log as it reads on screen, where only private people are masked,
+so read those before committing them.
 
 ## 11. If you want to change something
 
