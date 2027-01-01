@@ -6,7 +6,8 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.1 is the redesigned app, plus matching by phone number through the phone's contacts. Design work is paused after two reviewed rounds (scored 65.5, then
+Version 1.1.2 is the redesigned app, plus two fixes from the first phone test: matching by phone number
+through the phone's contacts, and Instagram chats when several accounts are signed in. Design work is paused after two reviewed rounds (scored 65.5, then
 76 out of 100, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
@@ -21,7 +22,7 @@ Version 1.1.1 is the redesigned app, plus matching by phone number through the p
 
 ## How it was tested
 
-- 300 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 305 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -63,6 +64,8 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## Known limits
 
+- With several Instagram accounts signed in, a group whose name looks like a username ("goa_plan") is read as a
+  one-to-one chat if Instagram doesn't mark it as a group and only one person has written.
 - WhatsApp hides phone numbers. A number matches only if it is saved in the phone's contacts and Contacts
   is allowed. Otherwise link them by name or from a recent chat.
 - Android can't draw over the lock screen or hide a ringing call.
