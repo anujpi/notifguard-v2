@@ -1,35 +1,31 @@
 package com.anuj.notifguard.ui
 
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.graphics.Brush
-import com.anuj.notifguard.core.AppNames
 import android.app.Activity
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,14 +40,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -59,12 +63,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.components.Glyph
-import com.anuj.notifguard.ui.components.GlyphIcon
+import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.Orb
-import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
@@ -75,10 +78,20 @@ import com.anuj.notifguard.ui.screens.QuietScreen
 import com.anuj.notifguard.ui.screens.SettingsScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
-import com.anuj.notifguard.ui.theme.GuardColors
+import com.anuj.notifguard.ui.screens.rememberAccess
+import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.theme.Board
+import com.anuj.notifguard.ui.theme.GreenBoard
+import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.Rubber
+import com.anuj.notifguard.ui.theme.SteelDark
+import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.YellowBoard
+import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 
 /** Implemented by the Application so the activity can reach the shared objects. */
 interface GraphOwner {
@@ -107,17 +120,9 @@ object Routes {
     fun entry(id: Long) = "debug/$id"
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
-private val LocalShared = compositionLocalOf<Pair<SharedTransitionScope, AnimatedVisibilityScope>?> { null }
-
-/** The same person's light on two screens: it travels from one to the other. */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-fun Modifier.sharedOrb(id: Long): Modifier {
-    val (shared, visibility) = LocalShared.current ?: return this
-    if (LocalReducedMotion.current || id == 0L) return this
-    return with(shared) { sharedBounds(rememberSharedContentState("orb-$id"), visibility) }
-}
+/** From the first design, where a person's orb flew between screens. Does nothing; remove the calls. */
+@Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
+fun Modifier.sharedOrb(id: Long): Modifier = this
 
 private val LocalAppLabels = compositionLocalOf { emptyMap<String, String>() }
 
@@ -133,7 +138,7 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePrev
         graph.repository.awaitReady()
         ready = true
     }
-    Box(Modifier.fillMaxSize().background(GuardColors.Ink)) {
+    Box(Modifier.fillMaxSize().background(GreenBoard.ground)) {
         if (ready) {
             val labels by produceState(emptyMap<String, String>(), graph) {
                 value = withContext(Dispatchers.IO) { graph.access.launchableApps().associate { it.packageName to it.label } }
@@ -143,7 +148,6 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePrev
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) {
     val nav = rememberNavController()
@@ -162,19 +166,37 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
-    SharedTransitionLayout(Modifier.fillMaxSize()) {
+    val reduced = LocalReducedMotion.current
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    // Only Home shows the board's state, so only Home is ever yellow.
+    val access = rememberAccess(graph)
+    val home = if (settings.guardOn && access.guards) GreenBoard else YellowBoard
+    val board = if (route == Routes.HOME) home else GreenBoard
+    if (window != null) LaunchedEffect(board) {
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = board.isLight
+            isAppearanceLightNavigationBars = board.isLight
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        // A page is pulled in from the right, where the cords go, and let back out the same way.
+        // Tabs lie side by side in the bar's order.
         NavHost(
             nav,
             startDestination = start,
-            enterTransition = { fadeIn(spring(stiffness = 500f)) + scaleIn(spring(dampingRatio = 0.85f, stiffness = 420f), initialScale = 0.95f) },
-            exitTransition = { fadeOut(spring(stiffness = 1500f)) },
-            popEnterTransition = { fadeIn(spring(stiffness = 500f)) + scaleIn(spring(stiffness = 420f), initialScale = 1.03f) },
-            popExitTransition = { fadeOut(spring(stiffness = 900f)) + scaleOut(spring(stiffness = 420f), targetScale = 0.92f) },
+            enterTransition = { if (reduced) EnterTransition.None else slideInHorizontally(travel) { it * toward(initialState.route, targetState.route) } },
+            exitTransition = {
+                if (reduced) ExitTransition.None
+                else slideOutHorizontally(travel) { -it * toward(initialState.route, targetState.route) / if (areTabs(initialState.route, targetState.route)) 1 else 4 }
+            },
+            popEnterTransition = {
+                if (reduced) EnterTransition.None
+                else slideInHorizontally(travel) { -it * toward(targetState.route, initialState.route) / if (areTabs(initialState.route, targetState.route)) 1 else 4 }
+            },
+            popExitTransition = { if (reduced) ExitTransition.None else slideOutHorizontally(travel) { it * toward(targetState.route, initialState.route) } },
         ) {
             fun NavGraphBuilder.screen(path: String, content: @Composable (String?) -> Unit) = composable(path) { entry ->
-                CompositionLocalProvider(LocalShared provides (this@SharedTransitionLayout to this)) {
-                    content(entry.arguments?.getString("id"))
-                }
+                Box(Modifier.fillMaxSize().background(GreenBoard.ground).then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) { content(entry.arguments?.getString("id")) }
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
@@ -182,7 +204,11 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
                     if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
                 }
             }
-            screen(Routes.HOME) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+            composable(Routes.HOME) {
+                CompositionLocalProvider(LocalBoard provides home) {
+                    Box(Modifier.fillMaxSize().flood(home).aboveTabBar()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                }
+            }
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
             screen(Routes.QUIET) { QuietScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
@@ -194,28 +220,31 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
         }
     }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-        // Content dissolves before it reaches the bar.
-        if (route in tabs.map { it.first }) {
-            Box(
-                Modifier.fillMaxWidth()
-                    .background(Brush.verticalGradient(0f to GuardColors.Ink.copy(alpha = 0f), 0.38f to GuardColors.Ink.copy(alpha = 0.97f), 1f to GuardColors.Ink))
-                    .navigationBarsPadding().height(108.dp),
-            )
+    CompositionLocalProvider(LocalBoard provides board) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            AnimatedVisibility(
+                route in tabs.map { it.first },
+                enter = slideInVertically(moving(tween(220))) { it },
+                exit = slideOutVertically(moving(tween(180))) { it },
+            ) { TabBar(route) { nav.tab(it) } }
         }
-        AnimatedVisibility(
-            route in tabs.map { it.first },
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-        ) { TabBar(route) { nav.tab(it) } }
+        CameraSocket()
     }
 }
 
-private val tabs = listOf(
-    Triple(Routes.HOME, "Home", Glyph.HOME),
-    Triple(Routes.INBOX, "Inbox", Glyph.INBOX),
-    Triple(Routes.SETTINGS, "Settings", Glyph.SETTINGS),
-)
+private val travel = spring(0.95f, 480f, IntOffset(1, 1))
+
+private val NavBackStackEntry.route get() = destination.route
+
+private fun areTabs(a: String?, b: String?) = tabs.any { it.first == a } && tabs.any { it.first == b }
+
+/** 1 when [to] lies to the right of [from], -1 to the left. Anything that isn't a tab is further right. */
+private fun toward(from: String?, to: String?): Int {
+    if (!areTabs(from, to)) return 1
+    return if (tabs.indexOfFirst { it.first == to } > tabs.indexOfFirst { it.first == from }) 1 else -1
+}
+
+private val tabs = listOf(Routes.HOME to "Home", Routes.INBOX to "Inbox", Routes.SETTINGS to "Settings")
 
 private fun NavHostController.tab(route: String) = navigate(route) {
     popUpTo(Routes.HOME) { saveState = true }
@@ -223,42 +252,81 @@ private fun NavHostController.tab(route: String) = navigate(route) {
     restoreState = true
 }
 
+/** Three words and one white plug, which is stuck into the bar above the place you are. */
 @Composable
 private fun TabBar(current: String?, onSelect: (String) -> Unit) {
+    val board = LocalBoard.current
+    val index = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
+    val at by animateFloatAsState(index.toFloat(), moving(spring(0.8f, 600f)), label = "tab")
     Row(
         Modifier
-            .navigationBarsPadding()
-            .padding(bottom = 14.dp)
-            .clip(CircleShape)
-            .background(GuardColors.Raised2)
-            .border(1.dp, GuardColors.Hairline, CircleShape)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+            .fillMaxWidth()
+            .drawBehind {
+                drawRect(board.low)
+                val dp = 1.dp.toPx()
+                val x = size.width / tabs.size * (at + 0.5f)
+                val w = 34 * dp
+                val body = if (board.isLight) Rubber else WhiteCord.base
+                val rib = if (board.isLight) SteelDark else WhiteCord.shade
+                drawRoundRect(body, Offset(x - w / 2, -9 * dp), Size(w, 17 * dp), CornerRadius(4 * dp))
+                for (i in 0..3) drawRect(rib, Offset(x - 10 * dp + i * 6 * dp, -4.5f * dp), Size(2 * dp, 8 * dp))
+            }
+            .navigationBarsPadding(),
     ) {
-        tabs.forEach { (route, label, glyph) ->
+        tabs.forEach { (route, label) ->
             val on = route == current
-            Row(
+            Box(
                 Modifier
-                    .pressable(role = Role.Tab) { onSelect(route) }
+                    .weight(1f)
+                    .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(route) }
                     .semantics {
                         selected = on
                         contentDescription = "$label tab"
                     }
-                    .clip(CircleShape)
-                    .background(if (on) GuardColors.Text else GuardColors.Raised2.copy(alpha = 0f))
-                    .heightIn(min = 48.dp)
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                GlyphIcon(glyph, tint = if (on) GuardColors.Ink else GuardColors.Muted, size = 20.dp)
-                if (on) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(label, style = MaterialTheme.typography.labelLarge, color = GuardColors.Ink)
-                }
-            }
+                    .height(TabBarHeight)
+                    .padding(top = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) board.ink else board.sub, maxLines = 1) }
         }
     }
 }
 
-/** Room to leave under scrolling tab screens so the floating bar covers nothing. */
-val TabBarSpace = 112.dp
+/** Paints the board. A new colour spreads from the camera, the way the cords come. */
+private fun Modifier.flood(board: Board): Modifier = composed {
+    val camera = LocalCamera.current
+    val reduced = LocalReducedMotion.current
+    var under by remember { mutableStateOf(board) }
+    val reach = remember { Animatable(1f) }
+    LaunchedEffect(board) {
+        if (under === board) return@LaunchedEffect
+        if (!reduced) {
+            reach.snapTo(0f)
+            reach.animateTo(1f, tween(420))
+        }
+        under = board
+    }
+    drawBehind {
+        drawRect(under.ground)
+        // Until the effect has run there is a frame where the new colour has reached nowhere yet.
+        val r = if (under === board || (reach.value == 1f && !reduced)) 0f else reach.value
+        if (r > 0f) drawCircle(board.ground, hypot(size.width, size.height) * r, Offset(camera.x.toPx(), camera.y.toPx()))
+    }
+}
+
+private val TabBarHeight = 60.dp
+
+/** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
+private fun Modifier.aboveTabBar() = navigationBarsPadding().padding(bottom = TabBarHeight)
+
+/** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
+val TabBarSpace = 24.dp
+
+/** Keeps the status bar readable once a page has scrolled under it. Put it outside the scroll. */
+fun Modifier.coverStatusBar(scrolled: () -> Boolean): Modifier = composed {
+    val ground = LocalBoard.current.ground
+    val bar = WindowInsets.statusBars
+    drawWithContent {
+        drawContent()
+        if (scrolled()) drawRect(ground, size = Size(size.width, bar.getTop(this).toFloat()))
+    }
+}

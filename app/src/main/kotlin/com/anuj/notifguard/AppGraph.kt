@@ -20,7 +20,10 @@ data class AccessStatus(
     val listenerConnected: Boolean,
     val overlay: Boolean,
     val unrestrictedBattery: Boolean,
-)
+) {
+    /** False means nobody is being kept quiet, whatever the guard switch says. */
+    val guards: Boolean get() = notificationAccess && listenerConnected
+}
 
 data class InstalledApp(val packageName: String, val label: String)
 

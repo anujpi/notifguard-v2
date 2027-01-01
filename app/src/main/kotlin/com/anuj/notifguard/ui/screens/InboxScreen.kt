@@ -3,10 +3,7 @@ package com.anuj.notifguard.ui.screens
 import com.anuj.notifguard.ui.clock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,7 +61,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
 
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(top = 28.dp, bottom = TabBarSpace + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        contentPadding = PaddingValues(top = 28.dp, bottom = TabBarSpace),
     ) {
         item { ScreenTitle("Inbox") }
         item {
