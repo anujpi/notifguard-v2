@@ -13,8 +13,9 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
    dark rubber (`StrangerCord`). None of the eight is white or grey.
 2. **Yellow means the guard isn't guarding.** The Home board when everyone gets through, and the plate that
    asks him to fix something. Never an accent, never a button on green.
-3. **The filled plate is the thing to do**, one per screen. What is chosen gets a tick, a bold title or the
-   person's colour. Only `Segmented` and `Chip` fill the chosen part, because there it is the control itself.
+3. **Three strengths of action.** The raised white plate is the thing to do, one per screen. A flat dark plate is another thing to do.
+   Underlined words are a way out or a small correction (Edit, Clear all, Type it in, Skip for now). An outline is a field to type in, and
+   never a button. What is chosen gets a tick, a bold title or the person's colour; only `Segmented` and `Chip` fill the chosen part.
 4. **Black is hardware**: sockets, switches, and the plate behind anything that deletes. There is no red for
    danger, because red is somebody's cord. A delete says what it deletes and asks first.
 5. **Round is a connection** (socket, plug, face). **Square-cut is a plate** (button, field, banner; 8 dp
@@ -22,10 +23,13 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
 6. **A cord has two ends you can see or follow**: the camera and a socket, a plug, or the bottom of the page. It is one
    path, never a second drawing that stands for the first. Cords never cross text, and stay still unless
    something just changed.
-7. **No cord, no socket, where nothing connects.** Settings, Allowed apps, the Quiet box, the log and empty pages
-   are plain and rely on good type. The cord is for Home, the Inbox, a person, the vault, setup and banners.
+7. **No cord, no socket, where nothing connects.** The cord is for Home, the Inbox, a person, the vault, setup and banners. The ring round the
+   camera is drawn only on a page where a cord leaves it. A choice is an open ring that fills with a tick, not a socket.
+   **Loud where somebody is connected right now, quiet everywhere else.** The full cord, thick with light and shadow, is for Home, a banner, the
+   private animations, Welcome and the top of a person's page. A cord that only passes through (Inbox lanes, the vault, setup's steps) is one
+   flat thin line, `drawPassing`, 3.5 to 4 dp.
 8. **Both edges are 24 dp** (`Side`). Everything that isn't a cord ends there. Beside lanes text starts at
-   100 dp, or 72 dp beside a single one. On Home it ends at `Patch.Room`, clear of the bundle.
+   76 dp, or 72 dp beside a single one. On Home it ends at `Patch.Room`, clear of the bundle.
 9. No glows, blur, idle loops, or lists that fade in. The one gradient is the 16 dp in which a page
    disappears into a fixed bar.
 
@@ -73,11 +77,13 @@ The vault sets messages in 22 / 30 regular, because it is the one page only for 
 A row is a semibold title and, if it needs one, a `Detail` of a few words under it: a step down in size, weight and colour.
 No full stop, and nothing the title already says.
 
-Names go through `NameText`: narrower first, then two lines broken between words, then dots. Times sit at the right edge
-through `Time`, on the name's first line however long the name is; above text scale 1.15 they move to the line under it.
+Names go through `NameText`: narrower first, then two lines broken between words, then whole words dropped from the end with dots after
+a letter or figure. If the first word alone is too wide it goes down to titleLarge, and only past that is a word cut. It is read aloud whole.
+Times sit at the right edge through `Time`, on the name's first line however long the name is; above text scale 1.15 they go under the message, in `sub`.
 No italics, no capitals, no coloured words.
 
-Spacing steps: 4, 8, 12, 20, 32. 32 before a section title, 8 after it. `Hairline` only between things of
+Spacing steps: 4, 8, 12, 20, 28, 32. In a list of people or messages it is always 4 from a name to what it says and 28 to the next name. Those gaps are
+fixed: a row reaches 48 dp to the touch by stretching its touch area into them, never by padding. 32 before a section title, 8 after it. `Hairline` only between things of
 different kinds, never between rows.
 
 ## 3. Parts
@@ -86,28 +92,31 @@ different kinds, never between rows.
 |---|---|---|
 | `GuardLever` | The guard switch, 96x54, with its own words | on, off |
 | `SmallLever`, `ToggleRow` | On/off for a setting | off loses its white cap |
-| `PickOne` | Pick one of several | chosen is bold with a tick at the right edge, the rest are regular with an empty socket |
+| `PickOne` | Pick one of several | chosen is bold with a tick at the right edge, the rest are regular with an open ring |
 | `RowText` | Title and `Detail` of any row, so every list has the same two steps | `strong` false when it is a choice not taken |
-| `SocketCheck` | Checkbox | empty socket, or filled with a tick |
+| `SocketCheck` | Checkbox | open ring in `line`, or filled with a tick |
 | `Segmented` | Two or three options side by side, white key inside the frame on the chosen one | disabled option shows a lock |
-| `Chip` | Filters, and small sets that wrap | selected is a white plate; `dot` adds a person's colour |
-| `PlateButton` | SOLID, LINE, DANGER | pressed goes down 3 dp; disabled is the words alone, and something near it says what is missing. On yellow DANGER is the light plate, since SOLID is black there |
+| `Chip` | Filters, and small sets that wrap | flat dark, selected is a white plate; `dot` adds a person's colour |
+| `PlateButton` | SOLID, FLAT, TEXT, DANGER | SOLID goes down 3 dp when pressed. Disabled is a 1 dp outline with the words for what is missing; don't show one where something else on the page already says it. TEXT reaches `TextReach` past its words, and `TopBar` allows for it. On yellow DANGER is the light plate, since SOLID is black there |
 | `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub` |
 | `LinkRow` | Goes somewhere; the arrow itself ends on the 24 dp edge, not its box | optional value at the right |
 | `dissolve`, `fadeIntoBoard` | The one 16 dp fade (`BarFade`). `fadeIntoBoard` above a fixed bar on a plain board; `dissolve` where cords or a sheet are behind | |
 | `Alert` | Yellow plate: what is wrong, and one button | has an ink edge on a yellow board |
 | `Empty` | What will fill this page, and the button that gets there | words only |
 | `Sheet`, `Confirm` | Panel from the bottom edge | |
-| `Face(contact, size)` | A plug end on, with symbol or initial | groups have a second plug behind. A phone number shows its last two digits. 28 dp is the smallest with a letter |
+| `Face(contact, size)` | A plug end on, with symbol or initial | The app's own symbols are drawn in `Rubber`; an emoji he typed stays an emoji. A group is two equal plugs with a gap. A phone number shows its last two digits. 28 dp is the smallest with a mark |
+| `symbolPath`, `SymbolMark`, `drawSymbol` | The app's symbols as flat marks, from the same lines the cord draws | reads down to 17 dp |
+| `AppIcon(package, name, size)` | Another app's real icon, loaded once, off the main thread | its first letter if the app is gone |
+| `LocalInstalledApps` | Every app that can be opened, already loaded. Never call `launchableApps()` in composition | |
 | `SocketMark` | Socket alone; `covered` adds the steel shutter, `open` slides it up | |
 | `rememberPatch`, `patch`, `patchSocket` | Home's cords in one layer: one path per person, camera to socket | `plugged` false leaves the plug hanging beside its socket; `group` is a three-strand ribbon; `crowded` 0..1 lets `Strangers` out |
-| `rememberLanes`, `singleLane`, `lanePage`, `LaneRow` | Cords down the left of a page, each one path from the camera to the bottom; faces sit on them as stops | five at most |
+| `rememberLanes`, `singleLane`, `lanePage`, `LaneRow` | Cords down the left of a page, each one thin path from the camera to the bottom; faces sit on them as stops | three at most |
 
 Targets are at least 48 dp. `pressable` is for rows, `PlateButton` has its own press.
 
 ### Drawing
 
-`drawCord`, `drawRibbon` (a group), `drawCordShadow`, `drawPlug`, `drawSocket`, `drawShutter`, `drawFace`, `drawGroupFace`, `drawLever` are `DrawScope`
+`drawCord`, `drawPassing` (flat), `drawRibbon` (a group), `drawCordShadow`, `drawPlug`, `drawSocket`, `drawShutter`, `drawFace`, `drawGroupFace`, `drawLever` are `DrawScope`
 functions in flat colour. Build a `Path` and a `CordStroke` once, inside `drawWithCache` or `remember`; per
 frame `rewind()` and refill the path. Cords that lie together get every shadow first, then every cord with `lift = 0`. Never make a Path, Stroke, Brush, List or lambda in a draw block, and
 read animated values there, not in composition.
@@ -149,12 +158,15 @@ Quiet box line, which are a size down because they aren't people.
 ```
 - The bundle is at most 24 dp wide and 8 dp from the edge. The first person's cord takes the lowest road and the inside of
   the bundle, so cords never cross. They scroll with the page and dissolve under the status bar with it.
+- Nothing above the people ever moves: one top padding in every state and two lines kept for the sentence, so the lever is always under the same
+  thumb. A test holds it.
 - First name by 280 dp on a 384 dp wide phone. People are ordered by latest message, then by when they were added.
 - Unread: semibold in ink, up to three lines, time strong. Read: `sub`, two lines. No dots.
 - Someone switched off: plug hanging beside the socket, and "Switched off" where the message goes.
+- Private, Add someone and the Quiet box line end on the 24 dp edge, because no cord runs beside them.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
-- Guard off: yellow, and five dark strangers come out behind his own cords, off the right edge above the sentence.
+- Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the sentence.
 - Not guarding though the switch is on (`!access.guards`): the same, and in place of the lever "The guard can't work"
   (access was never given) or "The guard stopped" (Android cut it off), the reason, and Fix. Nothing on the screen may claim
   the guard is on.
@@ -162,15 +174,14 @@ Quiet box line, which are a size down because they aren't people.
 - No people: one spare white cord from the camera, its plug hanging beside an empty socket, next to
   "Pick who can reach you" and "Add someone". Private and the Quiet box line stay.
 
-**Inbox.** `lanePage`; title, Quiet box link and filters start at 100 dp, filters scroll off the right edge.
-Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp, other lanes passing behind it with a gap. No line
-runs from the face to the text: it would cut across other people's cords and look like a join. Whoever wrote last has the
-lane nearest the words. Up to five people have a lane each; from six, four do and everyone else shares one grey lane,
-where the face still has its own colour. Filtering to one person leaves only their lane. Every day has a heading, "Today" too.
-Long messages: up to 4 lines. Nothing yet: the lanes run down the page with no stops, and two lines of text say so.
+**Inbox.** For reading, so the first message starts by 230 dp. The title is headlineLarge at 56 dp with "Quiet box 5" at its right as words, filters under it, no rule.
+Text starts at 76 dp beside `lanePage`. Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp; the other lanes stop short of it. Whoever wrote
+last has the lane nearest the words. Up to three people have a lane each; from four, two do and everyone else shares one grey lane, where the
+face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
+heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
 
 **Editor.** What the guard needs is open; the rest is two closed lines.
-1. Name, with their cord coming from the camera to a plug at the right of it.
+1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.
 3. "Chats that reach you as Rahul": the links, "Link a recent chat", "Type it in". With none linked this section says
    "Link a chat, so the guard knows it's them", once. It is the only place that says it.
@@ -180,11 +191,10 @@ Long messages: up to 4 lines. Nothing yet: the lanes run down the page with no s
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch, on/off switch, Delete.
 Private people get "On your screen" (the animations, the preview, "Play it at the top") as a third closed line after 3. Opening one line
-closes the others. The bar at the bottom is there only when it has something to say: Save once something has
-changed, or the words for what is missing. Opened and not touched, there is no bar.
+closes the others. The bar at the bottom is there only when it can save.
+What is missing is said once, where it is missing.
 
-**Vault.** Locked: a white cord from the camera in one wide curve to a plug under a big closed cover. The cover is 240 dp wide, a little above the middle of the
-page, because it is all there is. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
+**Vault.** Locked: a white cord from the camera in one wide curve to a plug under a big closed cover. The cover is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
 camera down the page, coming round below Back, name under that with the face on the lane, messages beside it as plain text with their time, newest at the
 bottom, day headings between. No bubbles. A few messages start under the name; more than a screenful opens at the newest.
 
@@ -198,11 +208,13 @@ its own 44 dp socket, drawn half as big again as on Home. Under it the sentence,
 cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
 haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
 
-**Quiet box.** A plain list: who, when, the message. The header says once what this is. Empty: one line.
+**Quiet box.** The other side of Home: everyone who isn't connected, in the same rhythm and type. It answers who, how many and what last, in one look.
+One row per app: its real icon, its name in headlineLarge, how many as a large figure at the right edge where Home has its sockets, and the newest line under it. Opening a row lists its chats.
+Emptying it is one tap, and can be undone for a few seconds.
 
 **Settings.** Plain. `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
-**Allowed apps**: the allowed ones first under their own heading with a tick, then everything else as names. The line on top counts them.
+**Allowed apps**: the allowed ones first under their own heading with a tick, then everything else. Each row: real icon at 36 dp, name, ring. The line on top counts them.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 
 ## 6. Banners
@@ -231,14 +243,14 @@ ties a plain loop. He may choose any symbol himself.
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
 | AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
-| HEARTBEAT | Pluck | A cord shoots from the camera to the right edge and is pulled tight. It is plucked twice, both ends held, and the wave dies between them. The far end lets go and it whips back into the camera. 1.5 s, sharp | A short live end hanging out of the camera, still swinging once |
+| HEARTBEAT | Pluck (being replaced, still two beats) | A cord shoots from the camera to the right edge and is pulled tight. It is plucked twice, both ends held, and the wave dies between them. The far end lets go and it whips back into the camera. 1.5 s, sharp | A short live end hanging out of the camera, still swinging once |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
 
 The symbols the app offers are drawn by hand as one line each; `Symbols.kt` holds both the list
 and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
 and only kept if the outline bends in enough to be recognised (a bolt, a guitar, a key). Most animals and round things are
 lumps in outline, and get the loop.
-Nothing in a drawing bends tighter than the cord is wide. The system holds the animation at 80% opacity but not the resting
+Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. The system holds the animation at 80% opacity but not the resting
 piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
 so that over black it lands near the real one.
 
