@@ -319,6 +319,17 @@ private fun Modifier.boxBack() = drawBehind {
     drawRoundRect(Rubber, Offset(edge + wall, wall), Size(width - wall * 2, height - wall), CornerRadius(5.dp.toPx()))
 }
 
+/** A card with [tab] along its top edge only. */
+private fun DrawScope.paper(tab: Color, left: Float, top: Float, card: Size) {
+    val corner = CornerRadius(CardCorner.toPx())
+    drawRoundRect(Paint, Offset(left, top), card, corner)
+    val band = 4.dp.toPx()
+    clipRect(bottom = top + CardCorner.toPx() + band) {
+        drawRoundRect(tab, Offset(left, top), card, corner)
+        drawRoundRect(Paint, Offset(left, top + band), card, corner)
+    }
+}
+
 /** A card standing in the box. Its top is drawn over the foot of the one behind, with the shadow that tells them apart. */
 private fun Modifier.standing(tab: Color) = drawBehind {
     // Above this the card behind has drawn the box already, and shows past these corners.
@@ -328,8 +339,7 @@ private fun Modifier.standing(tab: Color) = drawBehind {
     val card = Size(size.width - left * 2, size.height)
     drawRoundRect(Quiet, Offset(left, -2.dp.toPx()), card, corner)
     // Its app's colour along the top, as on an index card.
-    drawRoundRect(tab, Offset(left, 0f), card, corner)
-    drawRoundRect(Paint, Offset(left, 4.dp.toPx()), card, corner)
+    paper(tab, left, 0f, card)
 }
 
 /** Part of the card that is out of the box: wider than those in it, over the sides. */
@@ -392,6 +402,7 @@ private fun AppCard(app: QuietApp, modifier: Modifier, toggle: () -> Unit) {
  */
 @Composable
 private fun LiftedCard(app: QuietApp, ground: Color, modifier: Modifier, toggle: () -> Unit) {
+    val tab = appColour(app.packageName) ?: Quiet
     val rise = remember { Animatable(0f) }
     val spec = moving(spring<Float>(0.8f, 500f))
     LaunchedEffect(Unit) { rise.animateTo(1f, spec) }
@@ -407,8 +418,8 @@ private fun LiftedCard(app: QuietApp, ground: Color, modifier: Modifier, toggle:
                 val corner = CornerRadius(CardCorner.toPx())
                 val card = Size(size.width - left * 2, size.height - top + corner.y)
                 clipRect {
-                    drawRoundRect(Quiet, Offset(left, top - 3.dp.toPx()), card, corner)
-                    drawRoundRect(Paint, Offset(left, top), card, corner)
+                    drawRoundRect(Quiet, Offset(left, top - 2.dp.toPx()), card, corner)
+                    paper(tab, left, top, card)
                 }
             }
             .padding(start = Side, end = Side, top = Gap)
@@ -458,8 +469,8 @@ private fun AppFace(app: QuietApp, open: Boolean, modifier: Modifier) {
 /** At the foot of an open card: this app can stop coming to the box. What is already held stays. */
 @Composable
 private fun ShadeLine(app: String, done: Boolean, undo: () -> Unit, move: () -> Unit) {
-    if (done) Row(Modifier.padding(start = CardText, end = CardText - TextReach, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Note("$app now goes to the shade", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+    if (done) Row(Modifier.padding(start = CardText, end = CardText - TextReach, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Note("Now goes to the shade", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
         PlateButton("Undo", tone = ButtonTone.TEXT, onClick = undo)
     } else PlateButton(
         "Move $app to the shade",

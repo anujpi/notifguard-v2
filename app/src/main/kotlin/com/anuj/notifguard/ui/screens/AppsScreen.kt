@@ -162,9 +162,11 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             rows("Chats, SMS and email", talk)
             rows("Moved by you", first)
             // They all go one way, so they are one bundle until he wants one of them.
-            if (rest.isNotEmpty() && query.isBlank()) {
-                item(key = "bundle") { Bundle(rest, all) { all = !all } }
-                if (all) rows(null, rest)
+            val (gone, along) = rest.partition { settings.moved(it.packageName) }
+            if (along.isNotEmpty() && query.isBlank()) {
+                item(key = "bundle") { Bundle(along, all) { all = !all } }
+                // One moved just now stays in view when the rest are put away again.
+                rows(null, if (all) rest else gone)
             } else rows("Every other app", rest)
         }
     }

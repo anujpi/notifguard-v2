@@ -246,6 +246,12 @@ class HomeBehaviourTest {
         val before = socket()
         compose.tapLabel("PhonePe: Quiet box")
         assertEquals(before, socket(), 0.5f)
+        // It has left the bundle, and is still there when the bundle is closed again.
+        compose.scrollToLabel("PhonePe: Sound")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("2 go with everyone else"))
+        compose.tap("Every other app")
+        compose.scrollToLabel("PhonePe: Sound")
+        compose.onNodeWithText("Uber").assertDoesNotExist()
         compose.scrollToLabel("Search apps")
         compose.onNodeWithContentDescription("Search apps").performTextInput("p")
         compose.waitForIdle()

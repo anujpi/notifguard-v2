@@ -51,7 +51,7 @@ class QuietBoxTest {
         compose.onNodeWithText("Move WhatsApp to the shade").assertHeightIsAtLeast(48.dp)
         compose.tap("Move WhatsApp to the shade", scroll = true)
         assertEquals(AppWay.SHADE, graph.repository.settings.value.way(AppNames.WHATSAPP))
-        compose.onNodeWithText("WhatsApp now goes to the shade").assertIsDisplayed()
+        compose.onNodeWithText("Now goes to the shade").assertIsDisplayed()
         compose.onNodeWithText("Move WhatsApp to the shade").assertDoesNotExist()
         assertEquals(held, graph.repository.stored.value.count { it.box == Box.QUIET })
     }

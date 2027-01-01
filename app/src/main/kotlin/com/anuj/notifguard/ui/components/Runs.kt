@@ -220,9 +220,9 @@ fun Modifier.patch(
                 val head = (t * 1.25f).coerceAtMost(1f) * whole
                 val tail = ((t * 1.25f - 0.25f).coerceAtLeast(0f)) * whole
                 // Brightest at its head. The longer pieces lie over the shorter ones, so there is no seam.
-                for (k in 1..4) {
+                for (k in 1..10) {
                     lit.rewind()
-                    if (measure.getSegment(tail + (head - tail) * (k - 1) / 4f, head, lit, true)) drawPath(lit, Color.White, alpha = 0.34f, style = light)
+                    if (measure.getSegment(tail + (head - tail) * (k - 1) / 10f, head, lit, true)) drawPath(lit, Color.White, alpha = 0.17f, style = light)
                 }
             }
             drawPlug(seat, c.colors, unit, degrees, seated)
