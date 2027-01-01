@@ -1,5 +1,7 @@
 package com.anuj.notifguard.service
 
+import androidx.core.graphics.drawable.toBitmap
+import android.graphics.Bitmap
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -53,4 +55,7 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
             .map { InstalledApp(it.activityInfo.packageName, labels.getOrPut(it.activityInfo.packageName) { it.loadLabel(packages).toString() }) }
             .sortedBy { it.label.lowercase() }
     }
+
+    override fun appIcon(packageName: String, side: Int): Bitmap? =
+        runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(side, side) }.getOrNull()
 }

@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import android.graphics.Bitmap
 import android.content.Intent
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.data.GuardRepository
@@ -41,6 +42,8 @@ interface SystemAccess {
     fun notificationSettingsIntent(packageName: String): Intent
     /** Launchable apps, sorted by label. */
     fun launchableApps(): List<InstalledApp>
+    /** That app's own icon, [side] pixels square, or null if it is gone. Slow; not for the main thread. */
+    fun appIcon(packageName: String, side: Int): Bitmap?
 }
 
 interface ChatOpener {

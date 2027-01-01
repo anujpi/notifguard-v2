@@ -176,7 +176,7 @@ class PeopleBehaviourTest {
         compose.tapLabel("Edit Aman")
         fun line(title: String) = compose.onNodeWithText(title)
         line("When they write").assert(says("Collapsed") and hasText("Phone's own, Double"))
-        line("Cord and symbol").assert(says("Collapsed") and hasContentDescription("Blue, 🏏"))
+        line("Cord and symbol").assert(says("Collapsed") and hasContentDescription("Blue, ⚽"))
         compose.onNodeWithText("Two beats").assertDoesNotExist()
 
         compose.tap("When they write", scroll = true)

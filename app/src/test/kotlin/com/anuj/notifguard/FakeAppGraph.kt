@@ -1,5 +1,8 @@
 package com.anuj.notifguard
 
+import android.graphics.Paint
+import android.graphics.Canvas
+import android.graphics.Bitmap
 import android.content.Intent
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
@@ -76,6 +79,19 @@ class FakeAccess : SystemAccess {
         InstalledApp(AppNames.SAMSUNG_DIALER, "Phone"),
         InstalledApp(AppNames.WHATSAPP, "WhatsApp"),
     ).sortedBy { it.label }
+    /** Made up, but as different from each other as real ones. */
+    override fun appIcon(packageName: String, side: Int): Bitmap? {
+        val app = launchableApps().firstOrNull { it.packageName == packageName } ?: return null
+        val ground = intArrayOf(0xFF25D366.toInt(), 0xFFE1306C.toInt(), 0xFF5F259F.toInt(), 0xFFFC8019.toInt(), 0xFF101010.toInt(), 0xFFF5F5F5.toInt(), 0xFF2F80ED.toInt())
+        val i = listOf("WhatsApp", "Instagram", "PhonePe", "Swiggy", "Uber", "Gmail", "Phone").indexOf(app.label)
+        return Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { b ->
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = side * 0.55f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+            val canvas = Canvas(b)
+            canvas.drawColor(ground[i])
+            paint.color = if (app.label == "Gmail") 0xFFD93025.toInt() else 0xFFFFFFFF.toInt()
+            canvas.drawText(app.label.take(1), side / 2f, side * 0.7f, paint)
+        }
+    }
 }
 
 class FakeVault(var hasLock: Boolean = true, var succeeds: Boolean = false) : VaultLock {
@@ -129,7 +145,7 @@ object Demo {
         1, "Rahul", aura = Aura.EMBER, includeGroups = true,
         handles = listOf(wa("Rahul Sharma"), wa("919812345210@s.whatsapp.net", HandleType.SHORTCUT_ID), Handle(AppNames.SAMSUNG_DIALER, HandleType.PHONE, "+91 98123 45210"), Handle(AppNames.INSTAGRAM, HandleType.USERNAME, "rahul.sh")),
     )
-    val aman = Contact(2, "Aman", aura = Aura.OCEAN, symbol = "🏏", handles = listOf(wa("Aman Verma")))
+    val aman = Contact(2, "Aman", aura = Aura.OCEAN, symbol = "⚽", handles = listOf(wa("Aman Verma")))
     val college = Contact(3, "College Gang", ContactKind.GROUP, aura = Aura.GOLD, symbol = "🎓", handles = listOf(wa("College Gang 🎓")))
     val private = Contact(4, PRIVATE_NAME, tier = Tier.PRIVATE, aura = Aura.ORCHID, symbol = "🌙", handles = listOf(wa(PRIVATE_NAME)))
 
@@ -186,7 +202,7 @@ object Demo {
         val six = names.mapIndexed { i, name ->
             Contact(
                 i + 1L + (if (i > 2) 10 else 0), name, if (i == 1) ContactKind.GROUP else ContactKind.PERSON,
-                aura = Aura.entries[(i * 3) % 8], symbol = if (i == 2) "🏏" else null, enabled = i != 3, handles = listOf(wa(name)),
+                aura = Aura.entries[(i * 3) % 8], symbol = if (i == 2) "⚽" else null, enabled = i != 3, handles = listOf(wa(name)),
             )
         }
         repository.contacts.value = six + listOfNotNull(private.takeIf { privateContact })
