@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import com.anuj.notifguard.ui.theme.CordColors
+import com.anuj.notifguard.ui.theme.Paint
 import com.anuj.notifguard.ui.theme.Rubber
 import com.anuj.notifguard.ui.theme.Steel
 import com.anuj.notifguard.ui.theme.SteelDark
@@ -152,25 +153,41 @@ fun DrawScope.drawSocket(at: Offset, radius: Float, rim: Color) {
 /** Reused by [drawShutter]; drawing is single threaded. */
 private val shutterClip = Path()
 
+/** The keyhole's slot, on a cover of radius 1: a little wider at the bottom. Its round head is drawn apart, so they can't cancel. */
+private val keySlot = Path().apply { moveTo(-0.08f, -0.1f); lineTo(0.08f, -0.1f); lineTo(0.135f, 0.36f); lineTo(-0.135f, 0.36f); close() }
+
 /**
- * A steel cover with a keyhole. [open] 0..1 slides it up out of the way, leaving the socket.
- * @param socket false when it is drawn already, with something in it
+ * The one lock: a round steel cover with a rim and a lower shadow line, over a socket, with a keyhole. Home's small lock,
+ * the vault's door and the page with no screen lock are all this. [open] 0..1 slides the cover up out of the way.
  */
-fun DrawScope.drawShutter(at: Offset, radius: Float, rim: Color, open: Float = 0f, socket: Boolean = true) {
-    if (socket) drawSocket(at, radius, rim)
+fun DrawScope.drawShutter(at: Offset, radius: Float, rim: Color, open: Float = 0f) {
+    drawSocket(at, radius, rim)
     if (open >= 1f) return
-    val r = radius * 0.94f
+    val r = radius * 0.82f
     shutterClip.rewind()
-    shutterClip.addOval(Rect(at, r))
+    shutterClip.addOval(Rect(at, radius * 0.915f))
     clipPath(shutterClip) {
-        translate(0f, -2f * r * open) {
-            drawCircle(Steel, r, at)
-            drawRect(SteelDark, Offset(at.x - r, at.y + r * 0.62f), Size(r * 2, r * 0.1f))
-            drawCircle(Rubber, r * 0.2f, Offset(at.x, at.y - r * 0.16f))
-            drawRect(Rubber, Offset(at.x - r * 0.085f, at.y - r * 0.1f), Size(r * 0.17f, r * 0.52f))
+        translate(0f, -2f * radius * open) {
+            // The thickness shows below, and the light catches the top.
+            drawCircle(SteelDark, r, at)
+            drawCircle(Paint, r * 0.93f, Offset(at.x, at.y - r * 0.07f))
+            drawCircle(Steel, r * 0.92f, Offset(at.x, at.y - r * 0.04f))
+            // A raised rim, dark above and lit below.
+            drawCircle(SteelDark, r * 0.72f, at)
+            drawCircle(Paint, r * 0.66f, Offset(at.x, at.y + r * 0.035f))
+            drawCircle(Steel, r * 0.66f, at)
+            // The keyhole, with light along its foot.
+            slot(Paint, Offset(at.x, at.y + r * 0.035f), r)
+            drawCircle(Rubber, r * 0.17f, Offset(at.x, at.y - r * 0.17f))
+            slot(Rubber, at, r)
         }
     }
 }
+
+private fun DrawScope.slot(color: Color, at: Offset, r: Float) = withTransform({
+    translate(at.x, at.y)
+    scale(r, r, Offset.Zero)
+}) { drawPath(keySlot, color) }
 
 /** A plug seen end on: how a person looks anywhere small. */
 fun DrawScope.drawFace(at: Offset, radius: Float, colors: CordColors) {

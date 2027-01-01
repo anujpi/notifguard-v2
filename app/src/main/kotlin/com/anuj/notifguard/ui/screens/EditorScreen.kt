@@ -143,6 +143,8 @@ import com.anuj.notifguard.ui.components.RowText
 import com.anuj.notifguard.ui.components.Segmented
 import com.anuj.notifguard.ui.components.Sheet
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TextReach
+import androidx.compose.ui.layout.Layout
 import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
@@ -286,15 +288,12 @@ private fun Form(
                         HandleRow(handle) { change(draft.copy(handles = draft.handles - handle)) }
                     }
                     if (draft.handles.isEmpty()) Unlinked()
-                    FlowRow(
+                    val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
+                    PlateThenWords(
                         Modifier.padding(horizontal = Side).padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
-                        PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK }
-                        PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL }
-                    }
+                        plate = { PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK } },
+                        words = { PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL } },
+                    )
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
@@ -985,7 +984,10 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 keyboard = if (type == HandleType.PHONE) KeyboardType.Phone else KeyboardType.Text,
             )
             if (type == HandleType.PHONE) {
-                if (value.isNotBlank() && value.count(Char::isDigit) < 7) Note("A number needs at least 7 digits.", Modifier.padding(bottom = 8.dp))
+                if (value.isNotBlank() && value.count(Char::isDigit) < 7) {
+                    Note("A number needs at least 7 digits.")
+                    Spacer(Modifier.height(8.dp))
+                }
                 Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
             }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
@@ -995,6 +997,33 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                     if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
                     onAdd(Handle(app, type, clean))
                 }
+            }
+        }
+    }
+}
+
+/**
+ * A plate and the underlined words after it. When the words don't fit beside it they go below, pulled out by
+ * [TextReach] so that they start on the same edge as the plate.
+ */
+@Composable
+private fun PlateThenWords(modifier: Modifier, plate: @Composable () -> Unit, words: @Composable () -> Unit) {
+    Layout({ Box { plate() }; Box { words() } }, modifier.fillMaxWidth()) { (a, b), constraints ->
+        val loose = constraints.copy(minWidth = 0)
+        val first = a.measure(loose)
+        val second = b.measure(loose)
+        val gap = 12.dp.roundToPx()
+        if (first.width + gap + second.width <= constraints.maxWidth) {
+            val height = maxOf(first.height, second.height)
+            layout(constraints.maxWidth, height) {
+                first.placeRelative(0, (height - first.height) / 2)
+                second.placeRelative(first.width + gap, (height - second.height) / 2)
+            }
+        } else {
+            val below = first.height + 8.dp.roundToPx()
+            layout(constraints.maxWidth, below + second.height) {
+                first.placeRelative(0, 0)
+                second.placeRelative(-TextReach.roundToPx(), below)
             }
         }
     }

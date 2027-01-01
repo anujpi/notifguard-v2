@@ -177,10 +177,25 @@ private fun fitName(name: String, style: TextStyle, small: TextStyle, maxLines: 
         for (n in words.size downTo 1) {
             val text = if (n == words.size) name else words.take(n).joinToString(" ").trimEnd { !it.isLetterOrDigit() && it !in ")]}" } + "…"
             if (!words.take(n).all { fits(it, s) }) continue
-            if (!measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = room)).hasVisualOverflow) return ShownName(text, s, maxLines)
+            if (!measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = room)).hasVisualOverflow) {
+                return ShownName(if (n == words.size) name else closed(text.dropLast(1)) + "…", s, maxLines)
+            }
         }
     }
     return ShownName(name, small.tight(), 1)
+}
+
+/** [cut] without a bracket the cutting left open, or the stray mark before it: "CSE (Section B" is "CSE". */
+internal fun closed(cut: String): String {
+    fun String.tidy() = trimEnd { !it.isLetterOrDigit() && it !in ")]}" }
+    var text = cut
+    while (true) {
+        val open = mutableListOf<Int>()
+        text.forEachIndexed { i, c -> if (c in "([{") open += i else if (c in ")]}") open.removeLastOrNull() }
+        val from = open.firstOrNull() ?: return text.tidy()
+        // A name that is nothing but the bracket keeps its words, without the bracket.
+        text = if (from == 0) text.drop(1) else text.take(from).tidy()
+    }
 }
 
 @Composable

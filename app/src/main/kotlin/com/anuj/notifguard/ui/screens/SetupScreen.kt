@@ -252,7 +252,7 @@ private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float)
 /** What the most important step still open costs him, or null when none is. */
 internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true, shade: Boolean = true): String? = when {
     !listening -> "The guard can't work until notification access is allowed."
-    !overlay -> "Banners won't show until Show over other apps is allowed."
+    !overlay -> "Banners won't show until this app may show over others."
     !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
     !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."

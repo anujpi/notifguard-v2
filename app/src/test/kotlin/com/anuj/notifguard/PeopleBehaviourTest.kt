@@ -31,6 +31,8 @@ import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.core.PrivateReveal
+import com.anuj.notifguard.ui.components.closed
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
@@ -366,5 +368,42 @@ class PeopleBehaviourTest {
     @Test fun `a typed symbol keeps one whole emoji`() {
         assertEquals("🌙", firstGrapheme("🌙⭐"))
         assertEquals(null, firstGrapheme("  "))
+    }
+
+    @Test fun `trying a private animation plays it, even where its words come at once`() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = graph.repository.settings.value.copy(privateReveal = PrivateReveal.SHOW_MESSAGE)
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.tap("Edit")
+        compose.tap("On your screen", scroll = true)
+        listOf("Plug in" to PrivateReveal.TAP_TO_PEEK, "Wind" to PrivateReveal.TAP_TO_PEEK, "Draw" to PrivateReveal.TAP_TO_PEEK, "Cat" to PrivateReveal.SHOW_MESSAGE)
+            .forEach { (name, reveal) ->
+                compose.onNode(hasText(name) and isSelectable()).performScrollTo().performClick()
+                compose.tap("Play it at the top", scroll = true)
+                assertEquals(name, reveal, (graph.shown.last() as Banner.Private).reveal)
+            }
+    }
+
+    @Test fun `a number's hint waits until something is typed`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Add someone", scroll = true)
+        compose.tap("Type it in", scroll = true)
+        compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Sneha I")
+        compose.tap("Number")
+        compose.onNodeWithText("needs at least 7 digits", substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription("Phone number").performTextInput("98")
+        compose.waitForIdle()
+        val hint = compose.onNodeWithText("needs at least 7 digits", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val note = compose.onNodeWithText("WhatsApp hides numbers", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(note.top - hint.bottom >= 7.5.dp)
+    }
+
+    @Test fun `a cut name never leaves a bracket open`() {
+        assertEquals("CSE Third Year 2027", closed("CSE Third Year 2027 (Section B,"))
+        assertEquals("CSE (Section B)", closed("CSE (Section B)"))
+        assertEquals("Section B", closed("(Section B"))
+        assertEquals("Flat [2]", closed("Flat [2] (near the"))
+        assertEquals("Hostel B", closed("Hostel B,"))
     }
 }

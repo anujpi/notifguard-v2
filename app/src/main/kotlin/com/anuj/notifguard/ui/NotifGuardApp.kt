@@ -72,6 +72,8 @@ import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.data.Box as MessageBox
+import kotlinx.coroutines.flow.first
 import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.RingFollows
@@ -144,6 +146,12 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<L
             }
             val labels = remember(apps) { apps.associate { it.packageName to it.label } }
             val icons = remember(graph) { AppIcons(graph.access::appIcon) }
+            // Ahead of the pages that list them, so none shows a blank tile first. Waiting messages' apps come first.
+            LaunchedEffect(icons, apps) {
+                if (apps.isEmpty()) return@LaunchedEffect
+                val waiting = graph.repository.messages(MessageBox.QUIET).first().map { it.packageName }
+                withContext(Dispatchers.IO) { icons.warm(waiting + apps.map { it.packageName }) }
+            }
             CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, privatePreview) }
         }
     }

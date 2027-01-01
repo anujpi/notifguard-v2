@@ -50,16 +50,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.anuj.notifguard.ui.components.drawPassing
-import com.anuj.notifguard.ui.theme.Rubber
-import com.anuj.notifguard.ui.theme.Steel
+import com.anuj.notifguard.ui.components.drawPlug
+import com.anuj.notifguard.ui.components.drawShutter
+import com.anuj.notifguard.ui.components.TAIL
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -101,7 +99,6 @@ import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.dissolve
-import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.lanePage
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.singleLane
@@ -204,45 +201,19 @@ private val CoverSize = 140.dp
 /** Kept above the cover on a short screen or at large text, so the cord still has somewhere to turn. */
 private val CordRoom = 136.dp
 
-/** The socket with its steel cover shut over it. [lift] 0..1 slides the cover up and out. */
+/** The socket with its steel cover shut over it, the same one as on Home. [lift] 0..1 slides the cover up and out. */
 @Composable
 private fun Cover(lift: State<Float>, modifier: Modifier = Modifier) {
     val rim = LocalBoard.current.line
-    Spacer(
-        modifier.drawWithCache {
-            val r = size.minDimension / 2
-            val c = size.center
-            val round = Path().apply { addOval(Rect(c, r)) }
-            val u = r / 70f
-            // A round head and a slot that widens a little, as tall together as a third of the cover.
-            val head = Path().apply { addOval(Rect(Offset(c.x, c.y - 10 * u), 12 * u)) }
-            val slot = Path().apply {
-                moveTo(c.x - 4.5f * u, c.y - 2 * u)
-                lineTo(c.x + 4.5f * u, c.y - 2 * u)
-                lineTo(c.x + 7.5f * u, c.y + 24 * u)
-                lineTo(c.x - 7.5f * u, c.y + 24 * u)
-                close()
-            }
-            onDrawBehind {
-                val up = lift.value
-                if (up > 0f) drawSocket(c, r, rim)
-                if (up < 1f) clipPath(round) {
-                    translate(top = -size.height * up) {
-                        drawCircle(Steel, r, c)
-                        drawPath(head, Rubber)
-                        drawPath(slot, Rubber)
-                    }
-                }
-            }
-        },
-    )
+    Canvas(modifier) { drawShutter(center, size.minDimension / 2, rim, lift.value) }
 }
 
-/** One thin cord from the camera, out to the right and round in one wide curve into the side of the cover at [to]. */
+/** One thin cord from the camera, out to the right and round in one wide curve into a plug in the side of the socket at [to]. */
 private fun Modifier.cordTo(to: () -> Offset): Modifier = composed {
     val camera = LocalCamera.current
     drawWithCache {
         val dp = 1.dp.toPx()
+        val unit = 0.9f * dp
         val stroke = CordStroke(4 * dp, StrokeCap.Butt)
         val path = Path()
         onDrawBehind {
@@ -251,14 +222,16 @@ private fun Modifier.cordTo(to: () -> Offset): Modifier = composed {
             val cx = camera.x.toPx()
             val cy = camera.y.toPx()
             val far = size.width - Side.toPx()
-            // Just inside the edge, so the cover hides the end.
-            val end = at.x + CoverSize.toPx() / 2 - 2 * dp
+            // The plug's seat, on the socket's rim, and where the cord goes into its tail.
+            val seat = Offset(at.x + CoverSize.toPx() / 2 * 0.94f, at.y)
+            val end = seat.x + (TAIL - 2) * unit
             val turn = cy + (at.y - cy) * 0.55f
             path.rewind()
             path.moveTo(cx, cy)
             path.cubicTo(cx, cy + (turn - cy) * 0.5f, far, turn - (turn - cy) * 0.6f, far, turn)
             path.cubicTo(far, turn + (at.y - turn) * 0.65f, end + (far - end) * 0.55f, at.y, end, at.y)
             drawPassing(path, WhiteCord, stroke)
+            drawPlug(seat, WhiteCord, unit, seated = true)
         }
     }
 }

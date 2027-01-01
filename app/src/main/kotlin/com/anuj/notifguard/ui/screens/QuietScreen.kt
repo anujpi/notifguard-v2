@@ -201,7 +201,15 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
                         }
                         if (all) items(chat.messages.drop(1), key = { "$key#${it.id}" }) { Earlier(it, moved()) }
                     }
-                    item(key = "$key/end") { Spacer(moved().fillMaxWidth().height(12.dp)) }
+                    item(key = "$key/end") {
+                        // The panel ends 20 dp under its last line. A chat's head brings 8 of that itself, earlier messages none.
+                        val last = app.chats.last()
+                        val own = if (openChat == "$key/${last.title}" && last.messages.size > 1) 0.dp else 8.dp
+                        Column(moved().fillMaxWidth()) {
+                            Spacer(Modifier.fillMaxWidth().height(20.dp - own).background(board.low))
+                            Spacer(Modifier.height(12.dp))
+                        }
+                    }
                 }
             }
         }
