@@ -191,6 +191,9 @@ class HomeScreenshotTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Settings tab")
         compose.shot("settings-1")
+        compose.tap("Move to the Quiet box")
+        compose.shot("settings-7-quiet-box")
+        compose.tap("Leave in the shade")
         scrollTo("Debug log")
         compose.shot("settings-2-bottom")
         compose.tap("Allowed apps", scroll = true)
@@ -216,6 +219,8 @@ class HomeScreenshotTest {
         compose.launch(Demo.graph(), fontScale = 1.5f)
         compose.tapLabel("Settings tab")
         compose.shot("settings-4-large")
+        compose.tap("Move to the Quiet box", scroll = true)
+        compose.shot("settings-8-large-quiet-box")
         compose.tap("Allowed apps", scroll = true)
         compose.shot("settings-5-apps-large")
     }

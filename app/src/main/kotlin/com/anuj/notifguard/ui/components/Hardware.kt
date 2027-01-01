@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.view.View
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -146,7 +147,8 @@ fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modif
     ) {
         if (!mark.isNullOrEmpty() && symbol == null) Text(
             mark,
-            Modifier.offset(x = (front - size) / 2),
+            // Never read out: the name stands beside every face, and a lone letter means nothing.
+            Modifier.offset(x = (front - size) / 2).clearAndSetSemantics {},
             // Sized with the plug, not with the text setting: it has to stay inside.
             style = TextStyle(
                 fontFamily = AnekNarrow,

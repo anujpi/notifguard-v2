@@ -80,7 +80,7 @@ class HomeBehaviourTest {
         compose.waitForIdle()
         assertEquals(listOf("key-3"), graph.opened)
         compose.tapLabel("Edit Rahul")
-        compose.onNodeWithContentDescription("Name").assertExists()
+        compose.field("Name").assertExists()
     }
 
     @Test fun `home claims no guard while Android is not listening`() {
@@ -234,7 +234,7 @@ class HomeBehaviourTest {
 
     @Test fun `setup names the open step that matters most`() {
         assertEquals("The guard can't work until notification access is allowed.", openStepLine(false, false, false, false))
-        assertEquals("Banners won't show until Show over other apps is allowed.", openStepLine(true, false, false, false))
+        assertEquals("Banners won't show until this app may show over others.", openStepLine(true, false, false, false))
         assertEquals("The phone may stop the guard until its battery use is unrestricted.", openStepLine(true, true, false, false))
         assertEquals("Samsung may stop the guard until NotifGuard is on its never sleeping list.", openStepLine(true, true, true, false))
         assertEquals(null, openStepLine(true, true, true, true))

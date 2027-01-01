@@ -10,6 +10,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -109,3 +115,7 @@ private fun View.systemBars(bitmap: Bitmap) {
     paint.color = 0xFF000000.toInt()
     canvas.drawCircle(w / 2, LENS_Y * dp, 7 * dp, paint)
 }
+
+/** The field a screen reader calls [label]: by its description while empty, by its state once something is in it. */
+fun SemanticsNodeInteractionsProvider.field(label: String): SemanticsNodeInteraction =
+    onNode(hasSetTextAction() and (hasContentDescription(label) or SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label)))

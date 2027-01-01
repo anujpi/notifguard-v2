@@ -252,7 +252,7 @@ private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float)
 /** What the most important step still open costs him, or null when none is. */
 internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true, shade: Boolean = true): String? = when {
     !listening -> "The guard can't work until notification access is allowed."
-    !overlay -> "Banners won't show until Show over other apps is allowed."
+    !overlay -> "Banners won't show until this app may show over others."
     !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
     !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."
@@ -364,7 +364,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         if (originals.isNotEmpty()) add(
             StepSpec("Hide the originals", null) {
-                Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away.")
+                Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away. Android's Notification history, if on in your phone's settings, may still keep what they wrote.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     originals.forEach { app ->
                         PlateButton(AppNames.label(app), tone = ButtonTone.FLAT, glyph = if (app in visited) Glyph.CHECK else null) {

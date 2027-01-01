@@ -22,6 +22,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -33,6 +35,12 @@ class AppIcons(private val load: (String, Int) -> Bitmap?) {
     fun ready(app: String): ImageBitmap? = loaded[app]
     fun isMissing(app: String) = app in missing
     fun load(app: String): ImageBitmap? = loaded[app] ?: load(app, SIDE)?.asImageBitmap()?.also { loaded[app] = it } ?: null.also { missing += app }
+
+    /** Every one of [apps] not yet known, one after another. Off the main thread only; stops with its coroutine. */
+    suspend fun warm(apps: List<String>) = apps.distinct().forEach {
+        currentCoroutineContext().ensureActive()
+        if (!isMissing(it)) load(it)?.prepareToDraw()
+    }
 
     private companion object { const val SIDE = 144 }
 }

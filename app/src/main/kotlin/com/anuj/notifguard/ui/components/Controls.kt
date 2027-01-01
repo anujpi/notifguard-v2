@@ -1,5 +1,15 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.ExperimentalComposeUiApi
+import android.view.inputmethod.EditorInfo
+import com.anuj.notifguard.ui.theme.Board
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -177,10 +187,25 @@ private fun fitName(name: String, style: TextStyle, small: TextStyle, maxLines: 
         for (n in words.size downTo 1) {
             val text = if (n == words.size) name else words.take(n).joinToString(" ").trimEnd { !it.isLetterOrDigit() && it !in ")]}" } + "…"
             if (!words.take(n).all { fits(it, s) }) continue
-            if (!measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = room)).hasVisualOverflow) return ShownName(text, s, maxLines)
+            if (!measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = room)).hasVisualOverflow) {
+                return ShownName(if (n == words.size) name else closed(text.dropLast(1)) + "…", s, maxLines)
+            }
         }
     }
     return ShownName(name, small.tight(), 1)
+}
+
+/** [cut] without a bracket the cutting left open, or the stray mark before it: "CSE (Section B" is "CSE". */
+internal fun closed(cut: String): String {
+    fun String.tidy() = trimEnd { !it.isLetterOrDigit() && it !in ")]}" }
+    var text = cut
+    while (true) {
+        val open = mutableListOf<Int>()
+        text.forEachIndexed { i, c -> if (c in "([{") open += i else if (c in ")]}") open.removeLastOrNull() }
+        val from = open.firstOrNull() ?: return text.tidy()
+        // A name that is nothing but the bracket keeps its words, without the bracket.
+        text = if (from == 0) text.drop(1) else text.take(from).tidy()
+    }
 }
 
 @Composable
@@ -221,6 +246,9 @@ enum class ButtonTone { SOLID, FLAT, TEXT, DANGER }
 /** A [ButtonTone.TEXT] button reaches this far past its words, so beside an edge move it out by as much. */
 val TextReach = 10.dp
 
+/** A flat plate under the finger: darker than it was, so its words stay readable. */
+internal fun sunk(board: Board) = lerp(board.low, Color.Black, if (board.isLight) 0.12f else 0.35f)
+
 /** A plate on the board. Filled ones stand proud of it and go down when pressed. */
 @Composable
 fun PlateButton(
@@ -240,7 +268,7 @@ fun PlateButton(
     val fill = when {
         !enabled -> Color.Transparent
         tone == ButtonTone.TEXT -> if (pressed) board.low else Color.Transparent
-        tone == ButtonTone.FLAT -> if (pressed) board.line else board.low
+        tone == ButtonTone.FLAT -> if (pressed) sunk(board) else board.low
         // On yellow the thing to do is black already.
         tone == ButtonTone.DANGER -> if (board.isLight) Paint else Rubber
         else -> board.ink
@@ -409,10 +437,10 @@ fun Field(
     val board = LocalBoard.current
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    BasicTextField(
+    Unlearned { BasicTextField(
         value,
         onChange,
-        modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        modifier.fillMaxWidth().labelled(placeholder, value),
         singleLine = true,
         interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = board.ink),
@@ -428,8 +456,28 @@ fun Field(
                 inner()
             }
         },
-    )
+    ) }
 }
+
+/**
+ * Names a text field for a screen reader. A content description is read instead of what is typed, so once there is
+ * something typed the name moves to the state, which is read along with it.
+ */
+fun Modifier.labelled(label: String, value: String) = semantics { if (value.isEmpty()) contentDescription = label else stateDescription = label }
+
+/** Text fields in [content] ask the keyboard not to learn what is typed in them: names are nobody else's business. */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun Unlearned(content: @Composable () -> Unit) = InterceptPlatformTextInput(
+    { request, next ->
+        next.startInputMethod(
+            PlatformTextInputMethodRequest { info ->
+                request.createInputConnection(info).also { info.imeOptions = info.imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+            },
+        )
+    },
+    content,
+)
 
 /** Something needs him before the app can do its job. Yellow, because that is what yellow means. */
 @Composable
@@ -453,8 +501,11 @@ fun Sheet(visible: Boolean, title: String, onClose: () -> Unit, content: @Compos
     BackHandler(visible, onClose)
     AnimatedVisibility(visible, enter = fadeIn(moving(tween(160))), exit = fadeOut(moving(tween(160)))) {
         Box(
-            Modifier.fillMaxSize().background(Color(0x99000000))
-                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onClose),
+            Modifier.fillMaxSize()
+                // Past the sides too, which a page keeps clear of the camera and the bar when it lies on its side.
+                .drawBehind { drawRect(Color(0x99000000), Offset(-size.width, 0f), Size(size.width * 3, size.height)) }
+                .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = onClose)
+                .semantics { contentDescription = "Dismiss" },
         )
     }
     AnimatedVisibility(
@@ -469,7 +520,9 @@ fun Sheet(visible: Boolean, title: String, onClose: () -> Unit, content: @Compos
                     .fillMaxWidth()
                     .background(LocalBoard.current.ground)
                     .drawBehind { drawRect(line, size = Size(size.width, 2.dp.toPx())) }
-                    .clickable(remember { MutableInteractionSource() }, null) {}
+                    // Taps on the panel stop here, without making the whole of it one dead button to a screen reader.
+                    .pointerInput(Unit) { detectTapGestures {} }
+                    .semantics { paneTitle = title }
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(bottom = 16.dp),
