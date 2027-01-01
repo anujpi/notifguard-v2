@@ -236,8 +236,10 @@ class GuardProcessor(
         val parsed = decision.parsed
         val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return false
         val private = repository.contacts.value.filter { it.enabled && it.tier == Tier.PRIVATE }.map { it.copy(includeGroups = true) }
-        val own = parsed.raw.messages.filter { it.sender == message.sender }
-        return private.isNotEmpty() && matcher.match(parsed.copy(raw = parsed.raw.copy(messages = own), sender = message.sender ?: parsed.sender), private) != null
+        if (private.isEmpty()) return false
+        // Their number may only matter since they became private.
+        val raw = known(listOf(parsed.raw.copy(messages = parsed.raw.messages.filter { it.sender == message.sender })), private).single()
+        return matcher.match(parsed.copy(raw = raw, sender = raw.messages.lastOrNull()?.sender ?: message.sender ?: parsed.sender), private) != null
     }
 
     private fun logAgain(raw: RawNotification, reason: String) {

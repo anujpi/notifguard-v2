@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.22 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.23 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,12 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.1.23, four additions. **Words that get through**: a chat or mail with one of his words pings from anybody, but never for whoever he
+switched off or somebody private. **Ping again**: once more after 5, 10 or 30 minutes if a picked person's message is still unread.
+**Search** over the Inbox and the Quiet box, never the vault. **Quick replies**: his own short answers over the reply field. No new
+permission. Known limits: WhatsApp's line for all chats carries no text, so no word is found there; ping again can be some minutes
+late while the phone sleeps.
 
 1.1.22, design round 12: whoever is off for a while (an hour, the night) is silent even in an app that may make sound, and what they
 write waits in the Inbox. In the vault, what was typed stays when they write again or when it could not be sent, and the field never

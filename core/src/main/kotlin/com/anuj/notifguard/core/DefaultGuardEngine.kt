@@ -206,7 +206,7 @@ class DefaultGuardEngine(
                     else -> "picked-direct"
                 },
                 alert = if (announce) AlertKind.PICKED else AlertKind.NONE,
-                banner = announce && settings.bannersOn && !popsUp,
+                banner = announce && settings.bannersOn && !popsUp && (hit == null || !muted.named(hit)),
                 store = StoreIn.INBOX,
                 new = new,
                 hit = hit,
@@ -224,9 +224,10 @@ class DefaultGuardEngine(
         val spoken = worded && if (mail) subject else isChat && parsed.messages.any { says(it.text) && !muted.wrote(it) }
         if (spoken && (if (isChat) off else off(parsed)) == null && !muted.whole) {
             // Only now is a mail that no chat app would call a message marked as seen, and from here it is always kept.
-            // What somebody private wrote in between stays where the app put it.
-            val fresh = if (isChat) new.filterNot(muted::private) else unseen(parsed, listOfNotNull(plain(raw)))
-            val hit = hitIn(fresh)
+            val all = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw)))
+            val hit = hitIn(all)
+            // What somebody private wrote in between doesn't go to the Inbox with it.
+            val fresh = if (hit != null) all.filterNot(muted::private) else all
             var announce = hit != null && !replay
             if (announce && match == null) {
                 val chat = conversation(parsed)

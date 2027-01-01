@@ -256,6 +256,22 @@ class WordsTest {
     }
 
     @Test
+    fun `a private person's line after a word is kept as it would have been`() {
+        val private = her.copy(includeGroups = false)
+        val first = Samples.waGroup(group = "Trek", sender = "Vivek", text = "exam").copy(messages = listOf(Samples.msg("Vivek", "exam", 1000)))
+        decide(first, contacts = listOf(private))
+        val d = decide(first.copy(postTime = 9000, messages = first.messages + Samples.msg(her.name, "ok", 9000)), contacts = listOf(private))
+        kept(d, StoreIn.QUIET)
+        assertEquals(listOf("ok"), d.newMessages.map { it.text })
+    }
+
+    @Test
+    fun `a picked person's word in a group isn't shown if it names somebody private`() {
+        val d = decide(Samples.waGroup(group = "Trek", text = "exam with ${her.name}"), contacts = listOf(rahul, her.copy(includeGroups = false)))
+        check(d, "picked-in-group", Shade.KEEP, AlertKind.PICKED, false, StoreIn.INBOX)
+    }
+
+    @Test
     fun `whoever he switched off doesn't ping through a group either`() {
         val off = rahul.copy(enabled = false, includeGroups = false)
         for (contact in listOf(off, off.copy(backAt = 10_000_000))) {
