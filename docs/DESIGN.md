@@ -227,6 +227,9 @@ right, and the newest line under it. A tap lifts a card out, wider than the box'
 foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
 for a few seconds.
 
+**Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
+Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
+
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
 drawing: a phone's shade with two quiet rows, and a steel box of messages. The cord is plugged into the chosen one; a tap on a plate
@@ -246,6 +249,7 @@ A green plate (`GreenBoard.ground`, 2 dp `line` edge, 10 dp corners) hung from t
 cord, which goes into a socket on the plate's left.
 
 - Person: one cord, `Face` with their mark. Name, then the message.
+- Somebody not picked, heard for one of his words: the same plate on the white cord, as the Inbox draws them, with their first letter. The dark rubber was lost on the plate.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.

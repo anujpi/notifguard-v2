@@ -20,6 +20,9 @@ class DefaultGuardEngine(
     private val told = HashMap<String, Told>()
     private val announced = HashMap<Long, Announced>()
 
+    /** When a chat of people he didn't pick last pinged for one of his words. */
+    private val wordPings = HashMap<String, Long>()
+
     /** Messages that came in chats' own notifications since the line was last posted, by app. */
     private val heard = HashMap<String, Int>()
 
@@ -93,7 +96,8 @@ class DefaultGuardEngine(
             store: StoreIn = StoreIn.NONE,
             contact: Contact? = private ?: match?.contact,
             new: List<ParsedMessage> = emptyList(),
-        ) = Decision(shade, alert, banner, if (new.isEmpty()) StoreIn.NONE else store, contact, parsed, new, reason)
+            hit: ParsedMessage? = null,
+        ) = Decision(shade, alert, banner, if (new.isEmpty()) StoreIn.NONE else store, contact, parsed, new, reason, hit)
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
         if (raw.isOngoing) return decision("ongoing")
@@ -177,11 +181,22 @@ class DefaultGuardEngine(
             )
         }
 
+        val popsUp = settings.skipBannerWhenAppPopsUp && raw.importance >= 4
+        val mail = raw.packageName in AppNames.mail
+        val worded = settings.guardOn && settings.words.isNotEmpty() && (mail || raw.packageName in AppNames.chat) &&
+            !raw.isGroupSummary && parsed.kind != ConversationKind.MISSED_CALL
+        fun says(text: String) = Words.hit(text, settings.words)
+        /** Mail has its words in the subject or the sender's line as much as in the body; a chat only in what was written. */
+        val subject = worded && mail && listOfNotNull(raw.title, raw.text, raw.bigText).any(::says)
+        fun hitIn(messages: List<ParsedMessage>) =
+            if (!worded) null else if (mail) messages.lastOrNull().takeIf { subject } else messages.lastOrNull { says(it.text) }
+
         if (match != null && isChat) {
             val inGroup = match.inGroup
+            // Their groups don't count, but his words do, wherever they are written.
+            val hit = if (inGroup && !match.contact.includeGroups) hitIn(new)?.takeIf { !barred(parsed, contacts, off(parsed)) } else null
             val announce = settings.guardOn && !replay && new.isNotEmpty() &&
-                (!inGroup || match.contact.includeGroups) && firstToTell(match.contact, raw, byLine = false)
-            val popsUp = settings.skipBannerWhenAppPopsUp && raw.importance >= 4
+                (!inGroup || match.contact.includeGroups || hit != null) && firstToTell(match.contact, raw, byLine = false)
             return decision(
                 reason = when {
                     inGroup -> "picked-in-group"
@@ -193,6 +208,7 @@ class DefaultGuardEngine(
                 banner = announce && settings.bannersOn && !popsUp,
                 store = StoreIn.INBOX,
                 new = new,
+                hit = hit,
             )
         }
 
@@ -201,6 +217,30 @@ class DefaultGuardEngine(
             if (new.isNotEmpty()) firstToTell(off, raw, byLine = false)
             val tuck = settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && !(raw.isGroupSummary && hasChildren(raw, active))
             return decision("off-for-now", if (tuck) Shade.CANCEL else Shade.KEEP, store = StoreIn.INBOX, contact = off, new = new)
+        }
+
+        // The whole notification is asked, not only what is new: a repost must not be tucked away a moment later.
+        val spoken = worded && if (mail) subject else isChat && parsed.messages.any { says(it.text) }
+        if (spoken && !barred(parsed, contacts, if (isChat) off else off(parsed))) {
+            // Only now is a mail that no chat app would call a message marked as seen, and from here it is always kept.
+            val fresh = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw)))
+            val hit = hitIn(fresh)
+            var announce = hit != null && !replay
+            if (announce && match == null) {
+                val chat = conversation(parsed)
+                val before = wordPings[chat]
+                announce = before == null || raw.postTime - before >= PING_GAP
+                if (announce) wordPings[chat] = raw.postTime
+            }
+            return decision(
+                reason = "word",
+                alert = if (announce) AlertKind.DEFAULT else AlertKind.NONE,
+                banner = announce && settings.bannersOn && !popsUp,
+                store = StoreIn.INBOX,
+                contact = null,
+                new = fresh,
+                hit = hit,
+            )
         }
 
         val reminder = settings.allowReminders && raw.category in reminderCategories
@@ -297,8 +337,24 @@ class DefaultGuardEngine(
         return matcher.match(parsed.copy(raw = parsed.raw.copy(messages = own), sender = message.sender), listOf(contact)) != null
     }
 
+    /**
+     * Whose words never count: somebody he switched off himself, and anybody private, switched off too, whose name
+     * would otherwise land on a banner. Their messages earlier in a group count as theirs.
+     */
+    private fun barred(parsed: ParsedNotification, contacts: List<Contact>, off: Contact?): Boolean {
+        if (off != null) return true
+        val private = contacts.filter { it.tier == Tier.PRIVATE }.map { it.copy(enabled = true, includeGroups = true) }
+        return private.isNotEmpty() && (
+            matcher.match(parsed, private) != null ||
+                parsed.raw.packageName in AppNames.mail && private.any { PrivateMentions(it, parsed.raw.packageName).asActor(parsed.raw) }
+            )
+    }
+
     private fun plain(raw: RawNotification): ParsedMessage? =
         (raw.bigText ?: raw.text ?: raw.title)?.let { ParsedMessage(it, raw.postTime, null) }
+
+    private fun conversation(parsed: ParsedNotification): String = "${parsed.raw.packageName}|" +
+        (parsed.raw.shortcutId ?: parsed.conversationName?.let(TextCleaner::key) ?: parsed.raw.key)
 
     private fun unseen(
         parsed: ParsedNotification,
@@ -306,8 +362,7 @@ class DefaultGuardEngine(
         repeat: Long = REPEAT_WINDOW,
     ): List<ParsedMessage> {
         val raw = parsed.raw
-        val conversation = "${raw.packageName}|" +
-            (raw.shortcutId ?: parsed.conversationName?.let(TextCleaner::key) ?: raw.key)
+        val conversation = conversation(parsed)
         return messages.filter {
             // Without MessagingStyle the only clock is the post time, which every repost changes.
             if (raw.messages.isEmpty()) {
@@ -325,6 +380,8 @@ class DefaultGuardEngine(
         val lineCount = Regex("^(\\d+) (?:new )?messages?(?: from \\d+ chats)?$", RegexOption.IGNORE_CASE)
         const val AFRESH = 60_000L
         const val SOON = 60_000L
+        /** One chat of people he didn't pick pings for his words no more often than this. */
+        const val PING_GAP = 5 * 60_000L
         val reminderCategories = setOf("alarm", "reminder", "event")
         const val REPEAT_WINDOW = 10 * 60 * 1000L
         /** Apps re-post the same content within moments, e.g. once the contact photo loads. */

@@ -53,7 +53,6 @@ import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.initial
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
-import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -164,7 +163,7 @@ fun CapsuleBanner(
 @Composable
 internal fun BannerPlate(entry: BannerQueue.Entry, stage: Stage, act: Act, gestures: Modifier, modifier: Modifier = Modifier, expanded: Boolean = false) {
     val banner = entry.banner
-    HungPlate(stage, banner.contact.aura.cord, banner is Banner.Group, act.hang, act.drag, gestures, modifier, act) {
+    HungPlate(stage, banner.cord, banner is Banner.Group, act.hang, act.drag, gestures, modifier, act) {
         BannerContent(entry, expanded, act)
     }
 }
@@ -181,7 +180,7 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean, act: Act)
         is Banner.Private -> Triple("", banner.text, "")
     }
     Box(Modifier.fillMaxWidth().heightIn(min = 78.dp)) {
-        ActFace(act, contact.aura.cord, contact.symbol ?: contact.initial)
+        ActFace(act, banner.cord, contact.symbol ?: contact.initial)
         Column(
             Modifier
                 .fillMaxWidth()
