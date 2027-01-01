@@ -17,8 +17,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onLast
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.ui.screens.firstGrapheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -140,14 +143,70 @@ class PeopleBehaviourTest {
         assertFalse(secure())
     }
 
-    @Test fun `only one private contact can exist`() {
+    @Test fun `a second private person can be added`() {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
-        compose.onNodeWithText("Private").assertIsDisplayed()
-        compose.onNodeWithText("Your one private contact is already set.", substring = true).assertIsDisplayed()
+        compose.tap("Private")
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
+        compose.onNodeWithContentDescription("Name").performTextInput("Zoya")
+        compose.tap("Type it in", scroll = true)
+        compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Zoya K")
+        compose.tap("Add")
+        compose.tap("Save")
+        assertEquals(setOf(Demo.PRIVATE_NAME, "Zoya"), graph.repository.contacts.value.filter { it.tier == Tier.PRIVATE }.map { it.name }.toSet())
+        // Home says there is something private, never who or how many.
+        compose.onAllNodesWithContentDescription("Open private messages").assertCountEquals(1)
+        assertEquals(0, count("Zoya"))
+    }
+
+    private val zoya = Demo.private.copy(id = 9, name = "Zoya", symbol = "⭐", handles = Demo.aman.handles)
+
+    private fun two() = Demo.graph().apply {
+        repository.contacts.value += zoya
+        repository.stored.value += Demo.messages.first { it.box == Box.VAULT }
+            .copy(id = 30, contactId = 9, senderName = "Zoya", text = "only for zoya", time = System.currentTimeMillis(), read = false)
+        repository.stored.value = repository.stored.value.map { if (it.contactId == 4L) it.copy(read = false) else it }
+    }
+
+    @Test fun `several private people are listed behind the lock, each with their own messages`() {
+        val graph = two()
+        val vault = FakeVault()
+        compose.launch(graph, vault)
+        compose.tapLabel("Open private messages", scroll = true)
+        assertNoSecret()
+        assertEquals(0, count("Zoya"))
+        vault.succeeds = true
+        compose.tap("Unlock")
+        compose.onNodeWithText(Demo.PRIVATE_NAME).assertIsDisplayed()
+        compose.onNodeWithText("Zoya").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("only for zoya").assertIsDisplayed()
+        assertEquals(0, count("window seat"))
+        // Only hers were read.
+        assertEquals(setOf(4L), graph.repository.stored.value.filter { it.box == Box.VAULT && !it.read }.map { it.contactId }.toSet())
+        compose.tapLabel("Back")
+        compose.onNodeWithText(Demo.PRIVATE_NAME).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("I saved you the window seat").assertIsDisplayed()
+        assertEquals(0, count("only for zoya"))
+        assertTrue(vault.unlocked.value)
+    }
+
+    @Test fun `deleting one private person keeps the other's messages`() {
+        val graph = two()
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.onNodeWithText("Zoya").performClick()
+        compose.tap("Edit")
+        compose.tap("Delete", scroll = true)
+        compose.onAllNodesWithText("Delete").onLast().performClick()
+        compose.waitForIdle()
+        val kept = graph.repository.stored.value.filter { it.box == Box.VAULT }
+        assertEquals(setOf(4L), kept.map { it.contactId }.toSet())
+        assertEquals(3, kept.size)
+        assertEquals(listOf(4L), graph.repository.contacts.value.filter { it.tier == Tier.PRIVATE }.map { it.id })
     }
 
     @Test fun `vibration choices play a preview`() {

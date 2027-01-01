@@ -208,12 +208,10 @@ private fun Form(
     var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
     val private = draft.tier == Tier.PRIVATE
-    val takenPrivate = contacts.any { it.tier == Tier.PRIVATE && it.id != original.id }
     val dirty = draft != original
     val problem = when {
         draft.name.isBlank() -> "Add a name"
         draft.handles.isEmpty() -> "Link a chat"
-        private && takenPrivate -> "Already one private contact"
         else -> null
     }
     // Nothing to do down there until he changes something, or while something is missing.
@@ -255,12 +253,10 @@ private fun Form(
                                     },
                                 )
                             },
-                            disabled = if (takenPrivate) setOf(Who.PRIVATE) else emptySet(),
                         )
                         Note(
                             when {
                                 private -> "Their notifications are taken off your screen and kept behind your lock."
-                                takenPrivate -> "Your one private contact is already set. Open Private on Home to change it."
                                 draft.kind == ContactKind.GROUP -> "The group can reach you, and is announced by its name."
                                 else -> "They can reach you. Everyone else stays silent."
                             },
@@ -406,7 +402,7 @@ private fun Form(
                 panel = Panel.NONE
                 saving = true
                 scope.launch {
-                    if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT)
+                    if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT, original.id)
                     graph.repository.deleteContact(original.id)
                     deleted()
                 }

@@ -4,6 +4,9 @@ import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
+import com.anuj.notifguard.core.Handle
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
@@ -367,5 +370,51 @@ class PipelineTest {
         val rig = Rig(PRIYA) { it.copy(privateReveal = PrivateReveal.ANIMATION_ONLY, bannersOn = false) }
         rig.post(Fake.dm("Priya", "psst"))
         assertEquals(PrivateReveal.ANIMATION_ONLY, rig.onlyBanner<Banner.Private>().reveal)
+    }
+
+    private val zoya = Contact(
+        name = "Zoya", tier = Tier.PRIVATE, privateStyle = PrivateStyle.STARDUST, symbol = "🌙",
+        handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Zoya")),
+    )
+
+    @Test
+    fun `each private person is hidden, filed and animated as their own`() {
+        val rig = Rig(PRIYA, zoya, COLLEGE)
+        assertTrue(rig.post(Fake.dm("Priya", "one")))
+        assertTrue(rig.post(Fake.dm("Zoya", "two", time = 5001)))
+        val shown = rig.banners.map { it as Banner.Private }
+        assertEquals(listOf("Priya Sharma" to PrivateStyle.AFTERGLOW, "Zoya" to PrivateStyle.STARDUST), shown.map { it.contact.name to it.contact.privateStyle })
+        assertEquals(mapOf("one" to shown[0].contact.id, "two" to shown[1].contact.id), rig.box(Box.VAULT).associate { it.text to it.contactId })
+        assertTrue(rig.seen().isEmpty())
+        // A summary naming either of them goes, and neither is named in someone else's group.
+        listOf("Priya", "Zoya").forEach { assertTrue(it, rig.post(Fake.whatsAppSummary("$it: hi"))) }
+        rig.banners.clear()
+        rig.post(Fake.whatsAppGroup("CSE B 2027", "Zoya", "notes are up"))
+        assertEquals("Someone", (rig.banners.single() as Banner.Group).senderName)
+    }
+
+    @Test
+    fun `everyone private who wrote while locked plays after unlocking`() {
+        val rig = Rig(PRIYA, zoya)
+        rig.locked = true
+        rig.post(Fake.dm("Priya", "one"))
+        rig.post(Fake.dm("Zoya", "two", time = 5001))
+        rig.post(Fake.dm("Priya", "three", time = 5002))
+        assertTrue(rig.banners.isEmpty())
+        rig.locked = false
+        rig.processor.unlocked()
+        assertEquals(listOf(Triple("Priya Sharma", "three", 2), Triple("Zoya", "two", 1)), rig.banners.map { it as Banner.Private }.map { Triple(it.contact.name, it.text, it.count) })
+        rig.processor.unlocked()
+        assertEquals(2, rig.banners.size)
+    }
+
+    @Test
+    fun `the log of a ping says where the time went`() {
+        val rig = Rig(RAHUL) { it.copy(debugLogging = true) }
+        rig.post(Fake.dm("Rahul", "hey"))
+        rig.post(Fake.dm("Somebody", "hi", time = 5001))
+        val reasons = rig.log().map { it.reason }
+        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms").matches(it) })
+        assertTrue(reasons.toString(), "silenced" in reasons)
     }
 }

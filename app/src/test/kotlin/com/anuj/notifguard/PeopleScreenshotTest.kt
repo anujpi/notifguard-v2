@@ -222,4 +222,17 @@ class PeopleScreenshotTest {
         compose.onNodeWithText("call me when you're alone, I have to tell you something funny").assertIsDisplayed()
         compose.shot("vault-6-long")
     }
+
+    @Test fun vaultSeveral() {
+        val graph = Demo.graph()
+        graph.repository.contacts.value += listOf(
+            Demo.private.copy(id = 9, name = "Zoya", aura = Aura.GOLD, symbol = null),
+            Demo.private.copy(id = 10, name = "Arjun Mehta", aura = Aura.OCEAN, symbol = "⭐"),
+        )
+        graph.repository.stored.value += Demo.messages.first { it.box == Box.VAULT }
+            .copy(id = 30, contactId = 9, senderName = "Zoya", text = "reached home, don't tell anyone I left early", time = System.currentTimeMillis(), read = false)
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.shot("vault-7-several")
+    }
 }

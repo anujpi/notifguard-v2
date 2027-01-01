@@ -69,8 +69,8 @@ interface GuardDao {
     @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
     suspend fun markRead(box: String, contactId: Long?)
 
-    @Query("DELETE FROM messages WHERE box = :box")
-    suspend fun clear(box: String)
+    @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
+    suspend fun clear(box: String, contactId: Long?)
 
     @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep)")
     suspend fun trimMessages(box: String, keep: Int)

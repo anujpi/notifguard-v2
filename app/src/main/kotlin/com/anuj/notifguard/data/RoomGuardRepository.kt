@@ -67,7 +67,7 @@ class RoomGuardRepository(
     init {
         scope.launch(Dispatchers.IO) {
             try {
-                // Without the key nobody loads, and the private person would not be hidden. Wait a
+                // Without the key nobody loads, and private people would not be hidden. Wait a
                 // little for it; after that let the app start, and keep trying behind it.
                 var tries = 0
                 while (!crypto.available()) {
@@ -195,7 +195,7 @@ class RoomGuardRepository(
 
     override suspend fun markRead(box: Box, contactId: Long?) = dao.markRead(box.name, contactId)
 
-    override suspend fun clear(box: Box) = dao.clear(box.name)
+    override suspend fun clear(box: Box, contactId: Long?) = dao.clear(box.name, contactId)
 
     override fun seenSenders(): Flow<List<SeenSender>> = combine(dao.seen(), contactState) { rows, contacts ->
         val private = contacts.filter { it.tier == Tier.PRIVATE }.map(::Names)
