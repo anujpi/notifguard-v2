@@ -71,12 +71,6 @@ class Strangers internal constructor(density: Density, private val camera: Offse
     }
 }
 
-/** [Strangers] on their own, for a page without people. */
-fun Modifier.strangers(camera: Camera, out: () -> Float): Modifier = drawWithCache {
-    val crowd = Strangers(this, Offset(camera.x.toPx(), camera.y.toPx()), size.width)
-    onDrawBehind { crowd.draw(this, out()) }
-}
-
 /** One cord on the patch board. [plugged] false leaves the plug hanging beside its socket. */
 @Immutable
 data class PatchCord(val id: Long, val colors: CordColors, val group: Boolean = false, val plugged: Boolean = true)

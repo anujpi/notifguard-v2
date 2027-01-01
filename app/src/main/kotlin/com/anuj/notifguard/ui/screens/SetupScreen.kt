@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,10 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -57,11 +57,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Camera
 import com.anuj.notifguard.ui.components.CordStroke
@@ -76,18 +78,23 @@ import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.SocketMark
-import com.anuj.notifguard.ui.components.Strangers
 import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
-import com.anuj.notifguard.ui.components.strangers
 import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawPlug
+import com.anuj.notifguard.ui.components.drawSocket
+import com.anuj.notifguard.ui.components.fadeIntoBoard
 import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.flood
+import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.Rubber
+import com.anuj.notifguard.ui.theme.StrangerCord
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
+import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.launch
 
@@ -112,7 +119,7 @@ fun SetupScreen(graph: AppGraph, first: Boolean, done: () -> Unit) {
     }
 }
 
-/** Shows him the switch before asking for anything: off, everybody's cords are in; on, three are left. */
+/** Shows him what the switch does before asking for anything. */
 @Composable
 private fun Welcome(start: () -> Unit) {
     var on by rememberSaveable { mutableStateOf(false) }
@@ -135,29 +142,102 @@ private fun Welcome(start: () -> Unit) {
 
     CompositionLocalProvider(LocalBoard provides board) {
         BoxWithConstraints(Modifier.fillMaxSize().flood(board)) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight)
-                    .strangers(camera) { crowded.value }
-                    .navigationBarsPadding()
-                    .padding(horizontal = Side),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column {
-                    Spacer(Modifier.height(Strangers.Bottom + 48.dp))
-                    Text(
-                        if (on) "Only your people can reach you" else "Everyone can reach you",
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
-                        color = board.ink,
-                    )
-                    Note("Pick two or three people or groups. Only they ping you, and everyone else goes quiet.", Modifier.padding(top = 12.dp))
-                    GuardLever(on, { on = it }, Modifier.padding(top = 32.dp))
+            val page = constraints.maxHeight
+            // The words take what they need at the bottom and the picture gets all the rest.
+            Layout(
+                {
+                    Spacer(Modifier.threePicked(camera, board) { crowded.value })
+                    Column(Modifier.navigationBarsPadding().padding(horizontal = Side)) {
+                        Text(
+                            if (on) "Only people you pick can reach you" else "Everyone can reach you",
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
+                            color = board.ink,
+                        )
+                        Note("Two or three people or groups. Everyone else goes quiet.", Modifier.padding(top = 8.dp))
+                        GuardLever(on, { on = it }, Modifier.padding(top = 20.dp))
+                        PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp), onClick = start)
+                    }
+                },
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            ) { (picture, words), limits ->
+                val below = words.measure(limits.copy(minHeight = 0))
+                val above = picture.measure(Constraints.fixed(limits.maxWidth, maxOf(page - below.height, 260.dp.roundToPx())))
+                layout(limits.maxWidth, above.height + below.height) {
+                    above.place(0, 0)
+                    below.place(0, above.height)
                 }
-                PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 32.dp, bottom = 12.dp), onClick = start)
             }
+        }
+    }
+}
+
+/** Which cords stand for the people he will pick, and how far across their sockets are. */
+private val picked = listOf(Aura.EMBER.cord, Aura.GOLD.cord, Aura.OCEAN.cord)
+private const val CROWD = 10
+
+/**
+ * The whole idea in one picture: three cords from the camera to three sockets, and [out] 0..1 of everyone else
+ * bursting out around them.
+ */
+private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float): Modifier = drawWithCache {
+    val dp = 1.dp.toPx()
+    val cx = camera.x.toPx()
+    val cy = camera.y.toPx()
+    val unit = (size.height / 270f).coerceIn(dp, 1.5f * dp)
+    val radius = 22 * unit
+    val seat = size.height - radius - 20 * dp
+    val end = seat - (TAIL - 3) * unit
+    val fall = end - cy
+    val left = Side.toPx() + radius
+    val step = (size.width - 2 * left) / 2
+    val own = CordStroke(TAIL_WIDTH * unit)
+    val cords = List(3) { i ->
+        val x = left + step * i
+        Path().apply {
+            moveTo(cx, cy)
+            when (i) {
+                0 -> cubicTo(cx - 10 * dp, cy + fall * 0.62f, x, cy + fall * 0.16f, x, end)
+                1 -> cubicTo(cx + 96 * dp, cy + fall * 0.42f, x, cy + fall * 0.36f, x, end)
+                else -> cubicTo(cx + 40 * dp, cy + fall * 0.3f, x, cy + fall * 0.02f, x, end)
+            }
+        }
+    }
+    val many = CordStroke(13 * dp)
+    val whole = List(CROWD) { i ->
+        // Left and right by turns, the highest first.
+        val side = if (i % 2 == 0) -1 else 1
+        val y = cy + (38 + (i + 0.5f) / CROWD * (seat - cy - 30 * dp) / dp) * dp
+        val edge = if (side < 0) -16 * dp else size.width + 16 * dp
+        PathMeasure().apply {
+            setPath(
+                Path().apply {
+                    moveTo(cx, cy)
+                    cubicTo(cx + side * 6 * dp, y + 6 * dp, edge - side * 120 * dp, y - 46 * dp, edge, y)
+                },
+                false,
+            )
+        }
+    }
+    val shown = List(CROWD) { Path() }
+    val halo = if (board.isLight) Rubber else Color.Unspecified
+    onDrawBehind {
+        val grown = out()
+        if (grown > 0.001f) {
+            for (i in 0 until CROWD) {
+                shown[i].rewind()
+                whole[i].getSegment(0f, whole[i].length * (grown * 1.5f - 0.5f * i / CROWD).coerceIn(0f, 1f), shown[i], true)
+                drawCordShadow(shown[i], many)
+            }
+            for (i in CROWD - 1 downTo 0) drawCord(shown[i], StrangerCord, many, lift = 0f)
+        }
+        for (i in 0..2) drawCordShadow(cords[i], own)
+        for (i in 2 downTo 0) {
+            val at = Offset(left + step * i, seat)
+            drawSocket(at, radius, board.line)
+            if (halo != Color.Unspecified) drawPlug(at, picked[i], unit, -90f, seated = true, halo = halo)
+            drawCord(cords[i], picked[i], own, lift = 0f, halo = halo)
+            drawPlug(at, picked[i], unit, -90f, seated = true)
         }
     }
 }
@@ -263,7 +343,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
             Modifier
                 .weight(1f)
                 .coverStatusBar { scroll.value.toFloat() }
-                .fadeAtBottom()
+                .fadeIntoBoard()
                 .verticalScroll(scroll)
                 .setupCord(cord, LocalCamera.current, plugged = steps[next].done != true),
         ) {
@@ -346,20 +426,6 @@ private fun Modifier.setupCord(cord: SetupCord, camera: Camera, plugged: Boolean
             if (plugged) drawPlug(Offset(x, end), WhiteCord, unit, degrees = -90f, seated = true)
         }
     }
-
-/** The page goes away into the button under it, so nothing is sliced. */
-@Composable
-private fun Modifier.fadeAtBottom(): Modifier {
-    val ground = LocalBoard.current.ground
-    return drawWithCache {
-        val top = size.height - 16.dp.toPx()
-        val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
-        onDrawWithContent {
-            drawContent()
-            drawRect(fade, Offset(0f, top), Size(size.width, size.height - top))
-        }
-    }
-}
 
 @Composable
 private fun StepsTitle(ready: Boolean, open: String?, close: (() -> Unit)?) {
