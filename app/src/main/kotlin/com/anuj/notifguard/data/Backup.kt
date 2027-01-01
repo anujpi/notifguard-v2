@@ -1,0 +1,156 @@
+package com.anuj.notifguard.data
+
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.Tier
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.security.GeneralSecurityException
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** What goes into the file: who he picked and how he set the app up. Never messages or the vault. */
+@Serializable
+data class Backup(val contacts: List<Contact>, val settings: GuardSettings)
+
+/** The file can't be used. [message] is said to him as it is. */
+class BadBackup(message: String) : Exception(message)
+
+/**
+ * Magic, version, iterations, salt and IV in the clear, then the rest sealed with AES-256-GCM under a key made
+ * from his password. The clear part is authenticated with it, so none of it can be changed unnoticed.
+ */
+object BackupFormat {
+    const val MIN_PASSWORD = 8
+    const val MAX_BYTES = 5 * 1024 * 1024
+    const val ITERATIONS = 210_000
+    /** A file may ask for more work than ours does, but not so much that opening it hangs the phone. */
+    const val MAX_ITERATIONS = 2_000_000
+    const val VERSION = 1
+
+    private val magic = "NGBK".toByteArray()
+    private const val SALT = 16
+    private const val IV = 12
+    private const val TAG_BITS = 128
+    private val header = magic.size + 1 + Int.SIZE_BYTES + SALT + IV
+
+    const val NOT_OURS = "That isn't a NotifGuard file."
+    const val NEWER = "That file is from a newer NotifGuard. Update the app first."
+    const val WRONG = "Wrong password, or the file is damaged."
+    const val DAMAGED = "That file is damaged."
+    const val TOO_BIG = "That file is too big to be one of ours."
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        encodeDefaults = true
+    }
+
+    /** Slow on purpose: not for the main thread. */
+    fun seal(backup: Backup, password: CharArray): ByteArray {
+        require(password.size >= MIN_PASSWORD)
+        val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
+        val iv = ByteArray(IV).also(SecureRandom()::nextBytes)
+        val head = ByteBuffer.allocate(header).put(magic).put(VERSION.toByte()).putInt(ITERATIONS).put(salt).put(iv).array()
+        val plain = json.encodeToString(Backup.serializer(), backup).toByteArray()
+        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, ITERATIONS, iv, head).doFinal(plain)
+        plain.fill(0)
+        return head + sealed
+    }
+
+    /** All of it, checked, or [BadBackup]. Slow on purpose: not for the main thread. */
+    fun open(bytes: ByteArray, password: CharArray): Backup {
+        if (bytes.size > MAX_BYTES) throw BadBackup(TOO_BIG)
+        if (bytes.size < magic.size || !bytes.copyOf(magic.size).contentEquals(magic)) throw BadBackup(NOT_OURS)
+        if (bytes.size > magic.size && bytes[magic.size] > VERSION) throw BadBackup(NEWER)
+        if (bytes.size < header + TAG_BITS / 8) throw BadBackup(DAMAGED)
+        val head = ByteBuffer.wrap(bytes, magic.size, header - magic.size)
+        if (head.get().toInt() != VERSION) throw BadBackup(DAMAGED)
+        val iterations = head.int
+        if (iterations !in ITERATIONS..MAX_ITERATIONS) throw BadBackup(DAMAGED)
+        val salt = ByteArray(SALT).also { head.get(it) }
+        val iv = ByteArray(IV).also { head.get(it) }
+        val plain = try {
+            cipher(Cipher.DECRYPT_MODE, password, salt, iterations, iv, bytes.copyOf(header))
+                .doFinal(bytes, header, bytes.size - header)
+        } catch (e: GeneralSecurityException) {
+            throw BadBackup(WRONG)
+        }
+        val backup = runCatching { json.decodeFromString(Backup.serializer(), plain.decodeToString()) }.getOrNull()
+        plain.fill(0)
+        return backup?.takeIf { it.contacts.all(::sound) } ?: throw BadBackup(DAMAGED)
+    }
+
+    /** An hour outside the day would stop the app wherever the night is worked out. */
+    private fun sound(contact: Contact) =
+        contact.name.isNotBlank() && (contact.nightFrom ?: 0) in 0..23 && contact.nightTo in 0..23
+
+    private fun cipher(mode: Int, password: CharArray, salt: ByteArray, iterations: Int, iv: ByteArray, head: ByteArray): Cipher {
+        val spec = PBEKeySpec(password, salt, iterations, 256)
+        val key = try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
+            updateAAD(head)
+            key.fill(0)
+        }
+    }
+}
+
+/** The whole stream, giving up as soon as it is longer than any file of ours. */
+fun InputStream.readBackup(): ByteArray {
+    val all = ByteArrayOutputStream()
+    val part = ByteArray(16 * 1024)
+    while (true) {
+        val n = read(part)
+        if (n < 0) return all.toByteArray()
+        all.write(part, 0, n)
+        if (all.size() > BackupFormat.MAX_BYTES) throw BadBackup(BackupFormat.TOO_BIG)
+    }
+}
+
+suspend fun GuardRepository.backup(): Backup {
+    awaitReady()
+    return Backup(contacts.value.sortedBy { it.id }.map { it.copy(id = 0) }, settings.value)
+}
+
+/**
+ * Adds what the file holds to what is here. Somebody already here under the same name and chats is replaced, and
+ * stays private if they are private now: an older file must not put them back in the open.
+ */
+suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.currentTimeMillis()) {
+    // Leaving the page must not leave half of them behind.
+    withContext(NonCancellable) {
+        awaitReady()
+        val here = contacts.value.toMutableList()
+        backup.contacts.forEach { filed ->
+            val old = here.firstOrNull { it.kind == filed.kind && it.name == filed.name && it.handles.toSet() == filed.handles.toSet() }
+            here.remove(old)
+            var next = filed.at(now).copy(id = old?.id ?: 0, upUntil = filed.upUntil?.takeIf { it > now })
+            if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups)
+            saveContact(next)
+        }
+        // How this phone stands is its own: setup, hints already seen, and whether the guard is on.
+        updateSettings { phone ->
+            backup.settings.copy(
+                setupDone = phone.setupDone,
+                pulledOne = phone.pulledOne,
+                pulledRest = phone.pulledRest,
+                guardOn = phone.guardOn,
+                guardBackAt = phone.guardBackAt,
+            )
+        }
+    }
+}
