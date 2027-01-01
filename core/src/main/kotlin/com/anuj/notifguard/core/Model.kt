@@ -200,6 +200,8 @@ data class GuardSettings(
     val guardBackAt: Long? = null,
     /** A message with one of these gets through, whoever wrote it. */
     val words: List<String> = emptyList(),
+    /** His own short answers, a tap away over every reply field. */
+    val answers: List<String> = listOf("On my way", "In class, will call later", "Ok"),
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

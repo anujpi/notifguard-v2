@@ -230,6 +230,10 @@ for a few seconds.
 **Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
 Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
 
+**Quick replies.** While a reply field is empty, a row of flat `Chip`s above it scrolls sideways: his own answers, the same whoever it is
+for. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
+where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Replies and is laid out like the words page: at most 8, 80 characters each.
+
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
 drawing: a phone's shade with two quiet rows, and a steel box of messages. The cord is plugged into the chosen one; a tap on a plate

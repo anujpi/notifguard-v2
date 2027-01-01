@@ -76,6 +76,11 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
             update { it.copy(skipBannerWhenAppPopsUp = on) }
         }
 
+        Section("Replies")
+        LinkRow("Quick replies", "Short answers, one tap away", value = settings.answers.size.takeIf { it > 0 }?.toString()) {
+            go(Routes.REPLIES)
+        }
+
         Section("Private messages")
         PickOne(
             listOf(

@@ -97,6 +97,7 @@ import com.anuj.notifguard.ui.screens.EditorScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
 import com.anuj.notifguard.ui.screens.QuietScreen
+import com.anuj.notifguard.ui.screens.RepliesScreen
 import com.anuj.notifguard.ui.screens.SearchScreen
 import com.anuj.notifguard.ui.screens.SettingsScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
@@ -131,6 +132,7 @@ object Routes {
     const val SETUP = "setup"
     const val APPS = "apps"
     const val WORDS = "words"
+    const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
     const val ENTRY = "debug/{id}"
@@ -265,6 +267,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.WORDS) { WordsScreen(graph, back) }
+            screen(Routes.REPLIES) { RepliesScreen(graph, back) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
             screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
