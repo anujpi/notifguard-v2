@@ -14,6 +14,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,12 +24,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -44,14 +47,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.Contact
@@ -63,6 +71,7 @@ import com.anuj.notifguard.ui.VaultLock
 import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.Glyph
@@ -75,9 +84,14 @@ import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TAIL
+import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.components.drawShutter
+import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.lanePage
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.singleLane
@@ -85,6 +99,7 @@ import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
 
 /** Shows [content] only after the phone's owner proves it is them. */
@@ -131,36 +146,62 @@ private fun LockedDoor(
             unlock()
         }
     }
-    // Centred under the camera: the one page that is a door and not a list.
-    Column(Modifier.fillMaxSize().background(board.ground), horizontalAlignment = Alignment.CenterHorizontally) {
-        TopBar(onBack)
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = Side, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(
-                Modifier.padding(top = 96.dp).size(148.dp).clip(CircleShape)
-                    .pressable(label = "Unlock", enabled = possible) { unlock() }
-                    .drawBehind { drawShutter(center, size.minDimension / 2, board.line, lift.value) },
-            )
-            Text(
-                "Private",
-                Modifier.padding(top = 32.dp).semantics { heading() },
-                style = MaterialTheme.typography.displayLarge,
-                color = board.ink,
-            )
-            Note(
-                if (possible) error ?: "Your fingerprint or PIN opens this."
-                else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
-                Modifier.padding(top = 8.dp).widthIn(max = 300.dp),
-                align = TextAlign.Center,
-            )
+    // Somebody's cord goes in behind the cover. It is white, so it says nothing about whose.
+    Column(Modifier.fillMaxSize().background(board.ground)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Box(Modifier.fillMaxWidth().height(DoorY + DoorRadius + 8.dp).behindTheCover(board.line, lift)) {
+                    Spacer(
+                        Modifier.padding(start = Side, top = DoorY - DoorRadius).size(DoorRadius * 2).clip(CircleShape)
+                            .clickable(remember { MutableInteractionSource() }, null, possible, "Unlock", Role.Button) { unlock() },
+                    )
+                }
+                Text(
+                    "Private",
+                    Modifier.padding(start = Side, end = Side, top = 28.dp).semantics { heading() },
+                    style = MaterialTheme.typography.displayLarge,
+                    color = board.ink,
+                )
+                Note(
+                    if (possible) error ?: "Your fingerprint or PIN opens this."
+                    else "Your phone has no screen lock. Set a PIN or fingerprint, then come back.",
+                    Modifier.padding(start = Side, end = Side, top = 8.dp, bottom = 24.dp),
+                )
+            }
+            TopBar(onBack)
         }
         PlateButton(
             if (possible) "Unlock" else "Open security settings",
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side).padding(bottom = 24.dp),
         ) {
             if (possible) unlock() else runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
+    }
+}
+
+private val DoorY = 248.dp
+private val DoorRadius = 78.dp
+
+/** A cord from the camera, out past the edge and back in to a plug whose socket is under a locked cover. */
+private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = composed {
+    val camera = LocalCamera.current
+    drawWithCache {
+        val dp = 1.dp.toPx()
+        val unit = 1.9f * dp
+        val r = DoorRadius.toPx()
+        val at = Offset(Side.toPx() + r, DoorY.toPx())
+        // Set forward of the middle, or the cover would hide all of the plug.
+        val seat = Offset(at.x + 30 * dp, at.y)
+        val stroke = CordStroke(TAIL_WIDTH * unit)
+        val path = Path().apply {
+            moveTo(camera.x.toPx(), camera.y.toPx())
+            cubicTo(camera.x.toPx() + 4 * dp, at.y * 0.72f, size.width + 210 * dp, at.y - 14 * dp, seat.x + (TAIL - 3) * unit, at.y)
+        }
+        onDrawBehind {
+            drawSocket(at, r, rim)
+            drawCord(path, WhiteCord, stroke)
+            drawPlug(seat, WhiteCord, unit, seated = true)
+            drawShutter(at, r, rim, lift.value, socket = false)
         }
     }
 }
@@ -209,6 +250,8 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
+            // A few messages start under the name; a long run opens at the newest.
+            verticalArrangement = Arrangement.Top,
         ) {
             items(list.size, key = { list[it].id }) { i ->
                 val m = list[i]
@@ -247,11 +290,13 @@ private fun Who(lanes: Lanes, contact: Contact) {
 @Composable
 private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
     val top = 10.dp
-    val stopAt = top + with(LocalDensity.current) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() } / 2
+    // The one page that is only for reading, so its words are larger than elsewhere.
+    val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 21.sp, lineHeight = 28.sp)
+    val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
     LaneRow(lanes, stop = 0, stopAt = stopAt, gutter = Lanes.Single) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
             if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-            Text(m.text, style = MaterialTheme.typography.bodyLarge, color = LocalBoard.current.ink)
+            Text(m.text, style = type, color = LocalBoard.current.ink)
             Row(Modifier.padding(top = 4.dp)) {
                 Time(clock(m.time))
                 Time(appLabel(m.packageName), Modifier.padding(start = 12.dp))

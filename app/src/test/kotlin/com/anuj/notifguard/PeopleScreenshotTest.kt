@@ -1,18 +1,17 @@
 package com.anuj.notifguard
 
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
-import androidx.compose.ui.test.performClick
-import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.data.Box
 import org.junit.Rule
 import org.junit.Test
@@ -153,5 +152,18 @@ class PeopleScreenshotTest {
         compose.launch(graph, FakeVault(succeeds = true))
         compose.tapLabel("Open private messages", scroll = true)
         compose.shot("vault-5-empty")
+    }
+
+    /** More than a screenful opens at the newest. */
+    @Test fun vaultLong() {
+        val graph = Demo.graph()
+        val words = listOf("reached home", "what did you eat", "ok but tell me how the viva went, all of it", "sending you the song in a minute")
+        graph.repository.stored.value += List(16) { i ->
+            Demo.messages.last().copy(id = 200L + i, text = words[i % 4], time = System.currentTimeMillis() - (30 + i * 47) * 60_000L)
+        }
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.onNodeWithText("call me when you're alone, I have to tell you something funny").assertIsDisplayed()
+        compose.shot("vault-6-long")
     }
 }
