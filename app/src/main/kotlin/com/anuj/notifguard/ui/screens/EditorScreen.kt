@@ -4,13 +4,17 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -27,7 +31,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,22 +53,32 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +86,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -88,7 +105,6 @@ import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.service.waveform
 import com.anuj.notifguard.ui.PrivatePreview
 import com.anuj.notifguard.ui.VaultLock
-import com.anuj.notifguard.ui.components.Alert
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Confirm
@@ -96,9 +112,11 @@ import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.Field
 import com.anuj.notifguard.ui.components.Glyph
+import com.anuj.notifguard.ui.components.GlyphIcon
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.IconTap
 import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Segmented
@@ -109,6 +127,7 @@ import com.anuj.notifguard.ui.components.TAIL
 import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.pressable
@@ -119,7 +138,6 @@ import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.PlateShape
 import com.anuj.notifguard.ui.theme.Rubber
 import com.anuj.notifguard.ui.theme.SteelDark
-import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.label
@@ -159,6 +177,9 @@ private fun nextAura(contacts: List<Contact>): Aura =
 
 private enum class Panel { NONE, LINK, MANUAL, DISCARD, DELETE }
 
+/** The closed lines. One is open at a time. */
+private enum class Line { NONE, SCREEN, WRITE, LOOK }
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Form(
@@ -174,22 +195,21 @@ private fun Form(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var panel by remember { mutableStateOf(Panel.NONE) }
-    var tried by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
     val private = draft.tier == Tier.PRIVATE
     val takenPrivate = contacts.any { it.tier == Tier.PRIVATE && it.id != original.id }
     val dirty = draft != original
     val problem = when {
-        draft.name.isBlank() -> "Give them a name."
-        draft.handles.isEmpty() -> "Link a chat below, so NotifGuard knows it's them."
-        private && takenPrivate -> "You already have a private contact."
+        draft.name.isBlank() -> "Add a name"
+        draft.handles.isEmpty() -> "Link a chat"
+        private && takenPrivate -> "Already one private contact"
         else -> null
     }
     val leave = { if (dirty && !saving) panel = Panel.DISCARD else back() }
     BackHandler(dirty && !saving && panel == Panel.NONE) { panel = Panel.DISCARD }
     val save: () -> Unit = {
-        if (problem != null) tried = true
-        else if (!saving) {
+        if (!saving) {
             saving = true
             scope.launch {
                 graph.repository.saveContact(draft.copy(name = draft.name.trim()))
@@ -203,7 +223,7 @@ private fun Form(
     Box(Modifier.fillMaxSize().background(board.ground)) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f)) {
-                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                Column(Modifier.fillMaxSize().dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
                     Header(draft) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
@@ -247,73 +267,76 @@ private fun Form(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // One filled button on the page: this one, until there is something to save.
-                        val first = draft.handles.isEmpty() || !dirty
-                        PlateButton("Link a recent chat", tone = if (first) ButtonTone.SOLID else ButtonTone.LINE) { panel = Panel.LINK }
+                        val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.LINE
+                        PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK }
                         PlateButton("Type it in", tone = ButtonTone.LINE) { panel = Panel.MANUAL }
                     }
 
+                    Spacer(Modifier.height(20.dp))
+                    val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
                     if (private) {
-                        Section("On your screen")
-                        Column(Modifier.padding(horizontal = Side)) {
-                            Segmented(
-                                listOf(PrivateStyle.AFTERGLOW to "Plug in", PrivateStyle.HEARTBEAT to "Pluck", PrivateStyle.STARDUST to "Draw"),
-                                draft.privateStyle,
-                                { change(draft.copy(privateStyle = it)) },
-                            )
-                            preview(
-                                draft.privateStyle, draft.aura, draft.symbol,
-                                Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
-                            )
-                            PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.LINE) {
-                                if (graph.banners.canDraw) {
-                                    val reveal = graph.repository.settings.value.privateReveal
-                                    graph.banners.show(Banner.Private(draft, "This is how a message will arrive.", 1, reveal) {})
-                                } else {
-                                    runCatching { context.startActivity(graph.access.overlayIntent()) }
+                        Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(styleName(draft.privateStyle)) }) {
+                            Column(Modifier.padding(horizontal = Side)) {
+                                Segmented(
+                                    PrivateStyle.entries.map { it to styleName(it) },
+                                    draft.privateStyle,
+                                    { change(draft.copy(privateStyle = it)) },
+                                )
+                                preview(
+                                    draft.privateStyle, draft.aura, draft.symbol,
+                                    Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
+                                )
+                                PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.LINE) {
+                                    if (graph.banners.canDraw) {
+                                        val reveal = graph.repository.settings.value.privateReveal
+                                        graph.banners.show(Banner.Private(draft, "This is how a message will arrive.", 1, reveal) {})
+                                    } else {
+                                        runCatching { context.startActivity(graph.access.overlayIntent()) }
+                                    }
                                 }
                             }
                         }
                     }
-
-                    Section("When they write")
-                    if (!private) {
-                        Label("Sound")
-                        FlowRow(
-                            Modifier.padding(horizontal = Side).selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            PingSound.entries.forEach {
-                                Chip(soundName(it), it == draft.sound) {
-                                    val next = draft.copy(sound = it)
-                                    change(next)
-                                    graph.pings.ping(next)
+                    Fold("When they write", open == Line.WRITE, scroll, { toggle(Line.WRITE) }, { Value(whenTheyWrite(draft)) }) {
+                        if (!private) {
+                            Label("Sound")
+                            FlowRow(
+                                Modifier.padding(horizontal = Side).selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PingSound.entries.forEach {
+                                    Chip(soundName(it), it == draft.sound) {
+                                        val next = draft.copy(sound = it)
+                                        change(next)
+                                        graph.pings.ping(next)
+                                    }
                                 }
                             }
+                            Spacer(Modifier.height(20.dp))
                         }
+                        Label("Vibration")
+                        Vibrations(draft.vibration, draft.aura.cord) {
+                            val next = draft.copy(vibration = it)
+                            change(next)
+                            graph.pings.ping(if (private) next.copy(sound = PingSound.NONE) else next)
+                        }
+                        if (private) Note("Never a sound, only vibration.", Modifier.padding(horizontal = Side).padding(top = 8.dp))
+                    }
+                    Fold("Cord and symbol", open == Line.LOOK, scroll, { toggle(Line.LOOK) }, { Look(draft) }) {
+                        Label("Cord colour")
+                        CordPicker(draft.aura) { change(draft.copy(aura = it)) }
                         Spacer(Modifier.height(20.dp))
+                        Label("Symbol")
+                        Note(
+                            if (private) "Optional. The Draw animation traces its shape."
+                            else "Shown in their circle instead of the first letter.",
+                            Modifier.padding(horizontal = Side).padding(bottom = 12.dp),
+                        )
+                        SymbolPicker(draft) { change(draft.copy(symbol = it)) }
                     }
-                    Label("Vibration")
-                    Vibrations(draft.vibration) {
-                        val next = draft.copy(vibration = it)
-                        change(next)
-                        graph.pings.ping(if (private) next.copy(sound = PingSound.NONE) else next)
-                    }
-                    if (private) Note("Never a sound, only vibration.", Modifier.padding(horizontal = Side).padding(top = 8.dp))
 
-                    Section("Cord colour")
-                    CordPicker(draft.aura) { change(draft.copy(aura = it)) }
-
-                    Section("Symbol")
-                    Note(
-                        if (private) "Optional. Without one, your animation ties a plain loop."
-                        else "Shown on their plug in place of the first letter.",
-                        Modifier.padding(horizontal = Side).padding(bottom = 12.dp),
-                    )
-                    SymbolPicker(draft) { change(draft.copy(symbol = it)) }
-
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(20.dp))
                     if (private) {
                         ToggleRow("Also hide groups where they spoke last", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     } else if (draft.kind == ContactKind.PERSON) {
@@ -334,14 +357,15 @@ private fun Form(
             Column(
                 Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
             ) {
-                if (tried && problem != null) {
-                    Alert("Not saved yet", problem, null, Modifier.padding(bottom = 12.dp))
-                }
+                // When it can't save, the words say why; it is still found as "Save".
+                val missing = problem ?: "Nothing to save".takeIf { !dirty }
                 PlateButton(
-                    "Save",
-                    Modifier.fillMaxWidth(),
-                    tone = if (problem == null) ButtonTone.SOLID else ButtonTone.LINE,
-                    enabled = dirty,
+                    missing ?: "Save",
+                    Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Save"
+                        if (missing != null) stateDescription = missing
+                    },
+                    enabled = missing == null,
                     onClick = save,
                 )
             }
@@ -383,23 +407,105 @@ private enum class Who { PERSON, GROUP, PRIVATE }
 @Composable
 private fun Section(title: String) = Heading(title, Modifier.padding(horizontal = Side).padding(top = 32.dp, bottom = 8.dp))
 
+/**
+ * A line that shows what is set and opens in place. Opening one shuts the others, which can move this one off
+ * the top, so the page then scrolls to show as much of it as fits, from its title down.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Fold(
+    title: String,
+    open: Boolean,
+    scroll: ScrollState,
+    onToggle: () -> Unit,
+    value: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val board = LocalBoard.current
+    val density = LocalDensity.current
+    val bar = with(density) { (WindowInsets.statusBars.getTop(this) + (BarHeight + BarFade).roundToPx()).toFloat() }
+    val requester = remember { BringIntoViewRequester() }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(open, asked) {
+        if (!open || !asked) return@LaunchedEffect
+        withFrameNanos {}
+        val height = minOf(size.height.toFloat(), scroll.viewportSize - bar)
+        requester.bringIntoView(Rect(0f, -bar, size.width.toFloat(), height))
+        asked = false
+    }
+    Column(Modifier.bringIntoViewRequester(requester).onSizeChanged { size = it }) {
+        val large = density.fontScale > 1.3f
+        Row(
+            Modifier.fillMaxWidth()
+                .pressable {
+                    asked = !open
+                    onToggle()
+                }
+                .semantics { stateDescription = if (open) "Expanded" else "Collapsed" }
+                .heightIn(min = 60.dp)
+                .padding(horizontal = Side, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val name = @Composable { Text(title, style = MaterialTheme.typography.titleMedium, color = board.ink) }
+            if (large) {
+                Column(Modifier.weight(1f)) {
+                    name()
+                    value()
+                }
+            } else {
+                Box(Modifier.weight(1f)) { name() }
+                value()
+            }
+            GlyphIcon(Glyph.NEXT, Modifier.padding(start = 8.dp).rotate(if (open) -90f else 90f), board.sub, 20.dp)
+        }
+        if (open) Column(Modifier.padding(top = 4.dp, bottom = 20.dp), content = content)
+    }
+}
+
+@Composable
+private fun Value(text: String) = Note(text)
+
+/** Their colour and symbol, as their plug shows them. */
+@Composable
+private fun Look(contact: Contact) {
+    val spoken = listOfNotNull(contact.aura.label, contact.symbol).joinToString()
+    Box(Modifier.padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = spoken }) { Face(contact, 32.dp) }
+}
+
+private fun whenTheyWrite(c: Contact): String {
+    val buzz = if (c.vibration == PingVibration.NONE) "no vibration" else vibrationName(c.vibration)
+    return if (c.tier == Tier.PRIVATE) buzz.replaceFirstChar(Char::uppercase) else "${soundName(c.sound)}, $buzz"
+}
+
+private fun styleName(s: PrivateStyle) = when (s) {
+    PrivateStyle.AFTERGLOW -> "Plug in"
+    PrivateStyle.HEARTBEAT -> "Pluck"
+    PrivateStyle.STARDUST -> "Draw"
+}
+
 @Composable
 private fun Label(text: String) =
     Text(text, Modifier.padding(horizontal = Side).padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
 
-/** Back stays put while the page moves under it. */
+private val BarHeight = 68.dp
+
+/** Back stays put, and the page dissolves under it. */
 @Composable
 private fun BackBar(scroll: ScrollState, onBack: () -> Unit) {
     val ground = LocalBoard.current.ground
-    val edge = LocalBoard.current.low
     Row(
         Modifier
             .fillMaxWidth()
-            .drawBehind {
-                val alpha = (scroll.value / 32.dp.toPx()).coerceIn(0f, 1f)
-                if (alpha > 0f) {
-                    drawRect(ground, alpha = alpha)
-                    drawRect(edge, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx()), alpha = alpha)
+            .drawWithCache {
+                val fade = BarFade.toPx()
+                val cover = Brush.verticalGradient(listOf(ground, ground.copy(alpha = 0f)), size.height, size.height + fade)
+                onDrawBehind {
+                    val alpha = (scroll.value / 32.dp.toPx()).coerceIn(0f, 1f)
+                    if (alpha > 0f) {
+                        drawRect(ground, alpha = alpha)
+                        drawRect(cover, Offset(0f, size.height), Size(size.width, fade), alpha = alpha)
+                    }
                 }
             }
             .statusBarsPadding()
@@ -410,9 +516,9 @@ private fun BackBar(scroll: ScrollState, onBack: () -> Unit) {
     ) { IconTap(Glyph.BACK, "Back", onClick = onBack) }
 }
 
-private const val PLUG_UNIT = 1.4f
-private val SocketFromRight = 120.dp
-private val SocketRadius = 30.dp
+private const val PLUG_UNIT = 1.2f
+private val SocketFromRight = 128.dp
+private val SocketRadius = 28.dp
 
 /**
  * Who this is: the name, and their cord from the camera to a plug beside it. A name too long to sit
@@ -423,15 +529,13 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
     val type = MaterialTheme.typography
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val shown = contact.name.ifEmpty { "Their name" }
         val beside = maxWidth - SocketFromRight - SocketRadius - 12.dp - Side
         val besideStyle = remember(shown, beside, density) {
             val room = with(density) { beside.roundToPx() }
-            listOf(type.displayMedium, type.displayMedium)
-                .drop(if (contact.name.isEmpty()) 1 else 0)
-                .firstOrNull { measurer.measure(shown, it, softWrap = false, maxLines = 1).size.width <= room }
+            type.displayMedium.takeIf { measurer.measure(shown, it, softWrap = false, maxLines = 1).size.width <= room }
         }
         val full = maxWidth - Side * 2
         val style = besideStyle ?: remember(shown, full, density) {
@@ -440,13 +544,13 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
             if (lines <= 2) type.displayMedium else type.headlineLarge
         }
         val stacked = besideStyle == null
-        val socketY = top + if (stacked) 44.dp else 56.dp
+        val socketY = top + if (stacked) 44.dp else 48.dp
         HeaderCord(contact.aura, socketY, Modifier.matchParentSize())
         Column(Modifier.padding(top = top, bottom = 20.dp)) {
-            Spacer(Modifier.height(if (stacked) 92.dp else 0.dp))
+            Spacer(Modifier.height(if (stacked) 88.dp else 0.dp))
             Box(
                 Modifier
-                    .heightIn(min = if (stacked) 0.dp else 112.dp)
+                    .heightIn(min = if (stacked) 0.dp else 96.dp)
                     .padding(start = Side, end = if (stacked) Side else SocketFromRight + SocketRadius + 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) { NameField(contact.name, style, onName) }
@@ -477,7 +581,9 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
             val dp = 1.dp.toPx()
             val unit = PLUG_UNIT * dp
             val path = Path()
-            val stroke = CordStroke(TAIL_WIDTH * unit)
+            val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
+            val shadow = CordStroke(TAIL_WIDTH * unit)
+            val edge = size.width - 8 * dp - stroke.width / 2
             val cx = camera.x.toPx()
             val cy = camera.y.toPx()
             val y = socketY.toPx()
@@ -488,10 +594,17 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
                 drawSocket(socket, SocketRadius.toPx(), rim)
                 path.rewind()
                 path.moveTo(cx, cy)
-                // Out past the right edge, and back in level with the plug.
-                path.cubicTo(cx + 4 * dp, cy + (y - cy) * 0.82f, size.width + 190 * dp, y - 12 * dp, x + (TAIL - 3) * unit, y)
-                drawCord(path, colors, stroke)
+                // Across to the right edge, down it, and round into the back of the plug.
+                val turn = y - 56 * dp
+                path.cubicTo(cx + 2 * dp, cy + 62 * dp, edge, cy + 12 * dp, edge, turn)
+                val tail = x + (TAIL + 2) * unit
+                val bend = edge - tail
+                path.cubicTo(edge, turn + (y - turn) * 0.6f, tail + bend * 0.5f, y, tail, y)
+                path.lineTo(x + TAIL * unit, y)
+                // The cord goes on over the plug's tail, so no edge shows where they meet.
+                drawCordShadow(path, shadow)
                 drawPlug(Offset(x, y), colors, unit, seated = out.value < 0.3f)
+                drawCord(path, colors, stroke, lift = 0f)
             }
         },
     )
@@ -500,6 +613,10 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
 @Composable
 private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit) {
     val board = LocalBoard.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    // A long name is cut to two lines with dots until he goes to type in it.
+    val resting = !focused && name.isNotEmpty()
     BasicTextField(
         name,
         onChange,
@@ -507,17 +624,17 @@ private fun NameField(name: String, style: TextStyle, onChange: (String) -> Unit
         textStyle = style.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        interactionSource = source,
+        maxLines = if (resting) 2 else Int.MAX_VALUE,
         decorationBox = { inner ->
-            Column {
-                Box(
-                    Modifier.fillMaxWidth().drawBehind {
-                        if (name.isEmpty()) drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx()))
-                    },
-                ) {
-                    if (name.isEmpty()) Text("Their name", style = style, color = board.sub)
-                    inner()
-                }
-                Note(if (name.isEmpty()) "Type it here" else "Tap the name to change it", Modifier.padding(top = 6.dp))
+            Box(
+                Modifier.fillMaxWidth().drawBehind {
+                    if (name.isEmpty()) drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx()))
+                },
+            ) {
+                if (name.isEmpty()) Text("Their name", style = style, color = board.sub)
+                Box(Modifier.alpha(if (resting) 0f else 1f)) { inner() }
+                if (resting) NameText(name, Modifier.fillMaxWidth().clearAndSetSemantics {}, style)
             }
         },
     )
@@ -660,43 +777,48 @@ private fun pulses(v: PingVibration): List<Triple<Int, Int, Float>> {
     }
 }
 
-private val DarkCord = CordColors(Rubber)
-
-/** Each pattern drawn as a cord with a bump wherever it buzzes, all on one clock so they compare. */
+/**
+ * Each pattern drawn with a bump wherever it buzzes, all on one clock so they compare. The chosen one is
+ * their cord, with a tick; the others are thin lines.
+ */
 @Composable
-private fun Vibrations(selected: PingVibration, onSelect: (PingVibration) -> Unit) {
+private fun Vibrations(selected: PingVibration, cord: CordColors, onSelect: (PingVibration) -> Unit) {
     val board = LocalBoard.current
-    Column(
-        Modifier.padding(horizontal = Side).fillMaxWidth().background(board.low, PlateShape).border(2.dp, board.line, PlateShape).selectableGroup(),
-    ) {
+    val chosen = MaterialTheme.typography.titleMedium
+    val plain = MaterialTheme.typography.bodyLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Every trace starts at one x, set by the widest name.
+    val label = remember(measurer, density, chosen) {
+        with(density) { PingVibration.entries.maxOf { measurer.measure(vibrationName(it), chosen, softWrap = false, maxLines = 1).size.width }.toDp() }
+    }
+    Column(Modifier.fillMaxWidth().selectableGroup()) {
         PingVibration.entries.forEach { v ->
             val on = v == selected
             Row(
                 Modifier.fillMaxWidth()
-                    .background(if (on) board.ink else Color.Transparent, PlateShape)
                     .selectable(on, role = Role.RadioButton) { onSelect(v) }
-                    .heightIn(min = 50.dp)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = Side, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    vibrationName(v),
-                    Modifier.widthIn(min = 92.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (on) board.onInk else board.ink,
-                )
-                Pattern(v, if (on) DarkCord else WhiteCord, Modifier.weight(1f).padding(start = 12.dp).height(28.dp))
+                Text(vibrationName(v), Modifier.width(label + 2.dp), style = if (on) chosen else plain, color = board.ink, maxLines = 1, softWrap = false)
+                Pattern(v, cord.takeIf { on }, Modifier.weight(1f).padding(horizontal = 16.dp).height(28.dp))
+                Box(Modifier.size(24.dp)) { if (on) GlyphIcon(Glyph.CHECK, size = 24.dp) }
             }
         }
     }
 }
 
+/** @param cord null draws a thin plain line */
 @Composable
-private fun Pattern(v: PingVibration, colors: CordColors, modifier: Modifier) {
+private fun Pattern(v: PingVibration, cord: CordColors?, modifier: Modifier) {
+    val line = LocalBoard.current.line
     Spacer(
         modifier.drawWithCache {
             val dp = 1.dp.toPx()
-            val stroke = CordStroke(5 * dp)
+            val stroke = CordStroke(6 * dp)
+            val thin = Stroke(2 * dp, cap = StrokeCap.Round, join = StrokeJoin.Round)
             val base = size.height - 5 * dp
             val rise = size.height - 10 * dp
             val scale = (size.width - 8 * dp) / 900f
@@ -717,7 +839,7 @@ private fun Pattern(v: PingVibration, colors: CordColors, modifier: Modifier) {
                 y = base
             }
             path.lineTo(size.width - 3 * dp, base)
-            onDrawBehind { drawCord(path, colors, stroke, lift = 0f) }
+            onDrawBehind { if (cord != null) drawCord(path, cord, stroke, lift = 0f) else drawPath(path, line, style = thin) }
         },
     )
 }

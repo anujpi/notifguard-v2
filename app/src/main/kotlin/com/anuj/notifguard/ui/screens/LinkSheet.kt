@@ -1,6 +1,15 @@
 package com.anuj.notifguard.ui.screens
 
 import com.anuj.notifguard.ui.appLabel
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,7 +72,11 @@ fun LinkSheet(
             )
         } else {
             Field(query, { query = it }, "Search names", Modifier.padding(horizontal = Side, vertical = 8.dp))
-            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 440.dp)) {
+            val list = rememberLazyListState()
+            LazyColumn(
+                Modifier.weight(1f, fill = false).heightIn(max = 440.dp).dissolve({ list.canScrollBackward }, { list.canScrollForward }),
+                state = list,
+            ) {
                 byApp.forEach { (app, senders) ->
                     item(key = app) { Heading(appLabel(app), Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 4.dp)) }
                     items(senders, key = { it.id }) { sender ->
@@ -95,10 +108,33 @@ fun LinkSheet(
                 if (shown.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
             }
             PlateButton(
-                if (chosen.isEmpty()) "Tick who it is" else "Link ${chosen.size}",
+                when (chosen.size) {
+                    0 -> "Tick who it is"
+                    1 -> "Link 1 chat"
+                    else -> "Link ${chosen.size} chats"
+                },
                 Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 12.dp),
                 enabled = chosen.isNotEmpty(),
             ) { onLink(seen.filter { it.id in chosen }) }
         }
     }
 }
+
+/** How far content takes to disappear into a fixed bar, so a line of text is never sliced. */
+internal val BarFade = 16.dp
+
+/**
+ * Fades a scrolling thing out at an edge that has more beyond it. It fades the content itself, not with a colour
+ * over it, so a cord running behind is left whole.
+ */
+internal fun Modifier.dissolve(top: () -> Boolean = { false }, bottom: () -> Boolean = { false }): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+        val fade = BarFade.toPx()
+        val from = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
+        val to = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), size.height - fade, size.height)
+        onDrawWithContent {
+            drawContent()
+            if (top()) drawRect(from, size = Size(size.width, fade), blendMode = BlendMode.DstIn)
+            if (bottom()) drawRect(to, Offset(0f, size.height - fade), Size(size.width, fade), blendMode = BlendMode.DstIn)
+        }
+    }

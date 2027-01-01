@@ -1,6 +1,10 @@
 package com.anuj.notifguard
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.data.Box
 import org.junit.Rule
 import org.junit.Test
@@ -31,16 +36,30 @@ class PeopleScreenshotTest {
 
     @Test fun editorPerson() {
         compose.launch(Demo.graph())
-        compose.tapLabel("Edit Rahul")
+        compose.tapLabel("Edit Aman")
         compose.shot("editor-1-person")
-        scrollTo("Cord colour")
+        compose.tap("Cord and symbol", scroll = true)
         compose.shot("editor-2-identities")
-        scrollTo("Ping me when they write in groups too")
+        compose.tap("When they write", scroll = true)
         compose.shot("editor-3-pings")
         scrollTo("Delete")
         compose.shot("editor-4-bottom")
         compose.tap("Delete")
         compose.shot("editor-5-delete")
+    }
+
+    @Test fun editorManyChats() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Edit Rahul")
+        compose.shot("editor-13-four-chats")
+        scrollTo("Ping me when they write in groups too")
+        compose.shot("editor-14-four-chats-closed")
+    }
+
+    @Test fun editorHindi() {
+        compose.launch(Demo.full())
+        compose.tapLabel("Edit ${Demo.names[4]}", scroll = true)
+        compose.shot("editor-15-hindi")
     }
 
     @Test fun editorNewAndSheets() {
@@ -51,7 +70,7 @@ class PeopleScreenshotTest {
         compose.shot("sheet-1-link")
         compose.tap("Sneha Iyer")
         compose.shot("sheet-2-link-ticked")
-        compose.tap("Link 1")
+        compose.tap("Link 1 chat")
         compose.shot("editor-7-linked")
         compose.tap("Type it in", scroll = true)
         compose.shot("sheet-3-manual")
@@ -63,7 +82,7 @@ class PeopleScreenshotTest {
         compose.tapLabel("Open private messages", scroll = true)
         compose.tap("Edit")
         compose.shot("editor-8-private")
-        scrollTo("Play it at the top")
+        compose.tap("On your screen", scroll = true)
         compose.shot("editor-9-private-animation")
     }
 
@@ -123,6 +142,41 @@ class PeopleScreenshotTest {
         compose.shot("vault-4-open-large")
     }
 
+    /** Seven people: four lanes of their own and one shared. */
+    @Test fun inboxSeven() {
+        val graph = Demo.full()
+        val extra = Demo.rahul.copy(id = 30, name = "Meera", aura = Aura.LIME)
+        graph.repository.contacts.value += extra
+        graph.repository.stored.value += Demo.messages.first().copy(id = 130, contactId = 30, senderName = "Meera", text = "see you at the canteen", time = System.currentTimeMillis() - 400 * 60_000L, read = true)
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.15f) }
+        compose.waitForIdle()
+        compose.shot("inbox-7-seven")
+        // The oldest writer has no lane of their own.
+        compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText("अनुष्का शर्मा"))
+        compose.shot("inbox-10-hindi")
+    }
+
+    @Test fun inboxGreyLane() {
+        compose.launch(Demo.full())
+        compose.tapLabel("Inbox tab")
+        val name = Demo.names[5]
+        val chip = hasText(name.take(16), substring = true) and isSelectable()
+        compose.onAllNodes(hasScrollToNodeAction())[1].performScrollToNode(chip)
+        compose.onNode(chip).performClick()
+        compose.waitForIdle()
+        compose.shot("inbox-8-filtered-shared")
+    }
+
+    @Test fun inboxNobodyWrote() {
+        val graph = Demo.graph()
+        graph.repository.stored.value = emptyList()
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.shot("inbox-9-lanes-empty")
+    }
+
     @Test fun inboxScrolled() {
         compose.launch(Demo.graph())
         compose.tapLabel("Inbox tab")
@@ -135,14 +189,14 @@ class PeopleScreenshotTest {
         compose.launch(Demo.graph(privateContact = false))
         compose.tapLabel("Add someone", scroll = true)
         compose.onNodeWithContentDescription("Name").performTextInput("Dev")
-        compose.tap("Save")
         compose.shot("editor-11-error")
     }
 
     @Test fun editorControlsLarge() {
         compose.launch(Demo.graph(), fontScale = 1.5f)
         compose.tapLabel("Edit Rahul")
-        scrollTo("Symbol")
+        compose.tap("When they write", scroll = true)
+        scrollTo("None")
         compose.shot("editor-12-large-controls")
     }
 

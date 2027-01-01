@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -53,6 +54,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -89,6 +91,7 @@ import com.anuj.notifguard.ui.components.TAIL_WIDTH
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.components.drawShutter
 import com.anuj.notifguard.ui.components.drawSocket
@@ -182,7 +185,7 @@ private fun LockedDoor(
 private val DoorY = 248.dp
 private val DoorRadius = 78.dp
 
-/** A cord from the camera, out past the edge and back in to a plug whose socket is under a locked cover. */
+/** A cord from the camera, round in one wide curve to a plug whose socket is under a locked cover. */
 private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = composed {
     val camera = LocalCamera.current
     drawWithCache {
@@ -192,15 +195,25 @@ private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = 
         val at = Offset(Side.toPx() + r, DoorY.toPx())
         // Set forward of the middle, or the cover would hide all of the plug.
         val seat = Offset(at.x + 30 * dp, at.y)
-        val stroke = CordStroke(TAIL_WIDTH * unit)
+        val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
+        val shadow = CordStroke(TAIL_WIDTH * unit)
+        val cx = camera.x.toPx()
+        val cy = camera.y.toPx()
+        val far = size.width - 40 * dp
+        val turn = at.y - 88 * dp
+        val tail = seat.x + (TAIL + 2) * unit
         val path = Path().apply {
-            moveTo(camera.x.toPx(), camera.y.toPx())
-            cubicTo(camera.x.toPx() + 4 * dp, at.y * 0.72f, size.width + 210 * dp, at.y - 14 * dp, seat.x + (TAIL - 3) * unit, at.y)
+            moveTo(cx, cy)
+            cubicTo(cx + 4 * dp, cy + 72 * dp, far, cy + 40 * dp, far, turn)
+            cubicTo(far, turn + 52 * dp, far - (far - tail) * 0.45f, at.y, tail, at.y)
+            lineTo(seat.x + TAIL * unit, at.y)
         }
         onDrawBehind {
             drawSocket(at, r, rim)
-            drawCord(path, WhiteCord, stroke)
+            // The cord goes on over the plug's tail, so no edge shows where they meet.
+            drawCordShadow(path, shadow)
             drawPlug(seat, WhiteCord, unit, seated = true)
+            drawCord(path, WhiteCord, stroke, lift = 0f)
             drawShutter(at, r, rim, lift.value, socket = false)
         }
     }
@@ -246,8 +259,11 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             return@Column
         }
         // Newest first from the store; reverseLayout puts the newest at the bottom.
+        val scroll = rememberLazyListState()
         LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding(),
+            // Laid out from the bottom, so "forward" is upwards.
+            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            state = scroll,
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
             // A few messages start under the name; a long run opens at the newest.
@@ -283,7 +299,7 @@ private fun Who(lanes: Lanes, contact: Contact) {
         faceSize = 44.dp,
         face = { Face(contact, 44.dp) },
     ) {
-        NameText(contact.name, Modifier.fillMaxWidth().padding(end = Side).semantics { heading() }, style = style, maxLines = 3)
+        NameText(contact.name, Modifier.fillMaxWidth().padding(end = Side).semantics { heading() }, style = style)
     }
 }
 
@@ -291,7 +307,7 @@ private fun Who(lanes: Lanes, contact: Contact) {
 private fun Message(lanes: Lanes, m: StoredMessage, onOpen: () -> Unit) {
     val top = 10.dp
     // The one page that is only for reading, so its words are larger than elsewhere.
-    val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 21.sp, lineHeight = 28.sp)
+    val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
     val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
     LaneRow(lanes, stop = 0, stopAt = stopAt, gutter = Lanes.Single) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
