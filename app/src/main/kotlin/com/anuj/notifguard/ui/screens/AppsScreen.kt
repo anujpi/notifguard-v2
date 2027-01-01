@@ -1,13 +1,20 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,7 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
@@ -23,8 +34,9 @@ import com.anuj.notifguard.ui.components.Field
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.ToggleRow
+import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,20 +49,43 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
     val shown = apps.filter { it.label.contains(query.trim(), ignoreCase = true) }
     Column(Modifier.fillMaxSize().imePadding()) {
         TopBar(back)
-        ScreenTitle("Still allowed")
-        Note("These apps make their usual sound, even while you're quiet.", Modifier.padding(horizontal = Side, vertical = 8.dp))
-        Field(query, { query = it }, "Search apps", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-        if (shown.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
-        LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                ScreenTitle("Allowed apps")
+                Note("These make their usual sound while the guard is on.", Modifier.padding(horizontal = Side, vertical = 8.dp))
+                Field(query, { query = it }, "Search apps", Modifier.padding(horizontal = Side, vertical = 8.dp))
+                if (shown.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
+            }
             items(shown, key = { it.packageName }) { app ->
-                ToggleRow(app.label, null, app.packageName in settings.allowedPackages) { on ->
+                val on = app.packageName in settings.allowedPackages
+                AppRow(app.label, on) {
                     scope.launch {
-                        graph.repository.updateSettings {
-                            it.copy(allowedPackages = if (on) it.allowedPackages + app.packageName else it.allowedPackages - app.packageName)
+                        graph.repository.updateSettings { s ->
+                            s.copy(allowedPackages = if (on) s.allowedPackages - app.packageName else s.allowedPackages + app.packageName)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** A white plug in the socket for an app that gets through, an empty one for the rest. */
+@Composable
+private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .toggleable(allowed, remember { MutableInteractionSource() }, null, role = Role.Checkbox) {
+                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                toggle()
+            }
+            .heightIn(min = 56.dp)
+            .padding(horizontal = Side, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, Modifier.weight(1f).padding(end = 16.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
+        SocketCheck(allowed)
     }
 }

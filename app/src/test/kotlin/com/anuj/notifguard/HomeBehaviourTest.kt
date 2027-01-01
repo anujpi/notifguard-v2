@@ -45,9 +45,29 @@ class HomeBehaviourTest {
         compose.tapLabel("Guard")
         compose.onNodeWithContentDescription("Guard").assertIsOff()
         assertFalse(graph.repository.settings.value.guardOn)
-        compose.onNodeWithText("Everyone can reach you.").assertIsDisplayed()
+        compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
         compose.tapLabel("Guard")
         assertTrue(graph.repository.settings.value.guardOn)
+    }
+
+    @Test fun `a person's message opens the chat and their name opens the editor`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.onNodeWithText("match at 7, don't be late this time").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("key-3"), graph.opened)
+        compose.tapLabel("Edit Rahul")
+        compose.onNodeWithContentDescription("Name").assertExists()
+    }
+
+    @Test fun `home claims no guard while Android is not listening`() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, false, true, true)
+        compose.launch(graph)
+        compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
+        compose.onNodeWithText("Android stopped listening").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Guard").assertDoesNotExist()
+        compose.onNodeWithText("Fix").assertIsDisplayed()
     }
 
     @Test fun `the private contact is nowhere outside the vault`() {
@@ -76,8 +96,8 @@ class HomeBehaviourTest {
         val graph = Demo.graph()
         compose.launch(graph)
         compose.tapLabel("Settings tab")
-        compose.tap("Tuck away")
-        compose.tap("Apps that may still ping", scroll = true)
+        compose.tap("Move to the Quiet box")
+        compose.tap("Allowed apps", scroll = true)
         compose.tap("PhonePe")
         assertEquals(setOf("com.phonepe.app"), graph.repository.settings.value.allowedPackages)
         assertEquals("TUCK_AWAY", graph.repository.settings.value.othersMode.name)

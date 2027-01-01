@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.ui.NotifGuardApp
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,7 +28,7 @@ class HomeScreenshotTest {
     @Test fun home() {
         compose.launch(Demo.graph())
         compose.shot("home-1-on")
-        scrollTo("5 other messages kept quiet")
+        scrollTo("5 messages in the Quiet box")
         compose.shot("home-2-scrolled")
     }
 
@@ -61,6 +62,8 @@ class HomeScreenshotTest {
         graph.access.current = AccessStatus(false, false, false, false)
         compose.launch(graph)
         compose.shot("setup-1-welcome")
+        compose.tapLabel("Guard")
+        compose.shot("setup-1-welcome-on")
         compose.tap("Set it up", scroll = true)
         compose.shot("setup-2-steps")
         scrollTo("Instagram")
@@ -130,8 +133,11 @@ class HomeScreenshotTest {
         compose.shot("settings-1")
         scrollTo("Debug log")
         compose.shot("settings-2-bottom")
-        compose.tap("Apps that may still ping", scroll = true)
+        compose.tap("Allowed apps", scroll = true)
         compose.shot("settings-3-apps")
+        compose.tap("PhonePe")
+        compose.tap("WhatsApp")
+        compose.shot("settings-6-apps-allowed")
     }
 
     @Test fun debug() {
@@ -147,8 +153,29 @@ class HomeScreenshotTest {
         compose.launch(Demo.graph(), fontScale = 1.5f)
         compose.tapLabel("Settings tab")
         compose.shot("settings-4-large")
-        compose.tap("Apps that may still ping", scroll = true)
+        compose.tap("Allowed apps", scroll = true)
         compose.shot("settings-5-apps-large")
+    }
+
+    @Test fun homeNotYetAllowedLarge() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(false, false, false, false)
+        compose.launch(graph, fontScale = 1.5f)
+        compose.shot("home-9-never-allowed-large")
+    }
+
+    @Test fun homeOnePersonNoMessages() {
+        val graph = FakeGraph()
+        graph.repository.contacts.value = listOf(Demo.rahul)
+        compose.launch(graph)
+        compose.shot("home-10-one-quiet")
+    }
+
+    @Config(qualifiers = "w340dp-h740dp-420dpi")
+    @Test fun homeNarrow() {
+        val graph = Demo.graph()
+        compose.show(width = 340f) { NotifGuardApp(graph, FakeVault()) }
+        compose.shot("home-11-narrow")
     }
 
     @Test fun debugLarge() {
