@@ -95,7 +95,7 @@ class BannerQueueTest {
         queue.offer(person(7))
         queue.offer(person(8))
         assertEquals(5, queue.waitingCount)
-        assertEquals(listOf(2L, 3L, 4L, 8L, 99L), queue.pending.map { it.banner.contact.id })
+        assertEquals(listOf(99L, 2L, 3L, 4L, 8L), queue.pending.map { it.banner.contact.id })
     }
 
     @Test
@@ -103,6 +103,17 @@ class BannerQueueTest {
         (1L..8L).forEach { queue.offer(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(it, "S$it", tier = Tier.PRIVATE))) }
         queue.offer(person(20))
         assertEquals((2L..8L).toList(), queue.pending.map { it.banner.contact.id })
+    }
+
+    @Test
+    fun aPrivateOneTakesOverAndTheOtherComesBack() {
+        queue.offer(person(1))
+        queue.offer(person(2))
+        assertTrue(!queue.yieldToPrivate())
+        queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
+        assertTrue(queue.yieldToPrivate())
+        assertEquals(99L, queue.current!!.banner.contact.id)
+        assertEquals(listOf(1L, 2L), queue.pending.map { it.banner.contact.id })
     }
 
     @Test
@@ -442,6 +453,57 @@ class OverlayWindowTest {
     private fun play(reveal: PrivateReveal) {
         ShadowSettings.setCanDrawOverlays(true)
         presenter.show(secret(reveal))
+    }
+
+    private fun light() = views().filter { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0 }
+
+    @Test
+    fun hersPlaysWithThePhonesAnimationsOff() {
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(700)
+        assertEquals("still playing", 1, light().size)
+        frames(3_000)
+        assertEquals("handed over", 0, light().size)
+        assertEquals(1, views().size)
+        assertTrue(goesWithin(9_000))
+    }
+
+    @Test
+    fun hersIsNotSkippedByAStall() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(200)
+        // The main thread is held up for longer than the animation lasts.
+        SystemClock.sleep(2_500)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        frames(100)
+        assertEquals(1, light().size)
+    }
+
+    @Test
+    fun anotherOfHersPlaysAgain() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(4_000)
+        assertEquals("at rest", 0, light().size)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(200)
+        assertEquals("playing again", 1, light().size)
+        assertEquals(2, views().size)
+        assertTrue(goesWithin(12_000))
+    }
+
+    @Test
+    fun hersDoesNotWaitForSomeoneElses() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        frames(500)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(50)
+        assertEquals(2, views().size)
+        assertTrue(views().all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+        // And the other gets its turn sooner than if nobody waited.
+        frames(6_000)
+        assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     @Test

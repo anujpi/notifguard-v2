@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val SHOW_MILLIS = 5_000L
+private const val HURRIED_MILLIS = 2_500L
 private const val EXPANDED_MILLIS = 9_000L
 
 /** The person and group banner: a plate let down from the camera on the sender's cord. */
@@ -66,6 +67,8 @@ fun CapsuleBanner(
     modifier: Modifier = Modifier,
     act: Act = rememberAct(entry.banner),
     onLeaving: () -> Unit = {},
+    /** Others are waiting for their turn. */
+    hurried: Boolean = false,
 ) {
     val banner = entry.banner
     val reduced = LocalReducedMotion.current
@@ -95,6 +98,11 @@ fun CapsuleBanner(
         if (pressed || leaving) return@LaunchedEffect
         delay(if (expanded) EXPANDED_MILLIS else SHOW_MILLIS)
         // Its own scope: a late touch must not strand a half-retracted plate.
+        scope.launch { retract() }
+    }
+    LaunchedEffect(hurried, pressed, expanded) {
+        if (!hurried || pressed || expanded || leaving) return@LaunchedEffect
+        delay(HURRIED_MILLIS)
         scope.launch { retract() }
     }
 

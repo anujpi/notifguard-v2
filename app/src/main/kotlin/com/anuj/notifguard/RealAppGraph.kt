@@ -36,6 +36,7 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     val processor = GuardProcessor(
         DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
+        phonesKnown = contactPhones::known, reading = Dispatchers.Default,
     )
 
     fun isLocked(): Boolean {

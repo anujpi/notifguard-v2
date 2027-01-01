@@ -41,7 +41,6 @@ import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.ui.theme.GuardTheme
-import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.cord
 import java.util.concurrent.ExecutorService
 import kotlinx.coroutines.CompletableDeferred
@@ -66,6 +65,9 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private val queue = BannerQueue()
     private var entry by mutableStateOf<BannerQueue.Entry?>(null)
     private var settled by mutableStateOf(false)
+    /** Somebody else's banner is in line, so this one stays less long. */
+    private var othersWait by mutableStateOf(false)
+    private var unfolded = false
     private var capsule: Window? = null
     private var light: Window? = null
     private var listening = false
@@ -99,11 +101,17 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         queue.offer(banner)
         // Further messages keep it going, so the chat's next banner stays short too.
         if (shown != null && shown.id == queue.current?.id && shown != queue.current) repeats.saw(banner.contact.id, SystemClock.elapsedRealtime())
-        if (idle) {
+        // Once it is at rest by the camera, one more message would change next to nothing there, so it plays again.
+        val atRest = banner is Banner.Private && queue.current?.id == shown?.id && queue.current != shown &&
+            banner.reveal != PrivateReveal.SHOW_MESSAGE && settled && !unfolded
+        if (atRest) queue.again()
+        if (idle || atRest || queue.yieldToPrivate()) {
+            if (!idle) close()
             open()
             timeFirstFrame(asked)
         } else {
             entry = queue.current
+            othersWait = queue.waitingCount > 0
         }
     }
 
@@ -189,6 +197,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         endRehearsal()
         val next = queue.current ?: return
         entry = next
+        othersWait = queue.waitingCount > 0
+        unfolded = false
         val stage = stage()
         val banner = next.banner
         val ok = if (banner is Banner.Private) openPrivate(next.id, banner, stage) else openCapsule(next.id, banner, stage)
@@ -207,7 +217,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
         val act = Act(banner, full, reduced())
         return openPlate(banner, stage, act, secure = false) {
-            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }) } }
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }, hurried = othersWait) } }
         }
     }
 
@@ -220,7 +230,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                 alpha = context.heldAlpha()
             }
-            val window = Window(below, silent = true) { Dangling(act, stage, banner.contact.aura.cord, ::removeLight) }
+            val window = Window(below, silent = true) { Dangling(act, stage, banner.contact.aura.cord) { removeLight() } }
             if (!window.add()) return false
             light = window
         }
@@ -231,33 +241,29 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
         val style = banner.contact.privateStyle
         val stage = staged(plain, banner.contact)
-        val reduced = reduced()
-        settled = reduced
+        settled = false
         if (banner.reveal == PrivateReveal.SHOW_MESSAGE) {
             // The words are not kept waiting for an animation: the plate comes at once, and so does whoever brings its face.
             settled = true
             val first = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
-            val act = if (style.onAPlate == null) null else Act(banner, first, reduced)
+            val act = if (style.onAPlate == null) null else Act(banner, first, reduced())
             return openPlate(banner, stage, act, secure = true) {
                 entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
-                    key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act) }
+                    key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act, hurried = othersWait) }
                 }
             }
         }
-        if (!reduced) {
-            val params = params(secure = true).apply {
-                width = WindowManager.LayoutParams.MATCH_PARENT
-                height = stage.height.roundToInt()
-                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                alpha = context.heldAlpha()
-            }
-            val added = Window(params) {
-                if (!LocalReducedMotion.current) {
-                    PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { settled = true }, onDone = ::removeLight)
-                }
-            }.also { light = it }.add()
-            if (!added) return false
+        // It plays even with the phone's animations off, as power saving may turn them off: here it is the whole message.
+        val lit = params(secure = true).apply {
+            width = WindowManager.LayoutParams.MATCH_PARENT
+            height = stage.height.roundToInt()
+            flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            alpha = context.heldAlpha()
         }
+        val added = Window(lit) {
+            PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { removeLight(id) })
+        }.also { light = it }.add()
+        if (!added) return false
         val density = context.resources.displayMetrics.density
         val params = params(secure = true).apply {
             width = (96 * density).roundToInt()
@@ -266,7 +272,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
         return Window(params) {
             entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
-                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { leaving(id) }) }
+                key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { leaving(id) }, hurried = othersWait) }
             }
         }.also { capsule = it }.add()
     }
@@ -277,6 +283,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         if (contact.privateStyle == PrivateStyle.STARDUST) plain.withSymbol(contact.symbol) else plain
 
     private fun unfold() {
+        unfolded = true
         removeLight()
         settled = true
         capsule?.resize(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT)
@@ -298,8 +305,10 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
     }
 
-    private fun removeLight() {
+    /** Only the one that belongs to the banner that asked; the next may be up by then. */
+    private fun removeLight(id: Long? = entry?.id) {
         main.post {
+            if (entry?.id != id) return@post
             light?.remove()
             light = null
         }

@@ -99,9 +99,14 @@ class Rig(
     }
 
     /** A new processor and engine remember nothing, like a restarted app process. */
-    fun newProcessor(source: GuardRepository = repository) = GuardProcessor(
+    fun newProcessor(
+        source: GuardRepository = repository,
+        phonesKnown: (String) -> List<String>? = phonesOf,
+        reading: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+    ) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
         CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
+        phonesKnown = phonesKnown, reading = reading,
     )
 
     val processor = newProcessor()
