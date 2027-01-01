@@ -11,11 +11,15 @@ import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
 import com.anuj.notifguard.core.ParsedMessage
+import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.linkedByNumber
+import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.SeenSender
@@ -47,6 +51,9 @@ class GuardProcessor(
     main: CoroutineScope,
     io: CoroutineScope,
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** The numbers the phone's contacts hold for a contact link. */
+    private val phonesOf: (uri: String) -> List<String> = { emptyList() },
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -54,7 +61,8 @@ class GuardProcessor(
 
     private val waiting = ArrayDeque<Waiting>()
     private var ready = false
-    private var missed: Missed? = null
+    /** By contact, in the order they first wrote. */
+    private val missed = LinkedHashMap<Long, Missed>()
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     init {
@@ -76,21 +84,22 @@ class GuardProcessor(
         if (!ready) waiting.addLast(Waiting(raw, shade, replay)) else handle(raw, shade, replay)
     }
 
-    /** A bundle summary that names the private person can go once its other chats have. */
+    /** A bundle summary that names a private person can go once its other chats have. */
     fun removed(shade: ShadeControl) {
         if (!ready) return
         val contacts = repository.contacts.value
         if (contacts.none { it.enabled && it.tier == Tier.PRIVATE }) return
-        engine.leakingSummaries(shade.active(), contacts).forEach(shade::cancel)
+        engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
     }
 
-    /** Shows what arrived from the private person while the phone was locked. */
+    /** Shows what arrived from private people while the phone was locked, one after the other. */
     fun unlocked() {
-        val waited = missed ?: return
-        missed = null
-        val contact = repository.contacts.value.firstOrNull { it.id == waited.contactId && it.tier == Tier.PRIVATE }
-            ?: return
-        showPrivate(contact, waited.text, waited.count, waited.key, waited.packageName)
+        val waited = missed.values.toList()
+        missed.clear()
+        waited.forEach { m ->
+            val contact = repository.contacts.value.firstOrNull { it.id == m.contactId && it.tier == Tier.PRIVATE }
+            if (contact != null) showPrivate(contact, m.text, m.count, m.key, m.packageName)
+        }
     }
 
     /** Returns once everything queued for storage so far has been written. */
@@ -100,13 +109,23 @@ class GuardProcessor(
         done.await()
     }
 
-    private fun handle(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
+    /** Looks numbers up only when someone is linked by one, so nobody else's contact is ever read. */
+    private fun known(raws: List<RawNotification>, contacts: List<Contact>): List<RawNotification> =
+        if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phonesOf) }
+
+    /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
+    private fun byNumber(contact: Contact) = contact.linkedByNumber || contact.enabled &&
+        (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
+
+    private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean) {
+        val arrived = clock()
         val contacts = repository.contacts.value
+        val raw = known(listOf(posted), contacts).single()
         val settings = repository.settings.value
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {
-            private val read by lazy { shade.active() }
+            private val read by lazy { known(shade.active(), contacts) }
             override val size get() = read.size
             override fun get(index: Int) = read[index]
         }
@@ -114,12 +133,23 @@ class GuardProcessor(
 
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
         announce(decision)
+        val announced = clock()
         store(decision)
         remember(decision)
         val noise = raw.category == "progress" || raw.category == "transport"
         if (settings.debugLogging && !noise) {
-            val safe = engine.redactForLog(raw, contacts)
-            writes.trySend { repository.logRaw(safe, decision.reason) }
+            val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing) }
+        }
+    }
+
+    /** Where the time went, so a slow banner can be blamed on the right one: the chat app, Android or this app. */
+    private fun timing(decision: Decision, arrived: Long, announced: Long): String {
+        val posted = decision.parsed.raw.postTime
+        val sent = decision.newMessages.lastOrNull()?.time?.takeIf { decision.parsed.raw.messages.isNotEmpty() && it in 1..posted }
+        return buildString {
+            if (sent != null) append(". Sent to posted: ${posted - sent} ms")
+            append(". Posted to here: ${(arrived - posted).coerceAtLeast(0)} ms. NotifGuard: ${announced - arrived} ms")
         }
     }
 
@@ -141,8 +171,8 @@ class GuardProcessor(
         if (contact.tier == Tier.PRIVATE) {
             val count = decision.newMessages.size
             if (locked) {
-                val before = missed?.count ?: 0
-                missed = Missed(contact.id, message.text, raw.key, raw.packageName, before + count)
+                val before = missed[contact.id]?.count ?: 0
+                missed[contact.id] = Missed(contact.id, message.text, raw.key, raw.packageName, before + count)
             } else {
                 showPrivate(contact, message.text, count, raw.key, raw.packageName)
             }
@@ -154,7 +184,7 @@ class GuardProcessor(
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
-                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message)), app,
+                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
                     message.text, open,
                 )
             } else {
@@ -180,13 +210,13 @@ class GuardProcessor(
     }
 
     /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
-    private fun discreetName(name: String): String {
+    private fun discreetName(name: String, sender: RawPerson?): String {
         val key = TextCleaner.key(name)
-        val phone = TextCleaner.phone(name)
+        val phones = (sender?.phones.orEmpty() + name).mapNotNull(TextCleaner::phone)
         val private = repository.contacts.value.any { contact ->
             contact.enabled && contact.tier == Tier.PRIVATE &&
                 (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
-                    TextCleaner.key(it) == key || (phone != null && TextCleaner.phone(it) == phone)
+                    TextCleaner.key(it) == key || TextCleaner.phone(it)?.let { own -> own in phones } == true
                 }
         }
         return if (private) "Someone" else name
@@ -219,7 +249,7 @@ class GuardProcessor(
         writes.trySend { repository.addMessages(messages) }
     }
 
-    /** Records who can be linked to a contact with a tap. The repository drops the private person. */
+    /** Records who can be linked to a contact with a tap. The repository drops private people. */
     private fun remember(decision: Decision) {
         val parsed = decision.parsed
         val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||

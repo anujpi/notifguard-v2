@@ -124,6 +124,15 @@ class HomeScreenshotTest {
         compose.shot("setup-6-steps-large")
     }
 
+    @Test fun contactsMissing() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, true, true, true, contacts = false)
+        compose.launch(graph)
+        compose.shot("home-12-contacts")
+        compose.tap("Fix")
+        compose.shot("setup-7-contacts")
+    }
+
     @Test fun quietLarge() {
         compose.launch(Demo.graph(), fontScale = 1.5f)
         compose.tapLabel("Inbox tab")

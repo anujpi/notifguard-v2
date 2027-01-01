@@ -108,8 +108,8 @@ class DefaultNotificationParser : NotificationParser {
         }
 
         var title = name(raw.title)
-        val conversationTitle = name(raw.conversationTitle)
         val received = raw.messages.filter { it.sender != null }
+        val conversationTitle = name(raw.conversationTitle).takeUnless { instagram && isOwnAccount(raw, it, received) }
         val last = received.lastOrNull()?.sender
         val lastName = name(last?.name)
         val body = if (raw.messages.isEmpty()) (raw.bigText ?: raw.text).orEmpty() else ""
@@ -193,6 +193,17 @@ class DefaultNotificationParser : NotificationParser {
     private fun differs(a: String?, b: String?) =
         a != null && b != null && TextCleaner.key(a) != TextCleaner.key(b)
 
+    /**
+     * With several accounts signed in, Instagram titles a one-to-one chat with the account that received it,
+     * "anuj.p" here, and only the sender says who it is. Real groups are flagged as such or have several senders.
+     */
+    private fun isOwnAccount(raw: RawNotification, title: String?, received: List<RawMessage>): Boolean {
+        if (title == null || raw.isGroupConversation || !username.matches(title)) return false
+        val sender = received.map { TextCleaner.key(it.sender?.name) }.distinct().singleOrNull() ?: return false
+        return sender.isNotEmpty() && sender != TextCleaner.key(title) &&
+            TextCleaner.key(raw.title) in setOf(sender, "${TextCleaner.key(title)}: $sender")
+    }
+
     /** Instagram prefixes the receiving account when several are signed in. */
     private fun dropAccount(value: String, selfName: String?): String {
         parenAccount.find(value)?.let { return value.substring(it.range.last + 1) }
@@ -200,7 +211,9 @@ class DefaultNotificationParser : NotificationParser {
         if (account.isEmpty()) return value
         val rest = value.substringAfter(": ")
         val isSelf = TextCleaner.key(account) == TextCleaner.key(selfName)
-        return if (isSelf || (username.matches(account) && username.matches(rest))) rest else value
+        // "goa: day 2" is a name; "anuj.p: Goa Trip" has an account in front.
+        val isAccount = username.matches(account) && (username.matches(rest) || account.any { it in "._" || it.isDigit() })
+        return if (isSelf || isAccount) rest else value
     }
 
     private companion object {

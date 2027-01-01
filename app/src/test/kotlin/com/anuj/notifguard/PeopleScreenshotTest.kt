@@ -74,6 +74,8 @@ class PeopleScreenshotTest {
         compose.shot("editor-7-linked")
         compose.tap("Type it in", scroll = true)
         compose.shot("sheet-3-manual")
+        compose.tap("Number")
+        compose.shot("sheet-4-number")
     }
 
     @Test fun editorPrivate() {
@@ -84,6 +86,16 @@ class PeopleScreenshotTest {
         compose.shot("editor-8-private")
         compose.tap("On your screen", scroll = true)
         compose.shot("editor-9-private-animation")
+    }
+
+    @Test fun editorAnimation() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Edit Aman")
+        compose.tap("On your screen", scroll = true)
+        compose.tap("Cat", scroll = true)
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.onNodeWithText("Play it at the top").performScrollTo()
+        compose.shot("editor-10-animation")
     }
 
     @Test fun inbox() {
@@ -219,5 +231,18 @@ class PeopleScreenshotTest {
         compose.tapLabel("Open private messages", scroll = true)
         compose.onNodeWithText("call me when you're alone, I have to tell you something funny").assertIsDisplayed()
         compose.shot("vault-6-long")
+    }
+
+    @Test fun vaultSeveral() {
+        val graph = Demo.graph()
+        graph.repository.contacts.value += listOf(
+            Demo.private.copy(id = 9, name = "Zoya", aura = Aura.GOLD, symbol = null),
+            Demo.private.copy(id = 10, name = "Arjun Mehta", aura = Aura.OCEAN, symbol = "⭐"),
+        )
+        graph.repository.stored.value += Demo.messages.first { it.box == Box.VAULT }
+            .copy(id = 30, contactId = 9, senderName = "Zoya", text = "reached home, don't tell anyone I left early", time = System.currentTimeMillis(), read = false)
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.shot("vault-7-several")
     }
 }

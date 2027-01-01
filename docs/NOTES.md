@@ -219,6 +219,8 @@ routes between them.
 ./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
 
+- `ContactPhones` turns the contact link WhatsApp sends into phone numbers; its chat id, `...@lid`, holds none.
+  `ContactLinkTest` and `ContactPhonesTest` replay that shape.
 - `core` tests feed in notifications shaped like WhatsApp, Instagram and phone ones and check the
   decision.
 - `app` tests build real Android notifications and check what happened: cancelled? pinged? stored where?
@@ -243,3 +245,4 @@ private person is masked, other people's messages are not.
 | How anything looks or is worded | Read DESIGN.md first |
 | Colours, fonts | `ui/theme/Theme.kt` |
 | Her animations | `overlay/PlugIn.kt`, `Pluck.kt`, `Draw.kt` |
+| How everyone else arrives (Marble, Cat, Sloth) | timing in `overlay/Act.kt`, the animals in `overlay/Creatures.kt` |

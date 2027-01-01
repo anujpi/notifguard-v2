@@ -299,7 +299,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
 
 /** Two or three exclusive options sharing one track. The chosen one is a white plate. */
 @Composable
-fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, disabled: Set<T> = emptySet()) {
+fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val board = LocalBoard.current
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(index.toFloat(), moving(spring(0.85f, 700f)), label = "segment")
@@ -313,25 +313,20 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     ) {
         options.forEach { (value, label) ->
             val on = value == selected
-            val off = value in disabled
             Row(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .selectable(on, remember { MutableInteractionSource() }, null, !off, Role.RadioButton) { onSelect(value) }
+                    .selectable(on, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onSelect(value) }
                     .heightIn(min = 50.dp)
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (off) {
-                    GlyphIcon(Glyph.LOCK, tint = board.sub, size = 18.dp)
-                    Spacer(Modifier.width(5.dp))
-                }
                 Text(
                     label,
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (on) board.onInk else if (off) board.sub else board.ink,
+                    color = if (on) board.onInk else board.ink,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

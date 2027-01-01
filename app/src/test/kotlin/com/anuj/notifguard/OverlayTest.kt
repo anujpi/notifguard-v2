@@ -3,6 +3,8 @@ package com.anuj.notifguard
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.ui.test.hasText
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
+import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Tier
@@ -22,6 +25,7 @@ import com.anuj.notifguard.overlay.BannerQueue
 import com.anuj.notifguard.overlay.CapsuleBanner
 import com.anuj.notifguard.overlay.OverlayBannerPresenter
 import com.anuj.notifguard.overlay.PrivateHandle
+import com.anuj.notifguard.overlay.Repeats
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.ui.theme.GuardTheme
 import org.junit.After
@@ -94,10 +98,33 @@ class BannerQueueTest {
     }
 
     @Test
+    fun severalPrivatePeopleAllGetTheirTurn() {
+        (1L..8L).forEach { queue.offer(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(it, "S$it", tier = Tier.PRIVATE))) }
+        queue.offer(person(20))
+        assertEquals((2L..8L).toList(), queue.pending.map { it.banner.contact.id })
+    }
+
+    @Test
     fun privateCountsAccumulate() {
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK, count = 3))
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
         assertEquals(4, (queue.current!!.banner as Banner.Private).count)
+    }
+}
+
+class RepeatsTest {
+    @Test
+    fun onlyTheFirstMessageAfterAQuietWhileIsFirst() {
+        val repeats = Repeats()
+        val minute = 60_000L
+        assertTrue(repeats.isFirst(1, 0))
+        assertTrue(!repeats.isFirst(1, 2 * minute))
+        // Counted from the last message, not from the first.
+        assertTrue(!repeats.isFirst(1, 4 * minute))
+        assertTrue(repeats.isFirst(2, 4 * minute))
+        repeats.saw(1, 6 * minute)
+        assertTrue(!repeats.isFirst(1, 8 * minute))
+        assertTrue(repeats.isFirst(1, 12 * minute))
     }
 }
 
@@ -265,6 +292,60 @@ class OverlayWindowTest {
         assertEquals(0, views().size)
     }
 
+    private fun styled(id: Long, style: BannerStyle, sample: Boolean = false) =
+        Banner.Person(Contact(id, "P$id", bannerStyle = style), "WhatsApp", "hi", {}, sample)
+
+    /** What dangles is over the app in use: touches must go through it, and it must not stay. */
+    @Test
+    fun theSlothHangsInAPassThroughWindowUnderTheBannerAndClimbsUp() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        val (below, banner) = views().map { it.second }
+        assertTrue(below.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertTrue(below.alpha <= 0.8f)
+        assertTrue(banner.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0)
+        frames(3_500)
+        assertEquals(1, views().size)
+        assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    @Test
+    fun aChatThatIsGoingGetsTheShortVersion() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        assertEquals(2, views().size)
+        presenter.dismissAll()
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        assertEquals(1, views().size)
+    }
+
+    @Test
+    fun aSampleAlwaysPlaysInFullAndReplacesTheOneBefore() {
+        ShadowSettings.setCanDrawOverlays(true)
+        repeat(2) {
+            presenter.show(styled(1, BannerStyle.MARBLE, sample = true))
+            idle()
+            assertEquals(1, views().size)
+            presenter.show(styled(1, BannerStyle.SLOTH, sample = true))
+            idle()
+            assertEquals(2, views().size)
+        }
+    }
+
+    @Test
+    fun everyAnimationEndsAndLeaves() {
+        ShadowSettings.setCanDrawOverlays(true)
+        for (style in BannerStyle.entries) {
+            presenter.show(styled(style.ordinal + 1L, style))
+            frames(1_000)
+            assertTrue("$style", views().isNotEmpty())
+            assertTrue("$style", goesWithin(10_000))
+        }
+    }
+
     /** Status bar 24 dp and no cut-out here: camera at 12 dp, 9 dp socket, 10 dp gap, then plate and swing. */
     @Test
     fun theBannerWindowHugsItsPlate() {
@@ -303,6 +384,120 @@ class OverlayWindowTest {
         assertTrue(light.alpha <= 0.8f)
         presenter.dismissAll()
         idle()
+        assertEquals(0, views().size)
+    }
+
+    private fun handle() = views().single { it.second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0 }.first
+
+    private var downAt = 0L
+
+    private fun touch(action: Int, x: Float, y: Float = 20f) {
+        if (action == MotionEvent.ACTION_DOWN) downAt = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, x, y, 0)
+        handle().dispatchTouchEvent(event)
+        event.recycle()
+    }
+
+    private fun swipe() {
+        val x = handle().width / 2f
+        touch(MotionEvent.ACTION_DOWN, x)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 60)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 120)
+        touch(MotionEvent.ACTION_UP, x + 120)
+    }
+
+    /** In step with the clock on the wall: the banner's timers run on it, its animations on frames. */
+    private fun frames(millis: Long) {
+        val end = System.nanoTime() + millis * 1_000_000
+        while (System.nanoTime() < end) {
+            Thread.sleep(15)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        }
+    }
+
+    private fun goesWithin(millis: Long): Boolean {
+        val end = System.nanoTime() + millis * 1_000_000
+        while (views().isNotEmpty() && System.nanoTime() < end) frames(50)
+        return views().isEmpty()
+    }
+
+    /** What "Play it at the top" shows. */
+    private fun play(reveal: PrivateReveal) {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(secret(reveal))
+    }
+
+    @Test
+    fun hersLeavesByItself() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(1_000)
+        assertTrue(views().isNotEmpty())
+        assertTrue(goesWithin(10_000))
+    }
+
+    @Test
+    fun hersStillGoesWhenTouchedOnItsWayOut() {
+        play(PrivateReveal.TAP_TO_PEEK)
+        frames(4_000)
+        swipe()
+        frames(30)
+        val x = handle().width / 2f
+        touch(MotionEvent.ACTION_DOWN, x)
+        frames(16)
+        touch(MotionEvent.ACTION_MOVE, x + 60)
+        assertTrue(goesWithin(2_500))
+    }
+
+    @Test
+    fun hersGoesAfterAFingerWasOnItAsItOpened() {
+        var opened = 0
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(secret(PrivateReveal.SHOW_MESSAGE, { opened++ }))
+        frames(300)
+        touch(MotionEvent.ACTION_DOWN, handle().width / 2f)
+        frames(5_000)
+        touch(MotionEvent.ACTION_UP, handle().width / 2f)
+        assertTrue(goesWithin(9_000))
+        assertEquals("opened by itself", 0, opened)
+    }
+
+    @Test
+    fun aPersonsBannerStillGoesWhenTouchedOnItsWayOut() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        frames(1_000)
+        val view = handle()
+        fun at(action: Int, across: Float) = touch(action, view.width * across, view.height * 0.55f)
+        at(MotionEvent.ACTION_DOWN, 0.2f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.5f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.9f)
+        at(MotionEvent.ACTION_UP, 0.9f)
+        frames(30)
+        at(MotionEvent.ACTION_DOWN, 0.8f)
+        frames(16)
+        at(MotionEvent.ACTION_MOVE, 0.9f)
+        assertTrue(goesWithin(2_500))
+    }
+
+    @Test
+    fun theRehearsalIsNeverSeenOrTouchedAndGivesWay() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.warm(emptyList())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        val params = views().single().second
+        assertEquals(0f, params.alpha)
+        assertTrue(params.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        presenter.show(person(1))
+        idle()
+        assertEquals(1f, views().single().second.alpha)
+        presenter.dismissAll()
+        // Once is enough.
+        presenter.warm(emptyList())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
         assertEquals(0, views().size)
     }
 }

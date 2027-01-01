@@ -190,7 +190,8 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch, on/off switch, Delete.
-Private people get "On your screen" (the animations, the preview, "Play it at the top") as a third closed line after 3. Opening one line
+A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
+groups choose between Marble, Cat and Sloth, private people between theirs. Opening one line
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
@@ -232,6 +233,17 @@ cord, which goes into a socket on the plate's left.
   first few dp on the plate.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
   2 to 4 dp between name and message.
+- How it arrives is chosen per person or group. Name and message are there from the plate's first frame in all three; only the face takes its time.
+
+| Called | What happens | A group | Again within 3 minutes |
+|---|---|---|---|
+| Marble (everyone, until changed) | The face rolls out of the camera along the plate's edge pulling its cord, drops into the socket by 0.6 s and rattles to rest. The plate leans 1° at most | Two faces, one after the other | Only the drop |
+| Cat | A cat in their colour looks over the plate, pushes the face, looks at you, and pushes it off the edge into its socket by 0.9 s. It stays, pleased, and ducks when the banner leaves. The cord is its tail | Each push gets rid of one face | It is done already and just comes up |
+| Sloth | The plate comes down as always with a sloth holding on below. It waves once, slowly, and climbs up behind the plate by 1.7 s. Its claws stay on the edge | Three of them | Only the claws |
+
+- Nothing may pass over the clock. Whoever is drawn outside the plate has a white edge, so they hold on any app.
+- The sloth hangs over the app in use, so it has its own window that takes no touches, at the strength the system allows for that. The window goes when it has climbed up.
+- Reduced motion: the finished picture at once.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
 ## 7. The private animations

@@ -12,6 +12,7 @@ import com.anuj.notifguard.overlay.OverlayBannerPresenter
 import com.anuj.notifguard.service.ActionStore
 import com.anuj.notifguard.service.Alerter
 import com.anuj.notifguard.service.AndroidSystemAccess
+import com.anuj.notifguard.service.ContactPhones
 import com.anuj.notifguard.service.GuardProcessor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,9 +31,11 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     override val chats: ChatOpener = actions
     override val pings: PingPlayer = Alerter(app)
 
+    private val contactPhones = ContactPhones(app)
+
     val processor = GuardProcessor(
         DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
-        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io,
+        CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
     )
 
     fun isLocked(): Boolean {

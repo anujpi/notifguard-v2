@@ -18,15 +18,21 @@ class DefaultIdentityMatcher : IdentityMatcher {
                 (keys + listOfNotNull(shortcutId)).mapNotNull(TextCleaner::jidPhone)
             ).toSet()
 
+        /** Looked up in the phone's contacts, not sent by the app: good for matching, never offered as a link. */
+        private val contactPhones = persons.flatMap { it.phones }.mapNotNull(TextCleaner::phone).toSet()
+
+        private fun hasPhone(value: String) =
+            TextCleaner.phone(value)?.let { it in phones || it in contactPhones } == true
+
         fun has(handle: Handle): Boolean {
             val value = handle.value
             return when (handle.type) {
                 HandleType.SHORTCUT_ID -> value == shortcutId
                 HandleType.PERSON_KEY -> value in keys
                 HandleType.CONTACT_URI -> value in uris
-                HandleType.PHONE -> TextCleaner.phone(value) in phones
+                HandleType.PHONE -> hasPhone(value)
                 HandleType.USERNAME -> TextCleaner.key(value.removePrefix("@")) in names
-                HandleType.NAME -> TextCleaner.key(value) in names || TextCleaner.phone(value)?.let { it in phones } == true
+                HandleType.NAME -> TextCleaner.key(value) in names || hasPhone(value)
             }
         }
     }

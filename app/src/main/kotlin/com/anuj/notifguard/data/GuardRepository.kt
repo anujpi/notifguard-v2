@@ -58,9 +58,10 @@ interface GuardRepository {
     fun unreadCount(box: Box): Flow<Int>
     suspend fun addMessages(messages: List<StoredMessage>)
     suspend fun markRead(box: Box, contactId: Long? = null)
-    suspend fun clear(box: Box)
+    /** Everything in [box], or only what came from [contactId]. */
+    suspend fun clear(box: Box, contactId: Long? = null)
 
-    /** Most recent first; never includes senders that belong to the private contact. */
+    /** Most recent first; never includes senders that belong to a private contact. */
     fun seenSenders(): Flow<List<SeenSender>>
     suspend fun recordSeen(sender: SeenSender)
 

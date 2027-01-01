@@ -83,7 +83,7 @@ fun shareSamples(context: Context, entries: List<DebugEntry>) {
 private fun whenLabel(time: Long) = "${dayLabel(dayOf(time))}, ${clock(time)}"
 
 /** The engine's reason codes as he would say them. */
-private fun whatHappened(reason: String) = when (reason) {
+private fun whatHappened(reason: String) = when (val code = reason.substringBefore(". ")) {
     "picked-direct" -> "From a chat that can reach you"
     "picked-group" -> "From a group that can reach you"
     "picked-in-group" -> "Someone who can reach you, in a group"
@@ -103,7 +103,7 @@ private fun whatHappened(reason: String) = when (reason) {
     "silenced" -> "Left in the shade with no sound"
     "call" -> "A call, left alone"
     "ongoing" -> "Ongoing notification, left alone"
-    else -> reason.replace('-', ' ')
+    else -> code.replace('-', ' ')
 }
 
 @Composable
@@ -182,6 +182,8 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
         ScreenTitle(appLabel(entry.raw.packageName))
         Column(Modifier.padding(horizontal = Side, vertical = 12.dp)) {
             Note(whatHappened(entry.reason), color = board.ink)
+            // How long each leg took, when it pinged.
+            entry.reason.substringAfter(". ", "").split(". ").filter { it.isNotEmpty() }.forEach { Note(it) }
             Time(whenLabel(entry.time), Modifier.padding(top = 4.dp))
         }
         LayoutBox(

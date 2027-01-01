@@ -89,6 +89,20 @@ class HomeBehaviourTest {
         compose.onNodeWithText("Fix").assertIsDisplayed()
     }
 
+    @Test fun `contacts access is asked for only when someone is linked by number`() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, true, true, true, contacts = false)
+        graph.repository.contacts.value = listOf(Demo.aman)
+        compose.launch(graph)
+        compose.onNodeWithText("Numbers can't be matched").assertDoesNotExist()
+        graph.repository.contacts.value = listOf(Demo.rahul)
+        compose.waitForIdle()
+        compose.onNodeWithText("Numbers can't be matched").assertIsDisplayed()
+        compose.tap("Fix")
+        compose.onNodeWithText("People linked by phone number can't be matched until Contacts is allowed.").assertExists()
+        compose.onNodeWithText("Allow contacts").assertExists()
+    }
+
     @Test fun `the private contact is nowhere outside the vault`() {
         val graph = Demo.graph()
         // Old rows from before they were made private must not surface either.

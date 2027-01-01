@@ -2,6 +2,7 @@ package com.anuj.notifguard.ui.screens
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
@@ -40,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -57,6 +59,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -96,6 +100,7 @@ import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.singleLane
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
+import com.anuj.notifguard.ui.stamp
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.WhiteCord
@@ -216,24 +221,80 @@ private fun Modifier.behindTheCover(rim: Color, lift: State<Float>): Modifier = 
 
 @Composable
 fun VaultScreen(graph: AppGraph, vault: VaultLock, back: () -> Unit, go: (String) -> Unit) {
-    Gate(vault, back) { Timeline(graph, back, go) }
+    Gate(vault, back) { Opened(graph, back, go) }
 }
 
+/** One private person opens straight on their messages. With several, the list of them comes first. */
 @Composable
-private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
+private fun Opened(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
-    val contact = contacts.firstOrNull { it.tier == Tier.PRIVATE }
     val messages by remember(graph) { graph.repository.messages(MessageBox.VAULT) }.collectAsStateWithLifecycle(null)
-    LaunchedEffect(messages?.size) { if (messages?.any { !it.read } == true) graph.repository.markRead(MessageBox.VAULT) }
-    val board = LocalBoard.current
-
-    if (contact == null) {
-        Column(Modifier.fillMaxSize().background(board.ground)) {
+    val people = contacts.filter { it.tier == Tier.PRIVATE }
+    var chosen by rememberSaveable { mutableStateOf<Long?>(null) }
+    val contact = people.singleOrNull() ?: people.firstOrNull { it.id == chosen }
+    when {
+        contact != null -> {
+            val close = { if (people.size > 1) chosen = null else back() }
+            BackHandler(people.size > 1, close)
+            // Each has their own place in their own messages.
+            key(contact.id) { Timeline(graph, contact, messages?.filter { it.contactId == contact.id }, close, go) }
+        }
+        people.isEmpty() -> Column(Modifier.fillMaxSize().background(LocalBoard.current.ground)) {
             TopBar(back)
             Empty("No private contact", "Add someone and choose Private to keep them in here.")
         }
-        return
+        else -> People(people, messages.orEmpty(), back) { chosen = it }
     }
+}
+
+/** Everyone kept in here, whoever wrote last first. */
+@Composable
+private fun People(people: List<Contact>, messages: List<StoredMessage>, back: () -> Unit, open: (Long) -> Unit) {
+    val board = LocalBoard.current
+    // Newest first from the store.
+    val latest = remember(messages) { messages.groupBy { it.contactId }.mapValues { it.value.first() } }
+    val unread = remember(messages) { messages.filter { !it.read }.groupingBy { it.contactId }.eachCount() }
+    Column(Modifier.fillMaxSize().background(board.ground)) {
+        TopBar(back)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 20.dp)) {
+            Text(
+                "Private",
+                Modifier.padding(start = Side, end = Side, top = 12.dp, bottom = 12.dp).semantics { heading() },
+                style = MaterialTheme.typography.displayMedium,
+                color = board.ink,
+            )
+            people.sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id }).forEach { c ->
+                val last = latest[c.id]
+                val new = unread[c.id] ?: 0
+                Row(
+                    Modifier.fillMaxWidth().pressable(label = "Open messages") { open(c.id) }
+                        .semantics(mergeDescendants = true) { if (new > 0) stateDescription = "$new unread" }
+                        .padding(horizontal = Side, vertical = 12.dp),
+                ) {
+                    Face(c, 44.dp)
+                    Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                        Row {
+                            NameText(c.name, Modifier.weight(1f))
+                            if (last != null) Time(stamp(last.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = new > 0)
+                        }
+                        Text(
+                            last?.text ?: "Nothing yet",
+                            style = if (new > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                            color = if (new > 0) board.ink else board.sub,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMessage>?, back: () -> Unit, go: (String) -> Unit) {
+    LaunchedEffect(messages?.size) { if (messages?.any { !it.read } == true) graph.repository.markRead(MessageBox.VAULT, contact.id) }
+    val board = LocalBoard.current
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
     Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }

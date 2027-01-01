@@ -111,4 +111,12 @@ class RepositoryTest {
         repository.clearDebugLog()
         assertTrue(repository.debugLog().first().isEmpty())
     }
+
+    @Test
+    fun `clearing one person leaves the others`() = runBlocking {
+        val repository = open()
+        repository.addMessages(listOf(message(1, Box.VAULT), message(2, Box.VAULT).copy(contactId = 2)))
+        repository.clear(Box.VAULT, 1)
+        assertEquals(listOf(2L), repository.messages(Box.VAULT).first().map { it.contactId })
+    }
 }

@@ -18,9 +18,9 @@ fun DrawScope.drawPrivate(style: PrivateStyle, progress: Float, stage: Stage, co
 
 val PrivateStyle.durationMillis: Int
     get() = when (this) {
-        PrivateStyle.AFTERGLOW -> 2000
-        PrivateStyle.HEARTBEAT -> 1500
-        PrivateStyle.STARDUST -> 2200
+        PrivateStyle.AFTERGLOW -> 1500
+        PrivateStyle.HEARTBEAT -> 1200
+        PrivateStyle.STARDUST -> 1600
     }
 
 /** How strongly the system lets the animation show over another app: less than full from Android 12. */

@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.anuj.notifguard.ui.components.SymbolMark
 import com.anuj.notifguard.ui.components.symbolPath
 import androidx.activity.compose.BackHandler
@@ -97,6 +100,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Handle
@@ -107,6 +111,7 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.overlay.BannerPreview
 import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.service.waveform
 import com.anuj.notifguard.ui.PrivatePreview
@@ -205,12 +210,10 @@ private fun Form(
     var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
     val private = draft.tier == Tier.PRIVATE
-    val takenPrivate = contacts.any { it.tier == Tier.PRIVATE && it.id != original.id }
     val dirty = draft != original
     val problem = when {
         draft.name.isBlank() -> "Add a name"
         draft.handles.isEmpty() -> "Link a chat"
-        private && takenPrivate -> "Already one private contact"
         else -> null
     }
     // Nothing to do down there until he changes something, or while something is missing.
@@ -252,12 +255,10 @@ private fun Form(
                                     },
                                 )
                             },
-                            disabled = if (takenPrivate) setOf(Who.PRIVATE) else emptySet(),
                         )
                         Note(
                             when {
                                 private -> "Their notifications are taken off your screen and kept behind your lock."
-                                takenPrivate -> "Your one private contact is already set. Open Private on Home to change it."
                                 draft.kind == ContactKind.GROUP -> "The group can reach you, and is announced by its name."
                                 else -> "They can reach you. Everyone else stays silent."
                             },
@@ -283,25 +284,31 @@ private fun Form(
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
-                    if (private) {
-                        Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(styleName(draft.privateStyle)) }) {
-                            Column(Modifier.padding(horizontal = Side)) {
+                    Fold("On your screen", open == Line.SCREEN, scroll, { toggle(Line.SCREEN) }, { Value(if (private) styleName(draft.privateStyle) else styleName(draft.bannerStyle)) }) {
+                        Column(Modifier.padding(horizontal = Side)) {
+                            val frame = Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp)
+                            if (private) {
                                 Segmented(
                                     PrivateStyle.entries.map { it to styleName(it) },
                                     draft.privateStyle,
                                     { change(draft.copy(privateStyle = it)) },
                                 )
-                                preview(
-                                    draft.privateStyle, draft.aura, draft.symbol,
-                                    Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
+                                preview(draft.privateStyle, draft.aura, draft.symbol, frame)
+                            } else {
+                                Segmented(
+                                    BannerStyle.entries.map { it to styleName(it) },
+                                    draft.bannerStyle,
+                                    { change(draft.copy(bannerStyle = it)) },
                                 )
-                                PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
-                                    if (graph.banners.canDraw) {
-                                        val reveal = graph.repository.settings.value.privateReveal
-                                        graph.banners.show(Banner.Private(draft, "This is how a message will arrive.", 1, reveal) {})
-                                    } else {
-                                        runCatching { context.startActivity(graph.access.overlayIntent()) }
-                                    }
+                                BannerPreview(sample(draft), frame)
+                                Note("More messages within a few minutes get a short version.", Modifier.padding(bottom = 12.dp))
+                            }
+                            PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
+                                if (graph.banners.canDraw) {
+                                    val reveal = graph.repository.settings.value.privateReveal
+                                    graph.banners.show(if (private) Banner.Private(draft, SAMPLE, 1, reveal) {} else sample(draft))
+                                } else {
+                                    runCatching { context.startActivity(graph.access.overlayIntent()) }
                                 }
                             }
                         }
@@ -403,7 +410,7 @@ private fun Form(
                 panel = Panel.NONE
                 saving = true
                 scope.launch {
-                    if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT)
+                    if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT, original.id)
                     graph.repository.deleteContact(original.id)
                     deleted()
                 }
@@ -492,6 +499,23 @@ private fun styleName(s: PrivateStyle) = when (s) {
     PrivateStyle.AFTERGLOW -> "Plug in"
     PrivateStyle.HEARTBEAT -> "Pluck"
     PrivateStyle.STARDUST -> "Draw"
+}
+
+private fun styleName(s: BannerStyle) = when (s) {
+    BannerStyle.MARBLE -> "Marble"
+    BannerStyle.CAT -> "Cat"
+    BannerStyle.SLOTH -> "Sloth"
+}
+
+private const val SAMPLE = "This is how a message will arrive."
+
+/** What their banner will look like, whoever they turn out to be. */
+private fun sample(draft: Contact): Banner {
+    val group = draft.kind == ContactKind.GROUP
+    val name = draft.name.trim().ifEmpty { if (group) "Group" else "Name" }
+    val contact = draft.copy(name = name)
+    return if (group) Banner.Group(contact, name, "Someone", "WhatsApp", SAMPLE, {}, sample = true)
+    else Banner.Person(contact, "WhatsApp", SAMPLE, {}, sample = true)
 }
 
 @Composable
@@ -872,6 +896,7 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
     var value by remember(visible) { mutableStateOf("") }
     var more by remember(visible) { mutableStateOf(false) }
     var query by remember(visible) { mutableStateOf("") }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     Sheet(visible, "Type it in", onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Side)) {
             Text("App", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
@@ -903,9 +928,15 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 Modifier.padding(vertical = 12.dp),
                 keyboard = if (type == HandleType.PHONE) KeyboardType.Phone else KeyboardType.Text,
             )
+            if (type == HandleType.PHONE) {
+                Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
+            }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
             val valid = clean.isNotEmpty() && (type != HandleType.PHONE || clean.count(Char::isDigit) >= 7)
-            PlateButton("Add", Modifier.fillMaxWidth(), enabled = valid) { onAdd(Handle(app, type, clean)) }
+            PlateButton("Add", Modifier.fillMaxWidth(), enabled = valid) {
+                if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
+                onAdd(Handle(app, type, clean))
+            }
         }
     }
 }

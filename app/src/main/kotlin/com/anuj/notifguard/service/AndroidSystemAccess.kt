@@ -2,10 +2,12 @@ package com.anuj.notifguard.service
 
 import androidx.core.graphics.drawable.toBitmap
 import android.graphics.Bitmap
+import android.Manifest
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
@@ -24,6 +26,7 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
         overlay = Settings.canDrawOverlays(context),
         unrestrictedBattery = context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName),
+        contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
     )
 
     override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
