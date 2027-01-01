@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.10 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.11 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Three design rounds were reviewed (65.5,
@@ -18,6 +18,8 @@ unread, counts as a message from whoever wrote last. Exported samples say what w
 
 1.1.10: unread private messages leave a first letter and a count in the shade, which opens the vault and goes once they are
 read (Settings, "Keep a count in the shade"). The editor's empty name is a box to type in, and the words above Save say what's missing.
+
+1.1.11: if the phone refuses the animation's window, its last picture still shows by the camera.
 
 ## What works
 
@@ -33,7 +35,7 @@ read (Settings, "Keep a count in the shade"). The editor's empty name is a box t
 
 ## How it was tested
 
-- 384 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 385 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.

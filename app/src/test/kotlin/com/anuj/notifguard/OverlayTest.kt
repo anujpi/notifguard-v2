@@ -469,6 +469,35 @@ class OverlayWindowTest {
         assertTrue(goesWithin(9_000))
     }
 
+    /** A phone that refuses the animation's window, but not the one that stays. */
+    private class Refusing(base: Context) : android.content.ContextWrapper(base) {
+        var refused = 0
+        private val real = base.getSystemService(WindowManager::class.java)
+        private val windows = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(WindowManager::class.java)) { _, method, args ->
+            val params = args?.getOrNull(1) as? WindowManager.LayoutParams
+            if (method.name == "addView" && params!!.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) {
+                refused++
+                throw WindowManager.BadTokenException("refused")
+            }
+            method.invoke(real, *args.orEmpty())
+        } as WindowManager
+
+        override fun getApplicationContext(): Context = this
+        override fun getSystemService(name: String): Any? = if (name == WINDOW_SERVICE) windows else super.getSystemService(name)
+    }
+
+    @Test
+    fun hersStillShowsWhenTheAnimationsWindowIsRefused() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val phone = Refusing(context)
+        val presenter = OverlayBannerPresenter(phone)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        frames(500)
+        assertEquals(1, phone.refused)
+        assertEquals("what stays by the camera", 1, views().size)
+        assertTrue(goesWithin(9_000))
+    }
+
     @Test
     fun hersIsNotSkippedByAStall() {
         play(PrivateReveal.TAP_TO_PEEK)

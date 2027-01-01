@@ -260,10 +260,11 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             alpha = context.heldAlpha()
         }
-        val added = Window(lit) {
+        val scene = Window(lit) {
             PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { removeLight(id) })
-        }.also { light = it }.add()
-        if (!added) return false
+        }
+        // Without its window the animation's last picture still shows, by the camera.
+        if (scene.add()) light = scene else settled = true
         val density = context.resources.displayMetrics.density
         val params = params(secure = true).apply {
             width = (96 * density).roundToInt()
