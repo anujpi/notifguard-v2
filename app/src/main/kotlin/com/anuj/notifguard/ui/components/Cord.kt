@@ -145,6 +145,18 @@ fun DrawScope.drawFace(at: Offset, radius: Float, colors: CordColors) {
     drawCircle(colors.base, radius * 0.93f, Offset(at.x - radius * 0.02f, at.y - radius * 0.06f))
 }
 
+/** A group's plug: two more behind it, so a group is never taken for a person. Keeps within the same circle. */
+fun DrawScope.drawGroupFace(at: Offset, radius: Float, colors: CordColors) {
+    val r = radius * 0.8f
+    for (i in 2 downTo 1) {
+        val x = at.x - radius + r + (radius - r) * i
+        drawCircle(Rubber, r, Offset(x + radius * 0.05f, at.y))
+        drawCircle(colors.shade, r * 0.95f, Offset(x, at.y))
+    }
+    drawCircle(Rubber, r, Offset(at.x - radius + r + radius * 0.05f, at.y))
+    drawFace(Offset(at.x - radius + r, at.y), r, colors)
+}
+
 /** A switch seen from the front: a slot and a cap that slides. [on] 0..1 is where the cap is. */
 fun DrawScope.drawLever(on: Float, line: Color, cap: Color, ribs: Color) {
     val h = size.height

@@ -14,10 +14,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Editor, sheets, Inbox, vault, Settings and the pages behind it. */
+/** The editor and its sheets, the Inbox and the vault. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = PHONE)
-class PagesScreenshotTest {
+class PeopleScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
     private fun scrollTo(text: String) {
@@ -94,25 +94,6 @@ class PagesScreenshotTest {
         compose.shot("vault-3-no-screen-lock")
     }
 
-    @Test fun settings() {
-        compose.launch(Demo.graph())
-        compose.tapLabel("Settings tab")
-        compose.shot("settings-1")
-        scrollTo("Debug log")
-        compose.shot("settings-2-bottom")
-        compose.tap("Apps that may still ping", scroll = true)
-        compose.shot("settings-3-apps")
-    }
-
-    @Test fun debug() {
-        compose.launch(Demo.graph())
-        compose.tapLabel("Settings tab")
-        compose.tap("Debug log", scroll = true)
-        compose.shot("debug-1-list")
-        compose.tap("Rahul Sharma")
-        compose.shot("debug-2-detail")
-    }
-
     @Test fun editorLarge() {
         compose.launch(Demo.full(), fontScale = 1.5f)
         compose.tapLabel("Edit ${Demo.names[1]}")
@@ -135,20 +116,5 @@ class PagesScreenshotTest {
         compose.launch(Demo.graph(), FakeVault(succeeds = true), fontScale = 1.5f)
         compose.tapLabel("Open private messages", scroll = true)
         compose.shot("vault-4-open-large")
-    }
-
-    @Test fun settingsLarge() {
-        compose.launch(Demo.graph(), fontScale = 1.5f)
-        compose.tapLabel("Settings tab")
-        compose.shot("settings-4-large")
-        compose.tap("Apps that may still ping", scroll = true)
-        compose.shot("settings-5-apps-large")
-    }
-
-    @Test fun debugLarge() {
-        compose.launch(Demo.graph(), fontScale = 1.5f)
-        compose.tapLabel("Settings tab")
-        compose.tap("Debug log", scroll = true)
-        compose.shot("debug-3-large")
     }
 }

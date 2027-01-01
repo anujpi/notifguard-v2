@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.ui.initial
 import com.anuj.notifguard.ui.theme.AnekNarrow
 import com.anuj.notifguard.ui.theme.CordColors
@@ -109,19 +112,28 @@ fun CameraSocket(modifier: Modifier = Modifier) {
 
 /** A person's plug end on, with their symbol or initial. Under 28 dp, leave the letter out. */
 @Composable
-fun Face(contact: Contact, size: Dp, modifier: Modifier = Modifier) = Face(contact.aura.cord, contact.symbol ?: contact.initial, size, modifier, emoji = contact.symbol != null)
+fun Face(contact: Contact, size: Dp, modifier: Modifier = Modifier) =
+    Face(contact.aura.cord, contact.symbol ?: contact.initial, size, modifier, contact.symbol != null, contact.kind == ContactKind.GROUP)
 
 @Composable
-fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modifier, emoji: Boolean = false) {
-    Box(modifier.size(size).drawWithCache { onDrawBehind { drawFace(center, this.size.minDimension / 2, colors) } }, Alignment.Center) {
+fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modifier, emoji: Boolean = false, group: Boolean = false) {
+    val front = if (group) size * 0.8f else size
+    Box(
+        modifier.size(size).drawBehind {
+            val r = this.size.minDimension / 2
+            if (group) drawGroupFace(center, r, colors) else drawFace(center, r, colors)
+        },
+        Alignment.Center,
+    ) {
         if (!mark.isNullOrEmpty()) Text(
             mark,
+            Modifier.offset(x = (front - size) / 2),
             // Sized with the plug, not with the text setting: it has to stay inside.
             style = TextStyle(
                 fontFamily = AnekNarrow,
                 fontWeight = FontWeight.Bold,
-                fontSize = with(LocalDensity.current) { (size * if (emoji) 0.5f else 0.56f).toSp() },
-                lineHeight = with(LocalDensity.current) { (size * 0.7f).toSp() },
+                fontSize = with(LocalDensity.current) { (front * if (emoji) 0.5f else 0.56f).toSp() },
+                lineHeight = with(LocalDensity.current) { (front * 0.7f).toSp() },
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),

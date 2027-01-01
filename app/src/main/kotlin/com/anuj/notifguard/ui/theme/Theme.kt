@@ -122,8 +122,8 @@ val AnekTight = FontFamily(anek(700, 75f))
 private const val TABULAR = "tnum"
 
 private val type = Typography(
-    displayLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 60.sp, lineHeight = 62.sp, letterSpacing = (-0.9).sp),
-    displayMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 46.sp, lineHeight = 48.sp, letterSpacing = (-0.5).sp),
+    displayLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 60.sp, lineHeight = 66.sp, letterSpacing = (-0.9).sp),
+    displayMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.5).sp),
     headlineLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 31.sp, lineHeight = 34.sp, letterSpacing = (-0.2).sp),
     headlineMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 27.sp),
     titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp),

@@ -142,8 +142,9 @@ fun Modifier.lanePage(lanes: Lanes, camera: Camera, ground: Color, only: Int? = 
     onDrawBehind {
         val up = scrolled()
         for (i in n - 1 downTo 0) {
-            drawLane(lanes.x(i).toPx(), (turns[i] - up - 1).coerceAtLeast(0f), size.height, w, shown[i])
             if (turns[i] > up) translate(0f, -up) { drawCord(paths[i], shown[i], stroke, lift = 0f) }
+            // Over the end of the bend, whose layers are not cut off level.
+            drawLane(lanes.x(i).toPx(), (turns[i] - up - 3 * dp).coerceAtLeast(0f), size.height, w, shown[i])
         }
     }
 }

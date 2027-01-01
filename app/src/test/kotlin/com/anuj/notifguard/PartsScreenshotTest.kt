@@ -137,6 +137,7 @@ class PartsScreenshotTest {
                 SocketMark(44.dp, covered = true, open = 0.5f)
                 Face(Demo.rahul, 44.dp)
                 Face(Demo.aman, 44.dp)
+                Face(Demo.college, 44.dp)
                 Face(Demo.rahul, 28.dp)
             }
             Alert("Banners can't show", "Drawing over other apps is off.", "Fix", Modifier.padding(horizontal = 24.dp))

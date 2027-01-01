@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Home, setup and the Quiet box. See AppHarness for the phone these are drawn on. */
+/** Home, setup, the Quiet box, Settings and the pages behind it. See AppHarness for the phone these are drawn on. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = PHONE)
 class HomeScreenshotTest {
@@ -122,5 +122,39 @@ class HomeScreenshotTest {
         compose.tapLabel("Inbox tab")
         compose.tap("Quiet box")
         compose.shot("quiet-5-large")
+    }
+
+    @Test fun settings() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Settings tab")
+        compose.shot("settings-1")
+        scrollTo("Debug log")
+        compose.shot("settings-2-bottom")
+        compose.tap("Apps that may still ping", scroll = true)
+        compose.shot("settings-3-apps")
+    }
+
+    @Test fun debug() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Settings tab")
+        compose.tap("Debug log", scroll = true)
+        compose.shot("debug-1-list")
+        compose.tap("Rahul Sharma")
+        compose.shot("debug-2-detail")
+    }
+
+    @Test fun settingsLarge() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.tapLabel("Settings tab")
+        compose.shot("settings-4-large")
+        compose.tap("Apps that may still ping", scroll = true)
+        compose.shot("settings-5-apps-large")
+    }
+
+    @Test fun debugLarge() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.tapLabel("Settings tab")
+        compose.tap("Debug log", scroll = true)
+        compose.shot("debug-3-large")
     }
 }
