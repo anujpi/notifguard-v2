@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.24 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.2.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,20 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.2.0, reliability, and what was still lost. No new permission.
+- **A stopped guard is noticed.** When Samsung or an update cuts the listener off, NotifGuard binds it again (on opening the app, on
+  the tile, after an update, and about every two hours). If that fails it says so in the shade, and the tile says "Stopped".
+- **The key can't be read.** Then nothing is hidden, muted or thrown away, Home says so, and the shade is gone over once the key is back.
+  A key that Android has wiped for good still looks like an empty app.
+- **Save and bring back** (Settings, This app): who he picked and the settings, in a file locked with a password. Never messages.
+- **Missed calls** on a phone in Hindi are read, and in any other language either line may name the caller.
+- **A picked group where somebody private wrote** ("groups too" on) pings for the others again, and only hers go to the vault.
+- **Codes that Android 15 holds back** from NotifGuard are left in the shade, where the real one is.
+- **Someone keeps trying** and **One-time codes** (Settings, both off at first) ping for people he didn't pick.
+- A private banner the screen went off on comes back at unlock. The reply sheet keeps its words when the phone turns or it is closed.
+- TalkBack says a banner as it comes; the private one waits as long as the phone asks and can be dismissed. Signal is called Signal.
+- A message is decrypted once, and not again for every new one.
 
 1.1.24: "Ping again" is on time while the phone sleeps, once Alarms & reminders is allowed (or battery use is unrestricted, which
 counts as well). Without it the ping still comes, some minutes late; the editor says so and leads to the setting.
@@ -88,7 +102,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 ## How it was tested
 
-- 622 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 725 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
@@ -134,6 +148,11 @@ In order of importance. If one fails, export that entry from the debug log; it b
     post it, how long Android took to hand it over, how long NotifGuard took, and when the banner was on screen.
 14. **Private on Instagram.** With the debug log on, a private entry ends with what became of its notification: "is gone",
     "is gone, after 2 tries" or "would not go". An entry that should be private and isn't shows a shape NotifGuard doesn't know yet.
+
+15. **The guard comes back.** Force stop NotifGuard, open it: within ten seconds Home is green and strangers are silent, without allowing
+    access again. The tile says "Stopped" only while it isn't working.
+16. **Save and bring back**: save to a file, uninstall, install, bring it back.
+17. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from NotifGuard; it should ping all the same.
 
 ## Known limits
 
