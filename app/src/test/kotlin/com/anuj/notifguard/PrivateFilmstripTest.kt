@@ -13,9 +13,14 @@ import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.overlay.drawPrivate
+import com.anuj.notifguard.overlay.handDrawn
 import com.anuj.notifguard.overlay.lit
 import com.anuj.notifguard.overlay.sampleSymbol
+import com.anuj.notifguard.overlay.suggestedSymbols
 import com.anuj.notifguard.ui.theme.cord
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -43,9 +48,8 @@ class PrivateFilmstripTest {
 
     /** Every offered symbol and three typed ones, as they stay by the camera: at phone size and large. */
     @Test fun drawRest() {
-        val offered = listOf("🌙", "⭐", "🔥", "⚽", "🎮", "🌸", "🍀", "🎓", "🏏", "🎧", "🐱")
         val typed = listOf("🍎", "⚡", "🎸")
-        val symbols = offered + typed
+        val symbols = suggestedSymbols + typed
         for ((name, px, progress) in listOf(Triple("draw-rest", 3f, 1f), Triple("draw-large", 3f, 0.7f))) {
             val w = if (progress == 1f) 100 else 220
             val h = if (progress == 1f) 100 else 215
@@ -72,6 +76,19 @@ class PrivateFilmstripTest {
         }
     }
 
+    @Test fun everySuggestedSymbolHasADrawing() {
+        assertEquals(11, suggestedSymbols.size)
+        suggestedSymbols.forEach { assertNotNull(it, handDrawn(it)) }
+        // The keyboard may add the mark that asks for a coloured emoji.
+        assertNotNull(handDrawn("\u26BD\uFE0F"))
+    }
+
+    @Test fun anEmojiWithoutAClearOutlineGetsTheLoop() {
+        for (clear in listOf("⚡", "🎸", "🔑", "🏆")) assertNotNull(clear, sampleSymbol(clear))
+        for (lump in listOf("🐘", "🚀", "🌵", "🍎", "✈️")) assertNull(lump, sampleSymbol(lump))
+        assertNull(sampleSymbol(" "))
+    }
+
     private fun save(name: String, sheet: Bitmap) {
         val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
         File(dir, "$name.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -91,7 +108,7 @@ class PrivateFilmstripTest {
                 val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 CanvasDrawScope().draw(Density(scale), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(width.toFloat(), height.toFloat())) {
                     stage.prepare(style)
-                drawPrivate(style, progress, stage, aura.cord.lit(0.8f))
+                    drawPrivate(style, progress, stage, aura.cord.lit(0.8f))
                 }
                 statusBar(canvas, light, stage)
                 canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })

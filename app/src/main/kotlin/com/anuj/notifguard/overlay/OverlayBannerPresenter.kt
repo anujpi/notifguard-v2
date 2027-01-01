@@ -108,7 +108,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
 
     private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
         val style = banner.contact.privateStyle
-        val stage = if (style == PrivateStyle.STARDUST) plain.withShape(sampleSymbol(banner.contact.symbol)) else plain
+        val stage = if (style == PrivateStyle.STARDUST) plain.withSymbol(banner.contact.symbol) else plain
         val reduced = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         settled = reduced
         if (!reduced) {

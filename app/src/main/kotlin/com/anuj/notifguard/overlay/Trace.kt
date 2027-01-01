@@ -3,6 +3,7 @@ package com.anuj.notifguard.overlay
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -190,6 +191,8 @@ private fun smooth(xs: List<Float>, ys: List<Float>, area: Int): FloatArray? {
     }
     // A line this long for the area it holds is a scribble at any size.
     if (perimeter * perimeter > area * 45f) return null
+    // An outline that hardly bends inwards is a lump: an elephant, a rocket and an apple all come out alike.
+    if (area(sx, sy) > hull(sx, sy) * 0.81f) return null
     // Two stretches of the line that all but touch would run into one lump.
     val step = perimeter / KEEP
     for (i in 0 until KEEP) for (j in i + 1 until KEEP) {
@@ -207,4 +210,29 @@ private fun smooth(xs: List<Float>, ys: List<Float>, area: Int): FloatArray? {
         line[2 * i + 1] = sy[at] - lift * near * near
     }
     return line
+}
+
+private fun area(x: FloatArray, y: FloatArray, n: Int = x.size): Float {
+    var twice = 0f
+    for (i in 0 until n) twice += x[i] * y[(i + 1) % n] - x[(i + 1) % n] * y[i]
+    return abs(twice) / 2
+}
+
+/** The area inside a rubber band stretched round the points. */
+private fun hull(x: FloatArray, y: FloatArray): Float {
+    val order = x.indices.sortedWith(compareBy({ x[it] }, { y[it] }))
+    val hx = FloatArray(x.size * 2)
+    val hy = FloatArray(x.size * 2)
+    var n = 0
+    // Along one side and back along the other, dropping every point the band would skip.
+    for (side in listOf(order, order.asReversed())) {
+        val first = n
+        for (i in side) {
+            while (n >= first + 2 && (hx[n - 1] - hx[n - 2]) * (y[i] - hy[n - 2]) <= (hy[n - 1] - hy[n - 2]) * (x[i] - hx[n - 2])) n--
+            hx[n] = x[i]
+            hy[n++] = y[i]
+        }
+        n--
+    }
+    return area(hx, hy, n)
 }

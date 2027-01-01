@@ -22,16 +22,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -187,8 +185,6 @@ internal fun HungPlate(
                     val taper = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), startY = -d, endY = Taper.toPx())
                     val cords = Path()
                     val stroke = CordStroke((if (group) 4.6f else 9f) * d)
-                    // As wide as the cord's own clear edge.
-                    val clear = Stroke(stroke.width * 1.34f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val socket = Offset(SocketX.toPx(), SocketY.toPx())
                     val holeX = stage.holeX - Edge.toPx()
                     val holeY = stage.holeY - top.toPx()
@@ -210,7 +206,7 @@ internal fun HungPlate(
                             clipPath(plate) { drawCordShadow(cords, stroke) }
                         }
                         // One cord over rim and plate alike; only its clear edge, meant for other apps, thins away.
-                        drawPath(cords, if (hung) taper else bare, style = clear)
+                        drawPath(cords, if (hung) taper else bare, style = stroke.halo)
                         if (hung) drawSocket(socket, SocketRadius.toPx(), board.line)
                         drawCord(cords, colors, stroke, lift = 0f)
                         if (hung) drawContent()

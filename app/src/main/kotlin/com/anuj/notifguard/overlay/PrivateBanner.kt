@@ -1,5 +1,6 @@
 package com.anuj.notifguard.overlay
 
+import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
@@ -112,6 +113,11 @@ internal fun PrivateHandle(
     }
     val hang = remember { Hang(reduced) }
     val drag = remember { Drag() }
+    val style = banner.contact.privateStyle
+    val prepared by produceState(false, stage) {
+        withContext(Dispatchers.Default) { stage.prepare(style) }
+        value = true
+    }
 
     fun reveal() {
         if (unfolded || leaving) return
@@ -194,8 +200,9 @@ internal fun PrivateHandle(
                         translationY = drag.value.y + hang.press.value * 2.dp.toPx()
                     },
                 ) {
+                    if (!prepared) return@Canvas
                     val shade = shades[(rise.value * (SHADES - 1)).roundToInt()]
-                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(banner.contact.privateStyle, 1f, stage, shade) }
+                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(style, 1f, stage, shade) }
                 }
                 if (entry.count > 1 && settled) {
                     // Below and beside what rests, which is widest higher up.

@@ -307,18 +307,21 @@ private fun cat() = line(50f, 29f) {
     mirrored()
 }
 
-/** The drawing for a symbol the editor offers, or null. */
-internal fun handDrawn(symbol: String): Line? = when (symbol.replace("\uFE0F", "")) {
-    "🌙" -> moon()
-    "⭐" -> star()
-    "🔥" -> flame()
-    "⚽" -> ball()
-    "🎮" -> pad()
-    "🌸" -> flower()
-    "🍀" -> clover()
-    "🎓" -> cap()
-    "🏏" -> bat()
-    "🎧" -> headphones()
-    "🐱" -> cat()
-    else -> null
-}
+/** What the editor offers, and how each is drawn. An emoji without a drawing here can't be suggested. */
+private val drawings: Map<String, () -> Line> = linkedMapOf(
+    "🌙" to ::moon,
+    "⭐" to ::star,
+    "🔥" to ::flame,
+    "⚽" to ::ball,
+    "🎮" to ::pad,
+    "🌸" to ::flower,
+    "🍀" to ::clover,
+    "🎓" to ::cap,
+    "🏏" to ::bat,
+    "🎧" to ::headphones,
+    "🐱" to ::cat,
+)
+
+val suggestedSymbols: List<String> = drawings.keys.toList()
+
+internal fun handDrawn(symbol: String): Line? = drawings[symbol.replace("\uFE0F", "")]?.invoke()

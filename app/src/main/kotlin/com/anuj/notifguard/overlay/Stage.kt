@@ -24,10 +24,12 @@ class Stage(
     /** Bottom of the status bar; nothing touchable can sit above it. */
     val statusBar: Float,
     /** The line that draws the private person's symbol, see [sampleSymbol]; null ties the plain loop. */
-    val shape: FloatArray? = null,
+    private val line: Lazy<FloatArray?> = lazyOf(null),
     /** False when there is no centred cut-out, so a socket is drawn for the cord to go into. */
     val camera: Boolean = true,
 ) {
+    internal val shape get() = line.value
+
     /** How tall the animation's window needs to be. */
     val height = statusBar + 250 * dp
 
@@ -47,7 +49,8 @@ class Stage(
         }
     }
 
-    fun withShape(points: FloatArray?) = Stage(width, dp, holeX, holeY, holeRadius, statusBar, points, camera)
+    /** Finding the line takes a while for an emoji he typed, so that waits for [prepare]. */
+    fun withSymbol(symbol: String?) = Stage(width, dp, holeX, holeY, holeRadius, statusBar, lazy { sampleSymbol(symbol) }, camera)
 
     /** Scene units (dp from the camera) to pixels. */
     internal fun px(x: Float) = holeX + x * dp
@@ -57,7 +60,7 @@ class Stage(
         /** [across] dp of a phone's top, its camera in the middle, scaled into [width] pixels. */
         fun preview(width: Float, shape: FloatArray? = null, across: Float = 384f): Stage {
             val dp = width / across
-            return Stage(width, dp, width / 2, 17 * dp, 6 * dp, 34 * dp, shape)
+            return Stage(width, dp, width / 2, 17 * dp, 6 * dp, 34 * dp, lazyOf(shape))
         }
     }
 }
