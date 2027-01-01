@@ -64,6 +64,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         LinkRow("Words that get through", "From anyone, even a silent group", value = settings.words.size.takeIf { it > 0 }?.toString()) {
             go(Routes.WORDS)
         }
+        GettingThrough(settings, ::update)
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }
@@ -100,6 +101,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
 
         Section("This app")
         LinkRow("Run setup again", "Access, battery and other apps") { go(Routes.SETUP) }
+        LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
         LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
         Spacer(Modifier.height(TabBarSpace))
     }

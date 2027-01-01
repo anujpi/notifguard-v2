@@ -96,6 +96,7 @@ class GuardProcessor(
     val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
 
     init {
+        banners.handBack(::setAside)
         io.launch {
             for (write in writes) {
                 // One failed write must not stop the ones behind it.
@@ -155,6 +156,21 @@ class GuardProcessor(
         }
     }
 
+    /** A private banner the screen went off on before he had opened it waits for the unlock, like those that came while locked. */
+    private fun setAside(banner: Banner.Private) {
+        val message = (banner.onOpen as? Tapped)?.message ?: return
+        // Anything already waiting for them came later, so its words are the newer ones.
+        val since = missed[message.contactId]
+        val words = since?.text ?: banner.text
+        val from = since ?: message
+        missed[message.contactId] = Missed(message.contactId, words, from.packageName, banner.count + (since?.count ?: 0), from.open)
+        if (isLocked()) noteOnLock()
+    }
+
+    private fun noteOnLock() {
+        if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
+    }
+
     /** Returns once everything queued for storage so far has been written. */
     suspend fun flush() {
         val done = CompletableDeferred<Unit>()
@@ -172,11 +188,13 @@ class GuardProcessor(
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
     private fun byNumber(contact: Contact) =
         // Somebody picked has to be known while switched off too, or their app would sound for them. With words to look
-        // for, so does anybody private, or a word of theirs would reach a banner.
-        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.words.isNotEmpty()) && (contact.handles.any { it.type == HandleType.PHONE } ||
+        // for, so does anybody private, or a word of theirs would reach a banner; likewise with anything else that gets through.
+        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.let { it.words.isNotEmpty() || it.urgentThrough || it.codesThrough }) && (contact.handles.any { it.type == HandleType.PHONE } ||
             (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
+        // Nobody is known and nothing can be stored, so it stays where Android put it. Swept once the key is back.
+        if (repository.locked.value) return
         // Somebody's time to come back may have passed a moment ago.
         val contacts = repository.contacts.value.map { it.standing(arrived) }
         val raw = known(listOf(posted), contacts).single()
@@ -193,15 +211,18 @@ class GuardProcessor(
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
         noted = null
         announce(decision)
+        decision.aside?.let(::announce)
         val onLock = when (noted) {
             true -> ". The lock screen says so"
             false -> ". The lock screen can't say so: notifications are off"
             null -> ""
         }
         val announced = clock()
-        chatOf(decision)?.let { chats.heard(raw.key, raw.postTime, it) }
-        store(decision)
-        remember(decision)
+        listOfNotNull(decision, decision.aside).forEach { part ->
+            chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
+            store(part)
+            remember(part)
+        }
         learn(decision)
         again.posted(decision, shade, arrived, replay)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
@@ -341,7 +362,7 @@ class GuardProcessor(
             if (locked) {
                 val before = missed[contact.id]?.count ?: 0
                 missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
-                if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
+                noteOnLock()
             } else {
                 showPrivate(contact, message.text, count, raw.packageName, open)
             }
@@ -381,10 +402,15 @@ class GuardProcessor(
 
     private fun showPrivate(contact: Contact, text: String, count: Int, packageName: String, open: () -> Opened) {
         val reveal = repository.settings.value.privateReveal
-        banners.show(Banner.Private(contact, text, count, reveal) {
+        banners.show(Banner.Private(contact, text, count, reveal, onOpen = Tapped(Missed(contact.id, text, packageName, count, open))))
+    }
+
+    /** What a tap on a private banner does. It carries what is needed to show the banner again. */
+    private inner class Tapped(val message: Missed) : () -> Unit {
+        override fun invoke() {
             // He is reading that app's messages in the chat now.
-            if (open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, contact.id, packageName) }
-        })
+            if (message.open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, message.contactId, message.packageName) }
+        }
     }
 
     private fun senderName(decision: Decision, message: ParsedMessage): String {
@@ -453,7 +479,8 @@ class GuardProcessor(
         val parsed = decision.parsed
         val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||
             parsed.kind == ConversationKind.MISSED_CALL
-        if (!chat || decision.contact?.tier == Tier.PRIVATE) return
+        // Words held back leave only the app's name, which is nobody to link.
+        if (!chat || decision.contact?.tier == Tier.PRIVATE || parsed.raw.hidden) return
         val raw = parsed.raw
         val handles = matcher.handlesFor(parsed)
         fun seen(name: String?, isGroup: Boolean, own: (String) -> Boolean) {

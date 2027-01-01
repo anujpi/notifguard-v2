@@ -31,6 +31,7 @@ class MainActivity : FragmentActivity() {
     override fun onResume() {
         super.onResume()
         PrivateNotes.allowedAgain.value++
+        (application as? GuardApp)?.watchdog?.check()
     }
 
     private fun asked(intent: Intent) {

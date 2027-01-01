@@ -67,6 +67,11 @@ class DefaultNotificationParser : NotificationParser {
     private fun isNoise(raw: RawNotification): Boolean {
         if (raw.isOngoing || raw.category in nonChatCategories) return true
         val title = TextCleaner.display(raw.title)
+        if (raw.packageName == AppNames.SIGNAL && (title.isEmpty() || isAppTitle(raw, title)) &&
+            serviceNoise.containsMatchIn(raw.text.orEmpty())
+        ) {
+            return true
+        }
         if (raw.packageName in AppNames.whatsApp) {
             if (serviceNoise.containsMatchIn(title)) return true
             if ((title.isEmpty() || isAppTitle(raw, title)) && serviceNoise.containsMatchIn(raw.text.orEmpty())) return true
@@ -216,16 +221,29 @@ class DefaultNotificationParser : NotificationParser {
         return if (isSelf || isAccount) rest else value
     }
 
-    private companion object {
-        val missedPhrase = Regex(
-            "(\\d+\\s+)?missed\\s+((group\\s+)?(voice|video|audio)\\s+)?calls?(\\s*\\(\\d+\\))?",
+    companion object {
+        /**
+         * In a language the app can't read, the label can't be told from the caller, so either line of a missed call
+         * may name them. Empty when a line is a label it knows.
+         */
+        internal fun unreadCallers(raw: RawNotification): List<String> {
+            val fields = listOfNotNull(raw.title, raw.text).map(TextCleaner::display)
+            if (fields.any { missedPhrase.matches(it) || missedFrom.matches(it) }) return emptyList()
+            return fields.flatMap { it.split(beside) }.map { it.trim().replace(callCount, "") }.filter { it.isNotEmpty() }
+        }
+
+        private val beside = Regex("[,·•]")
+        private val missedPhrase = Regex(
+            "(\\d+\\s+)?missed\\s+((group\\s+)?(voice|video|audio)\\s+)?calls?(\\s*\\(\\d+\\))?|" +
+                "(\\d+\\s+)?(मिस्ड|मिस|छूटी\\s+हुई|छूटा\\s+हुआ)\\s+((ग्रुप|समूह)\\s+)?((वॉइस|वॉयस|वीडियो|विडियो|ऑडियो)\\s+)?" +
+                "(कॉल्स|कॉलें|कॉल)(\\s*\\(\\d+\\))?",
             RegexOption.IGNORE_CASE,
         )
-        val missedFrom = Regex(
+        private val missedFrom = Regex(
             "(?:\\d+\\s+)?missed\\s+(?:(?:voice|video|audio)\\s+)?calls?\\s+from\\s+(.+)", RegexOption.IGNORE_CASE,
         )
-        val callCount = Regex("\\s*\\(\\d+\\)$")
-        val actorPhrases = listOf(
+        private val callCount = Regex("\\s*\\(\\d+\\)$")
+        private val actorPhrases = listOf(
             Regex("^(?:.*\\b(?:snap|chat|message|photo)s? )?from (.+?)[.!…]*$", RegexOption.IGNORE_CASE),
             Regex(
                 "^(.{1,40}?) (?:sent |is typing|mentioned you|wants to send|replied to|reacted |tagged you)",
@@ -233,34 +251,34 @@ class DefaultNotificationParser : NotificationParser {
             ),
             Regex("^([^:\\n]{1,40}): "),
         )
-        val callPhrase = Regex(
+        private val callPhrase = Regex(
             "((incoming|ongoing)\\s+)?((group\\s+)?(voice|video|audio)\\s+)?call(ing)?\\W*|incoming|ringing\\W*",
             RegexOption.IGNORE_CASE,
         )
-        val numberLabel = Regex("\\s*[,·•]\\s*(mobile|home|work|other|main)$", RegexOption.IGNORE_CASE)
-        val nonChatCategories = setOf(
+        private val numberLabel = Regex("\\s*[,·•]\\s*(mobile|home|work|other|main|मोबाइल|घर|कार्यालय|काम|अन्य|मुख्य)$", RegexOption.IGNORE_CASE)
+        private val nonChatCategories = setOf(
             "progress", "service", "transport", "sys", "status", "alarm", "reminder", "event",
             "promo", "recommendation", "err", "navigation",
         )
-        val serviceNoise = Regex(
+        private val serviceNoise = Regex(
             "checking for (new )?messages|whatsapp web is|you may have new messages|" +
                 "backup (in progress|paused|complete|failed)|backing up|restoring (media|messages)",
             RegexOption.IGNORE_CASE,
         )
-        val socialChannel = Regex("like|comment|follow|post|stor(y|ies)|live|reel", RegexOption.IGNORE_CASE)
-        val socialActivity = Regex(
+        private val socialChannel = Regex("like|comment|follow|post|stor(y|ies)|live|reel", RegexOption.IGNORE_CASE)
+        private val socialActivity = Regex(
             "liked your|commented on|commented:|started following|requested to follow|accepted your follow|" +
                 "mentioned you in a (comment|post)|tagged you|added to (their|your) story|just posted|is live now",
             RegexOption.IGNORE_CASE,
         )
-        val countText = Regex("\\d+ (new )?messages?( from \\d+ chats)?", RegexOption.IGNORE_CASE)
-        val senderPrefix = Regex("^([^:\\n]{1,40}): ")
-        val usernamePrefix = Regex("^([a-z0-9._]{2,30}): ")
-        val username = Regex("[a-z0-9._]{2,30}")
+        private val countText = Regex("\\d+ (new )?messages?( from \\d+ chats)?", RegexOption.IGNORE_CASE)
+        private val senderPrefix = Regex("^([^:\\n]{1,40}): ")
+        private val usernamePrefix = Regex("^([a-z0-9._]{2,30}): ")
+        private val username = Regex("[a-z0-9._]{2,30}")
         /** WhatsApp groups end in @g.us, Telegram gives groups negative ids. */
-        val groupId = Regex("@g\\.us$|^ndid_-")
+        private val groupId = Regex("@g\\.us$|^ndid_-")
         /** "@lid" is WhatsApp's id for one person; its digits are not their phone number. */
-        val directId = Regex("@(s\\.whatsapp\\.net|lid)$|^ndid_\\d")
-        val parenAccount = Regex("^\\([^)]+\\):\\s*")
+        private val directId = Regex("@(s\\.whatsapp\\.net|lid)$|^ndid_\\d")
+        private val parenAccount = Regex("^\\([^)]+\\):\\s*")
     }
 }

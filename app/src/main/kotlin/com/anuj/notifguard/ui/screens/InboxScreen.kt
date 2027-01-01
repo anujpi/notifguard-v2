@@ -118,7 +118,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
         }
     }
     val people = contacts.filter { it.tier == Tier.PICKED }.sortedBy { it.id }
-    val all = discreet(stored.orEmpty(), contacts)
+    val all = remember(stored, contacts) { discreet(stored.orEmpty(), contacts) }
     val usual = remember(all) { usualApps(all) }
     // One person needs no filter.
     val chosen = people.takeIf { it.size > 1 }?.firstOrNull { it.id == filter }
@@ -134,7 +134,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val edge = lanes.gutter
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answer = LocalAnswer.current
-    val held = discreet(quiet, contacts).size
+    val held = remember(quiet, contacts) { discreet(quiet, contacts).size }
     // Only the last word of each chat, and only if it isn't his.
     val last = remember(all) { all.distinctBy { Triple(it.contactId, it.packageName, it.groupName) }.map { it.id }.toSet() }
     val list = rememberLazyListState()

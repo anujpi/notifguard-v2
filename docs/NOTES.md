@@ -149,6 +149,7 @@ again when needed. Four parts matter:
   - `onListenerDisconnected`: asks to be connected again.
 - **`MainActivity`**: the window with our screens. The guard works without it.
 - **`GuardTileService`**: the on/off tile in quick settings.
+- **`Watchdog`**: looks whether Android still has the listener bound, and gets it back or says that it has stopped.
 
 Samsung puts apps to sleep to save battery, so setup asks for unrestricted battery and the
 "Never sleeping apps" list.

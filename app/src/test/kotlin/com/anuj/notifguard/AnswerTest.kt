@@ -1,7 +1,14 @@
 package com.anuj.notifguard
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,6 +24,10 @@ import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
+import com.anuj.notifguard.overlay.PrivateAnimationPreview
+import com.anuj.notifguard.ui.NotifGuardApp
+import com.anuj.notifguard.ui.theme.GuardTheme
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -165,6 +176,56 @@ class AnswerTest {
         }
         compose.shot("vault-10-not-sent")
         assertEquals(emptyList<Pair<Chat, String>>(), graph.replied)
+    }
+
+    private fun typed(words: String) = compose.field("Your reply").assertTextContains(words)
+
+    private fun empty() = compose.field("Your reply").assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+
+    private fun rahulAgain(id: Long) {
+        compose.runOnUiThread {
+            graph.repository.stored.value += Demo.messages.first { it.contactId == 1L }.copy(id = id, time = System.currentTimeMillis(), read = false)
+        }
+        compose.waitForIdle()
+    }
+
+    @Test fun `closing the sheet keeps the words, each chat has its own, and sending drops them`() {
+        graph.answerable.value = setOf(rahul, college)
+        compose.launch(graph)
+        compose.tapLabel("Inbox tab")
+        compose.tapLabel("Reply to Rahul")
+        compose.field("Your reply").performTextInput("for Rahul only")
+        compose.tapLabel("Close")
+        compose.tapLabel("Reply to College Gang 🎓")
+        empty()
+        compose.tapLabel("Dismiss")
+        rahulAgain(99)
+        compose.tapLabel("Reply to Rahul")
+        typed("for Rahul only")
+        compose.tap("Send")
+        assertEquals(listOf(rahul to "for Rahul only"), graph.replied)
+        rahulAgain(100)
+        compose.tapLabel("Reply to Rahul")
+        empty()
+    }
+
+    @Test fun `turning the phone keeps the sheet and the words`() {
+        graph.answerable.value = setOf(rahul)
+        val tester = StateRestorationTester(compose)
+        tester.setContent {
+            GuardTheme {
+                CompositionLocalProvider(LocalReducedMotion provides true) {
+                    NotifGuardApp(graph, FakeVault()) { style, aura, symbol, modifier -> PrivateAnimationPreview(style, aura, symbol, modifier) }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.tapLabel("Reply to Rahul")
+        compose.field("Your reply").performTextInput("on my way")
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Reply to Rahul").assertIsDisplayed()
+        typed("on my way")
     }
 
     private fun unplugRahul() {

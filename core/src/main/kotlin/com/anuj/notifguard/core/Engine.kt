@@ -18,6 +18,8 @@ data class Decision(
     val reason: String,
     /** The newest message with one of his words, when that is why it is heard: the banner says this one. */
     val hit: ParsedMessage? = null,
+    /** A second thing to do for the same notification: a picked group's messages, when a private person's are in it too. */
+    val aside: Decision? = null,
 )
 
 interface NotificationParser {

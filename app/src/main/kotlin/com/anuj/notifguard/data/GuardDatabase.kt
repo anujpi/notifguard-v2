@@ -60,6 +60,9 @@ interface GuardDao {
     @Query("SELECT COUNT(*) FROM messages WHERE box = :box AND read = 0")
     fun unread(box: String): Flow<Int>
 
+    @Query("SELECT contactId, COUNT(*) AS count, MAX(time) AS newest FROM messages WHERE box = :box AND read = 0 AND contactId IS NOT NULL GROUP BY contactId ORDER BY contactId")
+    fun unreadByContact(box: String): Flow<List<Unread>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessages(rows: List<MessageRow>)
 

@@ -67,5 +67,13 @@ class PseudonymsTest {
         assertTrue("com.whatsapp" in out && "(2 messages)" in out && "Posted to here: 3 ms" in out)
     }
 
+    @Test
+    fun `with codes getting through, a shared code still reads as one`() {
+        val raw = Samples.waDm(name = "Zed", text = "your OTP is 4821")
+        val sample = made.sample(raw, emptyList(), GuardSettings(codesThrough = true), false, emptyList(), expect, "through-code")
+        val text = sample.raw.messages.single().text!!
+        assertTrue(text, OneTimeCode.isIn(text) && "4821" !in text)
+    }
+
     private val expect = Expect("private-direct", "CANCEL", "PRIVATE", "private", "VAULT", "Priya")
 }

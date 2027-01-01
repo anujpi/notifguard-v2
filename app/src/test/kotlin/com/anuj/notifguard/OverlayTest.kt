@@ -4,7 +4,11 @@ import org.robolectric.util.ReflectionHelpers
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
@@ -232,6 +236,118 @@ class BannerBehaviourTest {
         private(PrivateReveal.TAP_TO_PEEK)
         tap()
         compose.onNodeWithText("Hidden Name", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    private fun phone() = ApplicationProvider.getApplicationContext<Context>().getSystemService(AccessibilityManager::class.java)
+
+    private fun asksFor(millis: Int) = ReflectionHelpers.setField(phone(), "mInteractiveUiTimeout", millis)
+
+    @Test
+    fun privateWaitsAsLongAsThePhoneAsksFor() {
+        asksFor(30_000)
+        private(PrivateReveal.TAP_TO_PEEK)
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals(0, gone)
+        compose.mainClock.advanceTimeBy(12_000)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun privateMessageStaysAsLongAsThePhoneAsksFor() {
+        asksFor(30_000)
+        private(PrivateReveal.SHOW_MESSAGE)
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals(0, gone)
+        compose.mainClock.advanceTimeBy(12_000)
+        assertEquals(1, gone)
+    }
+
+    @Test
+    fun hurriedPrivateStaysAsLongAsThePhoneAsksFor() {
+        asksFor(30_000)
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            GuardTheme {
+                PrivateHandle(BannerQueue.Entry(1, secret(PrivateReveal.TAP_TO_PEEK), 1), stage, true, {}, { gone++ }, hurried = true)
+            }
+        }
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals(0, gone)
+        compose.mainClock.advanceTimeBy(12_000)
+        assertEquals(1, gone)
+    }
+
+    private fun dismiss() {
+        compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.Dismiss)).performSemanticsAction(SemanticsActions.Dismiss)
+        compose.mainClock.advanceTimeBy(1_500)
+        assertEquals(1, gone)
+        assertEquals(0, opened)
+    }
+
+    @Test
+    fun privateSpotCanBeDismissedByAScreenReader() {
+        private(PrivateReveal.TAP_TO_PEEK)
+        dismiss()
+    }
+
+    @Test
+    fun privateMessageCanBeDismissedByAScreenReader() {
+        private(PrivateReveal.SHOW_MESSAGE)
+        dismiss()
+    }
+
+    private fun readingByTouch(on: Boolean = true) {
+        shadowOf(phone()).setEnabled(true)
+        shadowOf(phone()).setTouchExplorationEnabled(on)
+    }
+
+    private fun said() = shadowOf(phone()).sentAccessibilityEvents
+        .filter { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT }
+        .map { it.text.joinToString() }
+
+    private fun banner(banner: Banner) {
+        var entry by mutableStateOf(BannerQueue.Entry(1, banner, 1))
+        update = { entry = entry.copy(banner = it, count = entry.count + 1) }
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            GuardTheme {
+                if (banner is Banner.Private) PrivateHandle(entry, stage, true, {}, {}) else CapsuleBanner(entry, stage, {})
+            }
+        }
+        compose.mainClock.advanceTimeBy(500)
+    }
+
+    private var update: (Banner) -> Unit = {}
+
+    @Test
+    fun aBannerIsSaidOnceAsItArrives() {
+        readingByTouch()
+        banner(person(1, "hello there"))
+        assertEquals(listOf("P1, hello there"), said())
+        compose.runOnUiThread { update(person(1, "and again")) }
+        compose.mainClock.advanceTimeBy(500)
+        assertEquals(1, said().size)
+    }
+
+    @Test
+    fun aGroupIsSaidWithWhoWrote() {
+        readingByTouch()
+        banner(Banner.Group(Contact(3, "Gang"), "College Gang", "Sneha", "WhatsApp", "lab moved", {}))
+        assertEquals(listOf("College Gang, Sneha: lab moved"), said())
+    }
+
+    @Test
+    fun aPrivateBannerSaysOnlyThatThereIsOne() {
+        readingByTouch()
+        banner(secret(PrivateReveal.SHOW_MESSAGE))
+        assertEquals(listOf("Private message"), said())
+    }
+
+    @Test
+    fun nothingIsSaidWithoutTouchExploration() {
+        readingByTouch(false)
+        banner(person(1, "hello there"))
+        assertEquals(emptyList<String>(), said())
     }
 
     private fun capsule() {
@@ -695,6 +811,21 @@ class OverlayWindowTest {
     }
 
     @Test
+    fun theRehearsalSaysNothing() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val manager = context.getSystemService(AccessibilityManager::class.java)
+        shadowOf(manager).setEnabled(true)
+        shadowOf(manager).setTouchExplorationEnabled(true)
+        presenter.warm(listOf(Contact(5, "P5", tier = Tier.PRIVATE), Contact(6, "P6")))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        frames(300)
+        assertEquals(0, shadowOf(manager).sentAccessibilityEvents.count { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT })
+        presenter.show(person(1))
+        frames(300)
+        assertEquals(listOf("P1, hi"), shadowOf(manager).sentAccessibilityEvents.filter { it.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT }.map { it.text.joinToString() })
+    }
+
+    @Test
     fun theRehearsalIsNeverSeenOrTouchedAndGivesWay() {
         ShadowSettings.setCanDrawOverlays(true)
         presenter.warm(emptyList())
@@ -716,5 +847,67 @@ class OverlayWindowTest {
         assertEquals(0f, views().single().second.alpha)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
         assertEquals(0, views().size)
+    }
+
+    private val back = mutableListOf<Banner.Private>()
+
+    private fun screenOff() {
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+    }
+
+    private fun hers(id: Long, reveal: PrivateReveal = PrivateReveal.TAP_TO_PEEK, count: Int = 1) =
+        secret(reveal, count = count).copy(contact = Contact(id, "S$id", tier = Tier.PRIVATE))
+
+    private fun handingBack() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.handBack { back += it }
+    }
+
+    @Test
+    fun theScreenGoingOffHandsBackWhatWasNeverOpened() {
+        handingBack()
+        presenter.show(hers(99, count = 2))
+        presenter.show(hers(99))
+        presenter.show(hers(98, PrivateReveal.SHOW_MESSAGE))
+        presenter.show(person(1))
+        frames(200)
+        screenOff()
+        assertEquals(listOf(99L to 3, 98L to 1), back.map { it.contact.id to it.count })
+        assertEquals(0, views().size)
+        screenOff()
+        assertEquals("once", 2, back.size)
+    }
+
+    @Test
+    fun oneThatWasOpenedOrHadFinishedIsNotHandedBack() {
+        handingBack()
+        presenter.show(hers(99))
+        frames(500)
+        touch(MotionEvent.ACTION_DOWN, handle().width / 2f)
+        frames(16)
+        touch(MotionEvent.ACTION_UP, handle().width / 2f)
+        frames(500)
+        screenOff()
+        assertTrue("peeked at", back.isEmpty())
+
+        presenter.show(hers(99, PrivateReveal.SHOW_MESSAGE))
+        frames(200)
+        screenOff()
+        assertTrue("the words were up", back.isEmpty())
+
+        presenter.show(hers(99))
+        assertTrue(goesWithin(12_000))
+        screenOff()
+        assertTrue("finished", back.isEmpty())
+    }
+
+    @Test
+    fun aSampleIsNotHandedBack() {
+        handingBack()
+        presenter.show(hers(99).copy(sample = true))
+        frames(200)
+        screenOff()
+        assertTrue(back.isEmpty())
     }
 }

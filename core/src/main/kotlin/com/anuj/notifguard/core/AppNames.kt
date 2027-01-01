@@ -16,6 +16,7 @@ object AppNames {
     const val MESSENGER = "com.facebook.orca"
     const val DISCORD = "com.discord"
     const val GMAIL = "com.google.android.gm"
+    const val SIGNAL = "org.thoughtcrime.securesms"
 
     private val labels = mapOf(
         WHATSAPP to "WhatsApp",
@@ -33,6 +34,7 @@ object AppNames {
         MESSENGER to "Messenger",
         DISCORD to "Discord",
         GMAIL to "Gmail",
+        SIGNAL to "Signal",
     )
 
     val whatsApp = setOf(WHATSAPP, WHATSAPP_BUSINESS)
@@ -47,7 +49,7 @@ object AppNames {
 
     /** Apps whose plain title/text notifications can be read as a conversation. */
     val chat = whatsApp + setOf(
-        INSTAGRAM, SAMSUNG_MESSAGES, GOOGLE_MESSAGES, TELEGRAM, SNAPCHAT, MESSENGER, DISCORD,
+        INSTAGRAM, SAMSUNG_MESSAGES, GOOGLE_MESSAGES, TELEGRAM, SNAPCHAT, MESSENGER, DISCORD, SIGNAL,
     )
 
     /** Apps where a notification can be about a person without being a message from them. */

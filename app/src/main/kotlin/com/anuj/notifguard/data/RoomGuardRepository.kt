@@ -26,8 +26,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,6 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 
 @Serializable
 private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String, val mine: Boolean = false)
@@ -56,6 +60,8 @@ class RoomGuardRepository(
     scope: CoroutineScope,
     databaseName: String = "guard.db",
 ) : GuardRepository {
+    /** Where the debug log's shared copies are written. */
+    private val exports = File(context.applicationContext.cacheDir, "debug")
     private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).build()
     private val dao = db.dao()
     private val prefs = context.applicationContext.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
@@ -66,7 +72,10 @@ class RoomGuardRepository(
     private val settingsState = MutableStateFlow(
         prefs.getString(SETTINGS, null)?.let { decode(GuardSettings.serializer(), it) } ?: GuardSettings(),
     )
+    private val lockedState = MutableStateFlow(false)
+    private val openedRows = Box.entries.associateWith { OpenedRows<MessagePayload>() }
     override val contacts: StateFlow<List<Contact>> = contactState
+    override val locked: StateFlow<Boolean> = lockedState
     override val settings: StateFlow<GuardSettings> = settingsState
 
     init {
@@ -76,10 +85,16 @@ class RoomGuardRepository(
                 // little for it; after that let the app start, and keep trying behind it.
                 var tries = 0
                 while (!crypto.available()) {
-                    if (++tries == KEY_TRIES) ready.complete(Unit)
+                    if (++tries == KEY_TRIES) {
+                        lockedState.value = true
+                        ready.complete(Unit)
+                    }
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
-                writing.withLock { contactState.value = loadContacts() }
+                writing.withLock {
+                    contactState.value = loadContacts()
+                    lockedState.value = false
+                }
             } finally {
                 ready.complete(Unit)
             }
@@ -108,11 +123,13 @@ class RoomGuardRepository(
     override suspend fun saveContact(contact: Contact): Long = withContext(Dispatchers.Default + NonCancellable) {
         awaitReady()
         writing.withLock {
+            if (!crypto.available()) return@withContext 0L
             val before = contactState.value.firstOrNull { it.id == contact.id }
             val inserted = dao.upsertContact(ContactRow(contact.id, seal(Contact.serializer(), contact)))
             val id = if (contact.id == 0L) inserted else contact.id
             val saved = contact.copy(id = id)
             contactState.value = loadContacts()
+            lockedState.value = false
             if (saved.tier == Tier.PRIVATE) hideHistory(saved, newlyPrivate = before?.tier != Tier.PRIVATE)
             id
         }
@@ -145,7 +162,11 @@ class RoomGuardRepository(
                 open(SeenPayload.serializer(), row.data)?.let(names::matches) == true
             }
             seen.map { it.id }.chunked(500).forEach { dao.deleteSeen(it) }
-            if (newlyPrivate) dao.clearDebug()
+            if (newlyPrivate) {
+                dao.clearDebug()
+                // What was shared is a copy of it too.
+                exports.deleteRecursively()
+            }
         }
     }
 
@@ -157,17 +178,24 @@ class RoomGuardRepository(
         }
     }
 
-    override fun messages(box: Box): Flow<List<StoredMessage>> = dao.messages(box.name).map { rows ->
-        rows.mapNotNull { row ->
-            val message = open(MessagePayload.serializer(), row.data) ?: return@mapNotNull null
-            StoredMessage(
-                row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
-                row.time, row.read, message.key, message.mine,
-            )
-        }
-    }.flowOn(Dispatchers.Default)
+    override fun messages(box: Box): Flow<List<StoredMessage>> {
+        val opened = openedRows.getValue(box)
+        // Read again once the key is there: nothing in the table changes to say so.
+        return dao.messages(box.name).combine(lockedState) { rows, _ -> rows }.map { rows ->
+            opened.retain(rows.mapTo(HashSet()) { it.id })
+            rows.mapNotNull { row ->
+                val message = opened.of(row.id) { open(MessagePayload.serializer(), row.data) } ?: return@mapNotNull null
+                StoredMessage(
+                    row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
+                    row.time, row.read, message.key, message.mine,
+                )
+            }
+        }.flowOn(Dispatchers.Default).onStart { opened.hold() }.onCompletion { opened.release() }
+    }
 
     override fun unreadCount(box: Box): Flow<Int> = dao.unread(box.name)
+
+    override fun unreadByContact(box: Box): Flow<List<Unread>> = dao.unreadByContact(box.name).distinctUntilChanged()
 
     override suspend fun addMessages(messages: List<StoredMessage>) {
         if (messages.isEmpty()) return

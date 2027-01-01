@@ -13,6 +13,7 @@ import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
+import com.anuj.notifguard.data.Crypto
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
@@ -54,11 +55,12 @@ class FakeShade : ShadeControl {
 class Rig(
     vararg contacts: Contact,
     private val phonesOf: (String) -> List<String> = { emptyList() },
+    crypto: Crypto = FakeCrypto(),
     settings: (GuardSettings) -> GuardSettings = { it },
 ) {
     val context: Context = ApplicationProvider.getApplicationContext()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    val repository = RoomGuardRepository(context, FakeCrypto(), io)
+    val repository = RoomGuardRepository(context, crypto, io)
 
     val shade = FakeShade()
 
@@ -83,8 +85,15 @@ class Rig(
         }
     }
 
+    /** What the overlay calls when the screen goes off on a private banner. */
+    var handBack: (Banner.Private) -> Unit = {}
+
     private val presenter = object : BannerPresenter {
         override val canDraw = true
+        override fun handBack(back: (Banner.Private) -> Unit) {
+            handBack = back
+        }
+
         override fun show(banner: Banner) {
             banners += banner
         }

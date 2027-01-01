@@ -94,6 +94,7 @@ class DefaultIdentityMatcher : IdentityMatcher {
         val names = buildList {
             add(parsed.conversationName)
             if (parsed.kind == ConversationKind.MISSED_CALL) {
+                addAll(DefaultNotificationParser.unreadCallers(raw))
                 raw.textLines.forEach { add(it.substringBefore(',').replace(callCount, "")) }
                 // "2 missed calls: Mom, Priya": every caller counts. One caller may have "and" in their name.
                 val fields = listOfNotNull(raw.title, raw.text)
@@ -147,8 +148,8 @@ class DefaultIdentityMatcher : IdentityMatcher {
 
     private companion object {
         val username = Regex("[a-z0-9._]{2,30}")
-        val severalCalls = Regex("\\d+\\s+missed|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
-        val callerList = Regex(",\\s*|\\s+(?:and|&)\\s+")
+        val severalCalls = Regex("\\d+\\s+(missed|मिस|छूटी)|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
+        val callerList = Regex(",\\s*|\\s+(?:and|&|और)\\s+")
         val callCount = Regex("\\s*\\(\\d+\\)\\s*$")
     }
 }
