@@ -51,8 +51,22 @@ interface SystemAccess {
 }
 
 interface ChatOpener {
-    /** Opens the chat behind a notification, or just the app once that link is gone. */
-    fun open(notificationKey: String, packageName: String)
+    /**
+     * Opens the chat behind a notification. Once its own action is gone, [link] leads to the chat where one is known,
+     * and failing that the app is opened. Returns which of these it was.
+     */
+    fun open(notificationKey: String, packageName: String, link: String? = null): Opened
+}
+
+/** [said] goes into the debug log, so it names nobody. */
+enum class Opened(val said: String) {
+    ACTION("sent the notification's own action"),
+    LINK("opened the chat by its link, the notification's action being gone"),
+    APP("only opened the app, the notification's action being gone"),
+    NOTHING("nothing could be opened");
+
+    /** The chat itself, not just its app. A sent action is taken to have arrived: Android does not say. */
+    val reachedChat: Boolean get() = this == ACTION || this == LINK
 }
 
 interface PingPlayer {

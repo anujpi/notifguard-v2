@@ -1,6 +1,7 @@
 package com.anuj.notifguard.service
 
 import com.anuj.notifguard.ChatOpener
+import com.anuj.notifguard.Opened
 import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.AlertKind
 import com.anuj.notifguard.core.AppNames
@@ -74,7 +75,7 @@ class GuardProcessor(
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
-    private class Missed(val contactId: Long, val text: String, val key: String, val packageName: String, val count: Int)
+    private class Missed(val contactId: Long, val text: String, val packageName: String, val count: Int, val open: () -> Opened)
 
     private val waiting = ArrayDeque<Waiting>()
     private var ready = false
@@ -135,7 +136,7 @@ class GuardProcessor(
         missed.clear()
         waited.forEach { m ->
             val contact = repository.contacts.value.firstOrNull { it.id == m.contactId && it.tier == Tier.PRIVATE }
-            if (contact != null) showPrivate(contact, m.text, m.count, m.key, m.packageName)
+            if (contact != null) showPrivate(contact, m.text, m.count, m.packageName, m.open)
         }
     }
 
@@ -252,37 +253,54 @@ class GuardProcessor(
         val raw = parsed.raw
         val message = decision.newMessages.lastOrNull() ?: return
         val locked = isLocked()
+        val open = opener(decision, contact)
         if (contact.tier == Tier.PRIVATE) {
             val count = decision.newMessages.size
             if (locked) {
                 val before = missed[contact.id]?.count ?: 0
-                missed[contact.id] = Missed(contact.id, message.text, raw.key, raw.packageName, before + count)
+                missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
             } else {
-                showPrivate(contact, message.text, count, raw.key, raw.packageName)
+                showPrivate(contact, message.text, count, raw.packageName, open)
             }
             return
         }
         if (locked) return
         val app = AppNames.label(raw.packageName)
-        val open = { chats.open(raw.key, raw.packageName) }
+        val tapped: () -> Unit = { open() }
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
                     contact, parsed.conversationName ?: contact.name.takeIf { contact.kind == ContactKind.GROUP } ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
-                    message.text, open,
+                    message.text, tapped,
                 )
             } else {
-                Banner.Person(contact, app, message.text, open)
+                Banner.Person(contact, app, message.text, tapped)
             },
         )
     }
 
-    private fun showPrivate(contact: Contact, text: String, count: Int, key: String, packageName: String) {
+    /** What a tap on this message's banner does. It opens first, and writes to the debug log what came of it. */
+    private fun opener(decision: Decision, contact: Contact): () -> Opened {
+        val raw = decision.parsed.raw
+        val reason = decision.reason
+        val link = chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
+        return {
+            val from = clock()
+            val opened = chats.open(raw.key, raw.packageName, link)
+            val took = clock() - from
+            if (repository.settings.value.debugLogging) {
+                val contacts = repository.contacts.value
+                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason. Tap: ${opened.said}, $took ms") }
+            }
+            opened
+        }
+    }
+
+    private fun showPrivate(contact: Contact, text: String, count: Int, packageName: String, open: () -> Opened) {
         val reveal = repository.settings.value.privateReveal
         banners.show(Banner.Private(contact, text, count, reveal) {
-            chats.open(key, packageName)
             // He is reading them in the chat now.
-            writes.trySend { repository.markRead(Box.VAULT, contact.id) }
+            if (open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, contact.id) }
         })
     }
 

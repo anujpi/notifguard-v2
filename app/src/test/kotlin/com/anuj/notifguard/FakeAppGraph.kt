@@ -123,8 +123,9 @@ class FakeGraph : AppGraph {
         override fun dismissAll() {}
     }
     override val chats = object : ChatOpener {
-        override fun open(notificationKey: String, packageName: String) {
+        override fun open(notificationKey: String, packageName: String, link: String?): Opened {
             opened += notificationKey
+            return Opened.ACTION
         }
     }
     override val pings = object : PingPlayer {
