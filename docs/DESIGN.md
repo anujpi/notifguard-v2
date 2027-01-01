@@ -200,7 +200,7 @@ brings its part of the message into view. Searching marks nothing read.
    sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
-6. Groups switch, on/off switch, Delete.
+6. Groups switch; for picked ones "Ping again if I miss it" (on: chips 5, 10 and 30 min under it) above "Off at night"; on/off switch, Delete.
 A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
 groups choose between Marble, Cat and Sloth; private people between Plug in, Wind and Draw as well, in two rows of three. Opening one line
 closes the others. The bar at the bottom is there only when it can save.

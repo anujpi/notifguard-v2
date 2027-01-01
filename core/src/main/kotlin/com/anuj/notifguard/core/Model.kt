@@ -136,6 +136,8 @@ data class Contact(
     val nightTo: Int = 7,
     /** Plugged in by hand during a night, whose rest then doesn't count. */
     val upUntil: Long? = null,
+    /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
+    val againAfter: Int? = null,
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
