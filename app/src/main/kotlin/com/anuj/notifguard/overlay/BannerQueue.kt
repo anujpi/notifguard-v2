@@ -36,6 +36,12 @@ class BannerQueue(private val capacity: Int = 5) {
         }
     }
 
+    /** Puts [banner] where the one on screen is. */
+    fun replace(banner: Banner) {
+        leaving = false
+        current = entry(banner)
+    }
+
     /** The banner on screen has begun to retract. */
     fun leaving(id: Long) {
         if (current?.id == id) leaving = true
@@ -62,5 +68,5 @@ class BannerQueue(private val capacity: Int = 5) {
 
     private val Banner.messages get() = if (this is Banner.Private) count.coerceAtLeast(1) else 1
 
-    private fun Banner.sameSource(other: Banner) = contact.id == other.contact.id && javaClass == other.javaClass
+    private fun Banner.sameSource(other: Banner) = sample == other.sample && contact.id == other.contact.id && javaClass == other.javaClass
 }

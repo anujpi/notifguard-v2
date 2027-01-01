@@ -93,6 +93,9 @@ data class Handle(val packageName: String?, val type: HandleType, val value: Str
 @Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
 @Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST }
 
+/** How a picked person's or group's banner arrives. */
+@Serializable enum class BannerStyle { MARBLE, CAT, SLOTH }
+
 @Serializable
 data class Contact(
     /** 0 = not saved yet. */
@@ -110,6 +113,7 @@ data class Contact(
     val sound: PingSound = PingSound.DEFAULT,
     val vibration: PingVibration = PingVibration.DOUBLE,
     val privateStyle: PrivateStyle = PrivateStyle.AFTERGLOW,
+    val bannerStyle: BannerStyle = BannerStyle.MARBLE,
 )
 
 @Serializable enum class OthersMode { SILENCE, TUCK_AWAY }

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
+import com.anuj.notifguard.core.BannerStyle
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Tier
@@ -24,6 +25,7 @@ import com.anuj.notifguard.overlay.BannerQueue
 import com.anuj.notifguard.overlay.CapsuleBanner
 import com.anuj.notifguard.overlay.OverlayBannerPresenter
 import com.anuj.notifguard.overlay.PrivateHandle
+import com.anuj.notifguard.overlay.Repeats
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.ui.theme.GuardTheme
 import org.junit.After
@@ -107,6 +109,22 @@ class BannerQueueTest {
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK, count = 3))
         queue.offer(secret(PrivateReveal.TAP_TO_PEEK))
         assertEquals(4, (queue.current!!.banner as Banner.Private).count)
+    }
+}
+
+class RepeatsTest {
+    @Test
+    fun onlyTheFirstMessageAfterAQuietWhileIsFirst() {
+        val repeats = Repeats()
+        val minute = 60_000L
+        assertTrue(repeats.isFirst(1, 0))
+        assertTrue(!repeats.isFirst(1, 2 * minute))
+        // Counted from the last message, not from the first.
+        assertTrue(!repeats.isFirst(1, 4 * minute))
+        assertTrue(repeats.isFirst(2, 4 * minute))
+        repeats.saw(1, 6 * minute)
+        assertTrue(!repeats.isFirst(1, 8 * minute))
+        assertTrue(repeats.isFirst(1, 12 * minute))
     }
 }
 
@@ -272,6 +290,60 @@ class OverlayWindowTest {
         presenter.dismissAll()
         idle()
         assertEquals(0, views().size)
+    }
+
+    private fun styled(id: Long, style: BannerStyle, sample: Boolean = false) =
+        Banner.Person(Contact(id, "P$id", bannerStyle = style), "WhatsApp", "hi", {}, sample)
+
+    /** What dangles is over the app in use: touches must go through it, and it must not stay. */
+    @Test
+    fun theSlothHangsInAPassThroughWindowUnderTheBannerAndClimbsUp() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        val (below, banner) = views().map { it.second }
+        assertTrue(below.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertTrue(below.alpha <= 0.8f)
+        assertTrue(banner.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE == 0)
+        frames(3_500)
+        assertEquals(1, views().size)
+        assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+    }
+
+    @Test
+    fun aChatThatIsGoingGetsTheShortVersion() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        assertEquals(2, views().size)
+        presenter.dismissAll()
+        presenter.show(styled(1, BannerStyle.SLOTH))
+        idle()
+        assertEquals(1, views().size)
+    }
+
+    @Test
+    fun aSampleAlwaysPlaysInFullAndReplacesTheOneBefore() {
+        ShadowSettings.setCanDrawOverlays(true)
+        repeat(2) {
+            presenter.show(styled(1, BannerStyle.MARBLE, sample = true))
+            idle()
+            assertEquals(1, views().size)
+            presenter.show(styled(1, BannerStyle.SLOTH, sample = true))
+            idle()
+            assertEquals(2, views().size)
+        }
+    }
+
+    @Test
+    fun everyAnimationEndsAndLeaves() {
+        ShadowSettings.setCanDrawOverlays(true)
+        for (style in BannerStyle.entries) {
+            presenter.show(styled(style.ordinal + 1L, style))
+            frames(1_000)
+            assertTrue("$style", views().isNotEmpty())
+            assertTrue("$style", goesWithin(10_000))
+        }
     }
 
     /** Status bar 24 dp and no cut-out here: camera at 12 dp, 9 dp socket, 10 dp gap, then plate and swing. */

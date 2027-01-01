@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
@@ -20,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -65,6 +67,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private var listening = false
     private var rehearsal: Window? = null
     private var warmed = false
+    private val repeats = Repeats()
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = dismissAll()
@@ -74,8 +77,16 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
 
     override fun show(banner: Banner) = onMain {
         if (!canDraw || !context.getSystemService(PowerManager::class.java).isInteractive) return@onMain
-        val idle = queue.current == null
+        val shown = queue.current
+        if (banner.sample && shown?.banner?.sample == true) {
+            close()
+            queue.replace(banner)
+            return@onMain open()
+        }
+        val idle = shown == null
         queue.offer(banner)
+        // Further messages keep it going, so the chat's next banner stays short too.
+        if (shown != null && shown.id == queue.current?.id && shown != queue.current) repeats.saw(banner.contact.id, SystemClock.elapsedRealtime())
         if (idle) open() else entry = queue.current
     }
 
@@ -107,7 +118,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
             alpha = 0f
         }
-        val window = Window(params, silent = true) { CapsuleBanner(BannerQueue.Entry(0, sample, 1), stage(), {}) }
+        val window = Window(params, silent = true) { CapsuleBanner(BannerQueue.Entry(0, sample, 1), stage(), {}, act = remember { Act(sample, full = true, reduced = false) }) }
         if (window.add()) {
             rehearsal = window
             main.postDelayed(::endRehearsal, REHEARSAL_MILLIS)
@@ -129,7 +140,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         entry = next
         val stage = stage()
         val banner = next.banner
-        val ok = if (banner is Banner.Private) openPrivate(next.id, banner, stage) else openCapsule(next.id, stage)
+        val ok = if (banner is Banner.Private) openPrivate(next.id, banner, stage) else openCapsule(next.id, banner, stage)
         if (!ok) {
             // Usually the overlay permission was just revoked; nothing queued could be shown either.
             queue.clear()
@@ -141,17 +152,31 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
     }
 
-    private fun openCapsule(id: Long, stage: Stage): Boolean {
+    private fun openCapsule(id: Long, banner: Banner, stage: Stage): Boolean {
+        val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
+        val act = Act(banner, full, reduced())
+        if (act.hangs) {
+            // What dangles below the plate is over the app in use, so touches go through it. Added first: the plate covers it.
+            val below = params(secure = false).apply {
+                width = WindowManager.LayoutParams.MATCH_PARENT
+                height = stage.height.roundToInt()
+                flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                alpha = context.heldAlpha()
+            }
+            val window = Window(below, silent = true) { Dangling(act, stage, banner.contact.aura.cord, ::removeLight) }
+            if (!window.add()) return false
+            light = window
+        }
         val params = params(secure = false).apply { width = WindowManager.LayoutParams.MATCH_PARENT }
         return Window(params) {
-            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, onLeaving = { leaving(id) }) } }
+            entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }) } }
         }.also { capsule = it }.add()
     }
 
     private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
         val style = banner.contact.privateStyle
         val stage = staged(plain, banner.contact)
-        val reduced = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val reduced = reduced()
         settled = reduced
         if (!reduced) {
             val params = params(secure = true).apply {
@@ -179,6 +204,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             }
         }.also { capsule = it }.add()
     }
+
+    private fun reduced() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     private fun staged(plain: Stage, contact: Contact) =
         if (contact.privateStyle == PrivateStyle.STARDUST) plain.withSymbol(contact.symbol) else plain

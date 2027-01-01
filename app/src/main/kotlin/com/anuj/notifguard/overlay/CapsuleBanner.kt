@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.initial
 import com.anuj.notifguard.ui.theme.LocalBoard
@@ -58,7 +56,6 @@ import kotlinx.coroutines.launch
 
 private const val SHOW_MILLIS = 5_000L
 private const val EXPANDED_MILLIS = 9_000L
-private val FaceSize = 38.dp
 
 /** The person and group banner: a plate let down from the camera on the sender's cord. */
 @Composable
@@ -67,6 +64,7 @@ fun CapsuleBanner(
     stage: Stage,
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
+    act: Act = rememberAct(entry.banner),
     onLeaving: () -> Unit = {},
 ) {
     val banner = entry.banner
@@ -74,20 +72,20 @@ fun CapsuleBanner(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val gone by rememberUpdatedState(onGone)
-    val hang = remember { Hang(reduced) }
-    val drag = remember { Drag() }
+    val hang = act.hang
+    val drag = act.drag
     var pressed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) { hang.enter(reduced) }
+    LaunchedEffect(Unit) { act.enter() }
 
     suspend fun retract() {
         if (leaving) return
         leaving = true
         onLeaving()
         try {
-            hang.reel(reduced)
+            act.leave()
         } finally {
             gone()
         }
@@ -138,13 +136,20 @@ fun CapsuleBanner(
                 true
             }
         }
-    HungPlate(stage, banner.contact.aura.cord, banner is Banner.Group, hang, drag, gestures, modifier) {
-        BannerContent(entry, expanded)
+    BannerPlate(entry, stage, act, gestures, modifier, expanded)
+}
+
+/** The plate and everything on it, without what makes it come and go. */
+@Composable
+internal fun BannerPlate(entry: BannerQueue.Entry, stage: Stage, act: Act, gestures: Modifier, modifier: Modifier = Modifier, expanded: Boolean = false) {
+    val banner = entry.banner
+    HungPlate(stage, banner.contact.aura.cord, banner is Banner.Group, act.hang, act.drag, gestures, modifier, act) {
+        BannerContent(entry, expanded, act)
     }
 }
 
 @Composable
-private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean) {
+private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean, act: Act) {
     val banner = entry.banner
     val board = LocalBoard.current
     val contact = banner.contact
@@ -155,13 +160,7 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean) {
         is Banner.Private -> Triple("", banner.text, "")
     }
     Box(Modifier.fillMaxWidth().heightIn(min = 78.dp)) {
-        Face(
-            contact.aura.cord,
-            contact.symbol ?: contact.initial,
-            FaceSize,
-            Modifier.offset(x = SocketX - FaceSize / 2, y = SocketY - FaceSize / 2),
-            group = group != null,
-        )
+        ActFace(act, contact.aura.cord, contact.symbol ?: contact.initial)
         Column(
             Modifier
                 .fillMaxWidth()

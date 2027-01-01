@@ -8,11 +8,15 @@ sealed interface Banner {
     val contact: Contact
     val onOpen: () -> Unit
 
+    /** Asked for from the editor: plays its whole animation every time, over the sample before it. */
+    val sample: Boolean get() = false
+
     data class Person(
         override val contact: Contact,
         val appLabel: String,
         val text: String,
         override val onOpen: () -> Unit,
+        override val sample: Boolean = false,
     ) : Banner
 
     /** [groupName] is the group's real name; [senderName] wrote [text]. */
@@ -23,6 +27,7 @@ sealed interface Banner {
         val appLabel: String,
         val text: String,
         override val onOpen: () -> Unit,
+        override val sample: Boolean = false,
     ) : Banner
 
     /** [count] messages waiting; more than one after an unlock. */
