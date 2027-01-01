@@ -86,6 +86,17 @@ class BannerQueueTest {
     }
 
     @Test
+    fun wordsThatComeLateReplaceOnlyTheirOwnPlaceholder() {
+        listOf(person(1, "?"), person(2, "?"), person(3, "words")).forEach(queue::offer)
+        val id = queue.current!!.id
+        queue.reword(1, "?", "a")
+        queue.reword(2, "?", "b")
+        queue.reword(3, "?", "c")
+        assertEquals(listOf("a", "b", "words"), (listOf(queue.current!!) + queue.pending).map { (it.banner as Banner.Person).text })
+        assertEquals("the same banner", id, queue.current!!.id)
+    }
+
+    @Test
     fun othersWaitInOrderAndMergeWhileWaiting() {
         listOf(1L, 2L, 3L, 2L).forEach { queue.offer(person(it)) }
         assertEquals(2, queue.waitingCount)

@@ -21,6 +21,7 @@ import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.linkedByNumber
@@ -252,6 +253,11 @@ class GuardProcessor(
     private fun announce(decision: Decision) {
         val contact = decision.contact
         if (decision.showBanner && contact != null) banner(decision, contact)
+        else if (contact != null) decision.newMessages.lastOrNull()?.text?.takeIf { it != WORDLESS && it != UNSURE }?.let { words ->
+            // WhatsApp's line for all chats was first, and this is what it did not say.
+            missed[contact.id]?.takeIf { it.text == WORDLESS }?.let { missed[contact.id] = Missed(it.contactId, words, it.packageName, it.count, it.open) }
+            banners.reword(contact.id, WORDLESS, words)
+        }
         when (decision.alert) {
             AlertKind.PICKED, AlertKind.PRIVATE -> contact?.let(pings::ping)
             AlertKind.DEFAULT -> pings.pingDefault()
@@ -369,7 +375,7 @@ class GuardProcessor(
         val contact = decision.contact?.id
         writes.trySend {
             // The line for all chats came first, without words; these are them.
-            if (contact != null && decision.newMessages.none { it.text == WORDLESS }) {
+            if (contact != null && decision.newMessages.none { it.text == WORDLESS || it.text == UNSURE }) {
                 repository.dropWordless(contact, raw.packageName, raw.postTime - TWIN_MILLIS)
             }
             repository.addMessages(messages)

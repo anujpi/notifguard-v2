@@ -3,18 +3,25 @@ package com.anuj.notifguard.core
 /** What is kept when WhatsApp only says that someone wrote. */
 const val WORDLESS = "New message. WhatsApp didn't say what."
 
+/** What is kept when WhatsApp's count went down with a private person still the newest: he read some, and they may have written since. */
+const val UNSURE = "There may be another message. WhatsApp only changed its count."
+
 class DefaultGuardEngine(
     private val parser: NotificationParser = DefaultNotificationParser(),
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
     private val deduper: MessageDeduper = MessageDeduper(),
 ) : GuardEngine {
 
-    private class Told(val count: Int, val at: Long, val who: Any?)
+    private class Told(val count: Int, val at: Long, val who: Any?, val doubted: Boolean)
+    private enum class Growth { NONE, UNSURE, NEW, /** More than the chats' own notifications account for. */ UNHEARD }
     private class Announced(val at: Long, val byLine: Boolean, var twin: Boolean = false)
 
     /** WhatsApp's one line for all unread chats, as last posted, by app. */
     private val told = HashMap<String, Told>()
     private val announced = HashMap<Long, Announced>()
+
+    /** Messages that came in chats' own notifications since the line was last posted, by app. */
+    private val heard = HashMap<String, Int>()
 
     /**
      * With several chats unread, WhatsApp may post nothing but "7 messages from 4 chats", which still says whose the
@@ -32,20 +39,31 @@ class DefaultGuardEngine(
     private fun count(raw: RawNotification) = lineCount.find(raw.text.orEmpty().trim())?.groupValues?.get(1)?.toIntOrNull()
 
     /** The line is posted again when a chat is read elsewhere, so only more messages are surely a new one. */
-    private fun grew(raw: RawNotification): Boolean {
-        val now = count(raw) ?: return false
+    private fun growth(raw: RawNotification): Growth {
+        val now = count(raw) ?: return Growth.NONE
         val who = raw.people.singleOrNull()?.let { it.uri ?: it.key ?: it.name } ?: raw.shortcutId
-        val before = told.put(raw.packageName, Told(now, raw.postTime, who)) ?: return true
-        // As many or fewer after a while, or as many from someone else: he read them since and it started again.
-        return now > before.count || raw.postTime - before.at > AFRESH || now == before.count && who != before.who
+        val own = heard.remove(raw.packageName) ?: 0
+        val before = told[raw.packageName]
+        val growth = when {
+            before == null -> Growth.NEW
+            now > before.count -> if (now - before.count > own) Growth.UNHEARD else Growth.NEW
+            // As many or fewer after a while, or as many from someone else: he read them since and it started again.
+            raw.postTime - before.at > AFRESH || now == before.count && who != before.who -> Growth.NEW
+            // Once is enough to send him looking.
+            now < before.count && !before.doubted -> Growth.UNSURE
+            else -> Growth.NONE
+        }
+        told[raw.packageName] = Told(now, raw.postTime, who, growth == Growth.UNSURE || growth == Growth.NONE && before?.doubted == true)
+        return growth
     }
 
     /** False when the same message was just announced from its other notification, the chat's own or the line. */
-    private fun firstToTell(contact: Contact, raw: RawNotification, byLine: Boolean): Boolean {
+    private fun firstToTell(contact: Contact, raw: RawNotification, byLine: Boolean, unheard: Boolean = false): Boolean {
         val last = announced[contact.id]
-        if (last != null && last.byLine != byLine && !last.twin && raw.postTime - last.at < REPOST_WINDOW) {
+        if (!unheard && last != null && last.byLine != byLine && !last.twin && raw.postTime - last.at < REPOST_WINDOW) {
             // Each has one twin. Another one is another message.
             last.twin = true
+            if (!byLine) heard.computeIfPresent(raw.packageName) { _, n -> n - 1 }
             return false
         }
         announced[contact.id] = Announced(raw.postTime, byLine)
@@ -81,7 +99,7 @@ class DefaultGuardEngine(
         val holdsOthers = raw.isGroupSummary && hasOtherChildren(raw, active, contacts)
 
         val newest = if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) newest(raw) else null
-        val grew = newest != null && grew(raw)
+        val growth = if (newest != null) growth(raw) else Growth.NONE
         val whose = newest?.let { matcher.match(it, contacts) }
         // Writing in a group isn't writing to him, unless their groups count too.
         val named = private?.takeIf { newest?.kind != ConversationKind.GROUP || it.includeGroups }
@@ -90,8 +108,11 @@ class DefaultGuardEngine(
             val contact = if (whose?.contact?.tier == Tier.PRIVATE) whose.contact else named ?: whose!!.contact
             val hide = contact.tier == Tier.PRIVATE
             val muted = whose?.inGroup == true && !contact.includeGroups
-            val fresh = grew && (hide || !muted) && firstToTell(contact, raw, byLine = true)
-            val announce = fresh && !replay && (hide || settings.guardOn)
+            val sure = growth >= Growth.NEW && (hide || !muted) && firstToTell(contact, raw, byLine = true, unheard = growth == Growth.UNHEARD)
+            // It goes from the shade, so a doubtful one is kept too, without a ping.
+            val doubtful = growth == Growth.UNSURE && hide && !replay
+            val fresh = sure || doubtful
+            val announce = sure && !replay && (hide || settings.guardOn)
             return Decision(
                 shade = if (hide && removable) Shade.CANCEL else Shade.KEEP,
                 alert = if (!announce) AlertKind.NONE else if (hide) AlertKind.PRIVATE else AlertKind.PICKED,
@@ -99,7 +120,7 @@ class DefaultGuardEngine(
                 storeIn = if (!fresh) StoreIn.NONE else if (hide) StoreIn.VAULT else StoreIn.INBOX,
                 contact = contact,
                 parsed = newest,
-                newMessages = if (fresh) newest.messages else emptyList(),
+                newMessages = if (sure) newest.messages else if (doubtful) newest.messages.map { it.copy(text = UNSURE) } else emptyList(),
                 reason = if (hide) "private-line" else "picked-line",
             )
         }
@@ -121,6 +142,7 @@ class DefaultGuardEngine(
         val isChat = parsed.kind != ConversationKind.OTHER
         // A private one is gone from the shade, so the same words again a while later must not be lost.
         val new = if (isChat) unseen(parsed, repeat = if (private != null) SOON else REPEAT_WINDOW) else emptyList()
+        if (raw.packageName in AppNames.whatsApp && new.isNotEmpty() && !replay) heard.merge(raw.packageName, new.size, Int::plus)
 
         if (private != null) {
             // It goes from the shade, so it has to be kept, even when the app sent no words.
@@ -193,7 +215,8 @@ class DefaultGuardEngine(
     override fun leakingSummaries(active: List<RawNotification>, contacts: List<Contact>): List<String> =
         active.filter { raw ->
             val parsed = parser.parse(raw)
-            parsed.kind == ConversationKind.BUNDLE_SUMMARY && raw.isClearable && !raw.isOngoing &&
+            // The line for all chats was judged when it came: what was left then is not about a private person.
+            parsed.kind == ConversationKind.BUNDLE_SUMMARY && newest(raw) == null && raw.isClearable && !raw.isOngoing &&
                 mentioned(parsed, contacts) != null && !hasOtherChildren(raw, active, contacts)
         }.map { it.key }
 

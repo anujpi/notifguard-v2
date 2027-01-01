@@ -16,6 +16,8 @@ import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.RawJson
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.UNSURE
+import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.overlay.Banner
@@ -520,13 +522,13 @@ class PipelineTest {
         assertEquals(1, rig.banners.size)
         assertEquals(listOf("Roomie"), rig.pinged)
         assertEquals(1, rig.box(Box.VAULT).size)
-        // The same again, or fewer because a chat was read elsewhere, is nothing new, but still goes.
+        // The same again is nothing new, but still goes. Fewer may be a chat read elsewhere or hide a new one: kept, with no banner.
         assertTrue(rig.post(line(6, 1_005_000, uri = link)))
         assertTrue(rig.post(line(4, 1_010_000, uri = link)))
         assertEquals(1, rig.banners.size)
         assertTrue(rig.post(line(5, 1_020_000, uri = link)))
         assertEquals(2, rig.banners.size)
-        assertEquals(2, rig.box(Box.VAULT).size)
+        assertEquals(3, rig.box(Box.VAULT).size)
         assertTrue(rig.log().all { it.reason.startsWith("private-line") })
     }
 
@@ -580,6 +582,54 @@ class PipelineTest {
         rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
         assertEquals("hey", rig.box(Box.VAULT).single().text)
         assertEquals(1, rig.banners.size)
+    }
+
+    @Test
+    fun `when the count grew by more than was heard, the line tells of another message`() {
+        val rig = Rig(lidRoommate)
+        rig.post(line(3, 900_000, name = "Stranger", jid = "65500000000002@lid"))
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hi", 999_000), jid = roommateJid))
+        // Two more than before, and only one of them came by itself.
+        rig.post(line(5, 1_001_500, name = "Roomie"))
+        assertEquals(2, rig.banners.size)
+        assertEquals(2, rig.box(Box.VAULT).size)
+    }
+
+    @Test
+    fun `fewer messages from a private person soon after are kept once, without a ping`() {
+        val rig = Rig(lidRoommate)
+        rig.post(line(7, 1_000_000, name = "Roomie"))
+        assertTrue(rig.post(line(3, 1_040_000, name = "Roomie")))
+        assertTrue(rig.post(line(2, 1_045_000, name = "Roomie")))
+        assertEquals(1, rig.banners.size)
+        assertEquals(1, rig.pinged.size)
+        assertEquals(listOf(WORDLESS, UNSURE), rig.box(Box.VAULT).sortedBy { it.time }.map { it.text })
+        rig.post(line(3, 1_050_000, name = "Roomie"))
+        assertEquals(2, rig.banners.size)
+    }
+
+    @Test
+    fun `a banner that came without words gets them`() {
+        val rig = Rig(lidRoommate)
+        rig.post(line(3, 999_000, name = "Roomie"))
+        assertEquals(WORDLESS, (rig.banners.single() as Banner.Private).text)
+        rig.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        assertEquals("hey", (rig.banners.single() as Banner.Private).text)
+
+        val locked = Rig(lidRoommate).apply { locked = true }
+        locked.post(line(3, 999_000, name = "Roomie"))
+        locked.post(Fake.whatsApp("Roomie", Fake.Line("Roomie", "hey", 999_000), jid = roommateJid))
+        locked.locked = false
+        locked.processor.unlocked()
+        assertEquals("hey", (locked.banners.single() as Banner.Private).text)
+    }
+
+    @Test
+    fun `a line left in the shade is not swept away later`() {
+        val rig = Rig(lidRoommate.copy(handles = lidRoommate.handles + Handle(AppNames.WHATSAPP, HandleType.NAME, "Roomie")))
+        assertFalse(rig.post(line(3, 1_000_000, name = "Roomie", jid = "120363000000000001@g.us")))
+        rig.processor.removed(rig.shade)
+        assertTrue(rig.shade.cancelled.isEmpty())
     }
 
     @Test

@@ -49,6 +49,9 @@ interface BannerPresenter {
     fun show(banner: Banner)
     fun dismissAll()
 
+    /** The words of [contactId]'s message have come, where the banner could only say [instead]. It changes in place, if it is still up. */
+    fun reword(contactId: Long, instead: String, text: String) {}
+
     /** Does the slow first-time work of drawing banners for [contacts] before a message needs it. */
     fun warm(contacts: List<Contact>) {}
 

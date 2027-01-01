@@ -83,6 +83,10 @@ class Rig(
         }
 
         override fun dismissAll() = banners.clear()
+        override fun reword(contactId: Long, instead: String, text: String) = banners.replaceAll {
+            if (it is Banner.Private && it.contact.id == contactId && it.text == instead) it.copy(text = text) else it
+        }
+
         override fun takeFirstFrame() = firstFrame
         override fun takeAnimation() = animation
     }
