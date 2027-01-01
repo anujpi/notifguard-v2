@@ -172,7 +172,7 @@ class BackupScreenTest {
     @Test fun `Settings leads to it, and screenshots are blocked there`() {
         compose.launch(Demo.graph())
         compose.tapLabel("Settings tab")
-        compose.tap("Save your people", scroll = true)
+        compose.tap("Save and bring back", scroll = true)
         assert(says("Messages are not in it."))
         assertNotEquals(0, compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE)
     }

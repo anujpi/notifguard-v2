@@ -245,14 +245,14 @@ fun BackupScreen(
         Column(Modifier.fillMaxSize()) {
             TopBar(back)
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(bottom = 20.dp)) {
-                ScreenTitle("Your people")
+                ScreenTitle("Save and bring back")
                 Note(
-                    "The file holds your people and groups, their colours and sounds, and your settings. " +
+                    "The file holds the people and groups you picked, their colours and sounds, and your settings. " +
                         "Messages are not in it. They stay on this phone.",
                     Modifier.padding(start = Side, end = Side, top = 8.dp),
                 )
 
-                Heading("Save them to a file", Modifier.padding(start = Side, end = Side, top = 32.dp, bottom = 8.dp))
+                Heading("Save", Modifier.padding(start = Side, end = Side, top = 32.dp, bottom = 8.dp))
                 Secret(first, { first = it }, "Password")
                 Secret(again, { again = it }, "Password again")
                 Note("8 characters or more. Without it the file can't be opened.", Modifier.padding(start = Side, end = Side, top = 4.dp))
