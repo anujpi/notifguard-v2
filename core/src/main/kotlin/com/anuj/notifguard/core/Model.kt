@@ -34,9 +34,22 @@ data class RawNotification(
     val people: List<RawPerson> = emptyList(),
     val selfName: String? = null,
     val shortcutId: String? = null,
-    /** Remaining extras as text, for debugging only. The engine never reads this. */
+    /** Remaining extras as text, for debugging. The engine reads only [instagramSender] from them. */
     val extras: Map<String, String> = emptyMap(),
 )
+
+/**
+ * Instagram's own number for the account that caused this, the same as the key of its sender. It stays when the
+ * shown name is a username one time and a full name the next, and on activity that carries no sender at all.
+ */
+val RawNotification.instagramSender: String?
+    get() {
+        if (packageName != AppNames.INSTAGRAM) return null
+        val sender = extras["$INSTAGRAM_LOG.sender_id"]
+        return sender?.takeIf { it.length > 3 && it.all(Char::isDigit) && it != extras["$INSTAGRAM_LOG.intended_recipient_id"] }
+    }
+
+private const val INSTAGRAM_LOG = "com.instagram.android.igns.logging"
 
 @Serializable
 data class RawPerson(

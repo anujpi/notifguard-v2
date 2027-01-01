@@ -8,6 +8,9 @@ internal class Redactor(needles: List<String>) {
 
     private fun scrub(value: String): String = pattern?.replace(value, HIDDEN) ?: value
 
+    /** Account and chat numbers say who it is as surely as a name; an app's own short ids may stay. */
+    private fun ids(value: String) = scrub(value).replace(longNumber) { "x".repeat(it.value.length) }
+
     private fun mask(value: String): String =
         String(CharArray(value.length) { if (value[it].isLetterOrDigit() || value[it].isSurrogate()) 'x' else value[it] })
 
@@ -19,10 +22,10 @@ internal class Redactor(needles: List<String>) {
     private val hidden = RawPerson(HIDDEN)
 
     fun all(raw: RawNotification) = raw.copy(
-        key = scrub(raw.key),
+        key = ids(raw.key),
         tag = raw.tag?.let { HIDDEN },
         shortcutId = raw.shortcutId?.let { HIDDEN },
-        groupKey = raw.groupKey?.let(::scrub),
+        groupKey = raw.groupKey?.let(::ids),
         channelId = raw.channelId?.let(::scrub),
         title = raw.title?.let { HIDDEN },
         bigTitle = raw.bigTitle?.let { HIDDEN },
@@ -82,5 +85,6 @@ internal class Redactor(needles: List<String>) {
 
     private companion object {
         const val HIDDEN = "Private"
+        val longNumber = Regex("\\d{9,}")
     }
 }

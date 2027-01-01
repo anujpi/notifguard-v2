@@ -29,6 +29,7 @@ class FakeShade : ShadeControl {
 
     override fun cancel(key: String) {
         cancelled += key
+        if (ignores-- > 0) return
         val gone = shown.remove(key) ?: return
         // Android drops a summary's children with it.
         if (gone.isGroupSummary) shown.values.removeAll { it.groupKey == gone.groupKey }
@@ -36,7 +37,12 @@ class FakeShade : ShadeControl {
 
     var reads = 0
 
+    /** How many removals Android drops before it obeys. */
+    var ignores = 0
+
     override fun active() = shown.values.toList().also { reads++ }
+
+    override fun shows(key: String, postTime: Long) = shown[key]?.postTime == postTime
 }
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
@@ -95,7 +101,7 @@ class Rig(
     /** A new processor and engine remember nothing, like a restarted app process. */
     fun newProcessor(source: GuardRepository = repository) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
-        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf,
+        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
     )
 
     val processor = newProcessor()

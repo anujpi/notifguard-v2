@@ -34,6 +34,9 @@ class GuardListenerService : NotificationListenerService() {
         }
 
         override fun active(): List<RawNotification> = current().map(::extract)
+
+        override fun shows(key: String, postTime: Long): Boolean =
+            runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
     }
 
     private val screen = object : BroadcastReceiver() {
@@ -120,7 +123,13 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     private fun current(): List<StatusBarNotification> =
-        runCatching { activeNotifications }.getOrNull().orEmpty().filter { it.packageName != packageName }
+        (runCatching { activeNotifications }.getOrNull() ?: inParts()).filter { it.packageName != packageName }
+
+    /** A full shade can be too big for Android to hand over at once. */
+    private fun inParts(): Array<StatusBarNotification> =
+        runCatching { currentRanking.orderedKeys }.getOrNull().orEmpty().toList().chunked(10)
+            .flatMap { keys -> runCatching { getActiveNotifications(keys.toTypedArray()) }.getOrNull().orEmpty().toList() }
+            .toTypedArray()
 
     private fun extract(sbn: StatusBarNotification): RawNotification {
         val ranking = Ranking()

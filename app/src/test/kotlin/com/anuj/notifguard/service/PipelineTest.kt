@@ -1,5 +1,6 @@
 package com.anuj.notifguard.service
 
+import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
@@ -425,5 +426,53 @@ class PipelineTest {
         rig.post(Fake.dm("Rahul", "hey"))
         val reason = rig.log().single().reason
         assertTrue(reason, reason.endsWith("ms. On screen: 42 ms"))
+    }
+
+    private val linked = PRIYA.copy(handles = listOf(Handle(AppNames.INSTAGRAM, HandleType.NAME, "Priya N")))
+
+    private fun instagram(title: String, time: Long, sender: String = "60000000001") = RawNotification(
+        key = "0|${AppNames.INSTAGRAM}|64278|direct|1|10352", packageName = AppNames.INSTAGRAM, postTime = time, category = "msg",
+        title = title, text = "hey $time",
+        extras = mapOf("com.instagram.android.igns.logging.sender_id" to sender),
+    )
+
+    private fun Rig.postRaw(raw: RawNotification): Boolean {
+        shade.shown[raw.key] = raw
+        processor.process(raw, shade)
+        runBlocking { processor.flush() }
+        return raw.key !in shade.shown
+    }
+
+    @Test
+    fun `a private person on Instagram stays hidden when the name it shows changes`() {
+        val rig = Rig(linked)
+        assertTrue(rig.postRaw(instagram("Priya N", 1)))
+        assertTrue(rig.postRaw(instagram("priya_n.07", 2)))
+        assertEquals(listOf("hey 1", "hey 2"), rig.box(Box.VAULT).map { it.text }.sorted())
+        assertFalse(rig.postRaw(instagram("kabir", 3, sender = "60000000002")))
+        // The first account stays, so somebody else with the same name is not taken for them later.
+        assertEquals(
+            listOf("60000000001"),
+            rig.repository.contacts.value.single().handles.filter { it.type == HandleType.PERSON_KEY }.map { it.value },
+        )
+    }
+
+    @Test
+    fun `an account is not learned from the name he made up for them`() {
+        val rig = Rig(PRIYA.copy(name = "Aarav", handles = emptyList()))
+        assertTrue(rig.postRaw(instagram("Aarav", 1)))
+        assertTrue(rig.repository.contacts.value.single().handles.isEmpty())
+    }
+
+    @Test
+    fun `a removal that Android drops is asked for again, and the log says so`() {
+        val rig = Rig(linked) { it.copy(debugLogging = true) }
+        rig.shade.ignores = 2
+        assertTrue(rig.postRaw(instagram("Priya N", 1).copy(importance = 4)))
+        val reason = rig.log().single().reason
+        assertTrue(reason, reason.endsWith(". Instagram's own pop-up is on and may flash first. Its notification is gone, after 3 tries"))
+        rig.shade.ignores = 100
+        assertFalse(rig.postRaw(instagram("Priya N", 2)))
+        assertTrue(rig.log().any { it.reason.endsWith("Its notification would not go") })
     }
 }

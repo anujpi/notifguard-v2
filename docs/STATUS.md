@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.6 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.7 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Design work is paused after two reviewed rounds (scored 65.5, then
@@ -26,7 +26,7 @@ lets a picked person's or group's banner arrive in one of three ways. Design wor
 
 ## How it was tested
 
-- 349 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 357 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -69,6 +69,8 @@ In order of importance. If one fails, export that entry from the debug log; it b
 12. Restart the phone, then repeat 1 to 3.
 13. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
     post it, how long Android took to hand it over, how long NotifGuard took, and when the banner was on screen.
+14. **Private on Instagram.** With the debug log on, a private entry ends with what became of its notification: "is gone",
+    "is gone, after 2 tries" or "would not go". An entry that should be private and isn't shows a shape NotifGuard doesn't know yet.
 
 ## Known limits
 

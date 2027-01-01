@@ -7,8 +7,9 @@ class DefaultIdentityMatcher : IdentityMatcher {
         val shortcutId: String?,
         persons: List<RawPerson>,
         names: List<String?>,
+        instagram: String? = null,
     ) {
-        val keys = persons.mapNotNull { it.key }.toSet()
+        val keys = (persons.mapNotNull { it.key } + listOfNotNull(instagram)).toSet()
         val uris = persons.mapNotNull { it.uri }.toSet()
         private val allNames = (names + persons.map { it.name }).filterNotNull()
         val names = allNames.map(TextCleaner::key).filter { it.isNotEmpty() }.toSet()
@@ -98,13 +99,13 @@ class DefaultIdentityMatcher : IdentityMatcher {
                 }
             }
         }
-        return Identity(raw.shortcutId, persons, names)
+        return Identity(raw.shortcutId, persons, names, raw.instagramSender)
     }
 
     private fun speaker(parsed: ParsedNotification): Identity {
-        val sender = parsed.sender ?: return Identity(null, emptyList(), emptyList())
+        val sender = parsed.sender ?: return Identity(null, emptyList(), emptyList(), parsed.raw.instagramSender)
         val listed = parsed.raw.people.filter { TextCleaner.key(it.name) == TextCleaner.key(sender.name) }
-        return Identity(null, listed + sender, emptyList())
+        return Identity(null, listed + sender, emptyList(), parsed.raw.instagramSender)
     }
 
     private fun group(parsed: ParsedNotification) =

@@ -60,13 +60,13 @@ internal class PrivateMentions(private val contact: Contact, private val package
             usernames.any { part.startsWith("$it,") }
 
     fun inSummary(raw: RawNotification): Boolean =
-        raw.shortcutId in ids ||
+        raw.shortcutId in ids || raw.instagramSender in ids ||
             raw.people.any { it.key in ids || it.uri in ids || names(it.name) || hasNumber(it) } ||
             (listOf(raw.title, raw.bigTitle, raw.conversationTitle, raw.text, raw.bigText, raw.subText, raw.summaryText) +
                 raw.textLines).any { field -> field.orEmpty().lines().any(::names) }
 
     /** She is the one doing it: "priya_x liked your photo". */
-    fun asActor(raw: RawNotification): Boolean = listOf(raw.title, raw.text, raw.bigText).any(::names)
+    fun asActor(raw: RawNotification): Boolean = raw.instagramSender in ids || listOf(raw.title, raw.text, raw.bigText).any(::names)
 
     /** Every string that identifies this contact, for scrubbing logs. */
     val needles: List<String>
@@ -79,7 +79,7 @@ internal class PrivateMentions(private val contact: Contact, private val package
         val fromPhrase = Regex("^(?:.*\\b(?:snap|chat|message|photo|call)s? )?from (.+?)[.!…]*$")
         val activity = Regex(
             "(?:and |sent |reacted|liked |mentioned |replied |shared |started |wants |requested |tagged |added |" +
-                "commented|posted |followed |is (?:typing|live|calling)).*",
+                "commented|posted |followed |just |recently |invited |accepted |is (?:typing|live|calling|now|going)).*",
         )
     }
 }

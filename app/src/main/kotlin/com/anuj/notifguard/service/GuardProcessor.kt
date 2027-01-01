@@ -11,6 +11,7 @@ import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
 import com.anuj.notifguard.core.ParsedMessage
+import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.RawPerson
@@ -18,6 +19,7 @@ import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
@@ -29,6 +31,7 @@ import com.anuj.notifguard.overlay.BannerPresenter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -36,6 +39,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 interface ShadeControl {
     fun cancel(key: String)
     fun active(): List<RawNotification>
+
+    /** Whether exactly this post is still showing, and not one that has replaced it. */
+    fun shows(key: String, postTime: Long): Boolean
 }
 
 /**
@@ -55,6 +61,8 @@ class GuardProcessor(
     private val clock: () -> Long = System::currentTimeMillis,
     /** The numbers the phone's contacts hold for a contact link. */
     private val phonesOf: (uri: String) -> List<String> = { emptyList() },
+    /** When to look whether something private has really gone, in milliseconds after one another. */
+    private val looks: List<Long> = listOf(300, 1_000, 3_000),
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -137,16 +145,51 @@ class GuardProcessor(
         val announced = clock()
         store(decision)
         remember(decision)
+        learn(decision)
+        val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
-        if (settings.debugLogging && !noise) {
-            val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
-            fun log(shown: String) = writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + shown) }
-            val frame = if (decision.showBanner) banners.takeFirstFrame() else null
-            if (frame == null) log("") else main.launch {
-                log(withTimeoutOrNull(FRAME_WAIT_MILLIS) { frame.await() }?.let { ". On screen: $it ms" }.orEmpty())
+        val logs = settings.debugLogging && !noise
+        val frame = if (logs && decision.showBanner) banners.takeFirstFrame() else null
+        val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
+        fun log(outcome: String) {
+            if (logs) writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome) }
+        }
+        if (!hiding && frame == null) return log("")
+        main.launch {
+            val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() } }?.let { ". On screen: $it ms" }.orEmpty()
+            log(shown + if (hiding) hidden(raw, shade) else "")
+        }
+    }
+
+    /** Android may drop a removal, or the app may be updating its notification just then, so it is looked at and asked again. */
+    private suspend fun hidden(raw: RawNotification, shade: ShadeControl): String {
+        val popup = if (raw.importance >= 4) ". ${AppNames.label(raw.packageName)}'s own pop-up is on and may flash first" else ""
+        looks.forEachIndexed { tries, wait ->
+            delay(wait)
+            if (!shade.shows(raw.key, raw.postTime)) {
+                return popup + if (tries == 0) ". Its notification is gone" else ". Its notification is gone, after ${tries + 1} tries"
+            }
+            shade.cancel(raw.key)
+        }
+        return "$popup. Its notification would not go"
+    }
+
+    /** Keeps the account number of a private person on Instagram, so the next one is known whatever name it shows. */
+    private fun learn(decision: Decision) {
+        val contact = decision.contact?.takeIf { it.tier == Tier.PRIVATE && it.id != 0L } ?: return
+        val sender = decision.parsed.raw.instagramSender ?: return
+        if (decision.parsed.kind != ConversationKind.DIRECT || contact.knowsAccount()) return
+        // By a chat he linked, not by the name he made up for them, which a stranger may have too.
+        if (matcher.match(decision.parsed, listOf(contact.copy(name = ""))) == null) return
+        writes.trySend {
+            val now = repository.contacts.value.firstOrNull { it.id == contact.id }
+            if (now != null && now.tier == Tier.PRIVATE && !now.knowsAccount()) {
+                repository.saveContact(now.copy(handles = now.handles + Handle(AppNames.INSTAGRAM, HandleType.PERSON_KEY, sender)))
             }
         }
     }
+
+    private fun Contact.knowsAccount() = handles.any { it.packageName == AppNames.INSTAGRAM && it.type == HandleType.PERSON_KEY }
 
     /** Where the time went, so a slow banner can be blamed on the right one: the chat app, Android or this app. */
     private fun timing(decision: Decision, arrived: Long, announced: Long): String {
