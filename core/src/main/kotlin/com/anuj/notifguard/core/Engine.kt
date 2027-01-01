@@ -16,6 +16,8 @@ data class Decision(
     val newMessages: List<ParsedMessage>,
     /** Short machine-readable reason, shown in the debug screen, e.g. "private-direct". */
     val reason: String,
+    /** A second thing to do for the same notification: a picked group's messages, when a private person's are in it too. */
+    val aside: Decision? = null,
 )
 
 interface NotificationParser {

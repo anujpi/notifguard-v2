@@ -2,6 +2,7 @@ package com.anuj.notifguard.service
 
 import android.app.Notification
 import android.app.Person
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Bundle
@@ -22,8 +23,19 @@ object RawExtractor {
         Notification.EXTRA_HISTORIC_MESSAGES, Notification.EXTRA_PEOPLE_LIST, Notification.EXTRA_TEMPLATE,
     )
 
+    /** What Android 15 puts in place of words it holds back from listeners, in the phone's language. Null before that. */
+    private fun redactedText(): String? = runCatching {
+        val system = Resources.getSystem()
+        system.getIdentifier("redacted_notification_message", "string", "android").takeIf { it != 0 }?.let(system::getString)
+    }.getOrNull()
+
     /** [rankedShortcutId] is the conversation shortcut Android ranked it under, for apps that omit it. */
-    fun extract(sbn: StatusBarNotification, importance: Int = 3, rankedShortcutId: String? = null): RawNotification {
+    fun extract(
+        sbn: StatusBarNotification,
+        importance: Int = 3,
+        rankedShortcutId: String? = null,
+        redacted: String? = redactedText(),
+    ): RawNotification {
         val n = sbn.notification
         val extras = n.extras ?: Bundle()
         fun <T> safe(block: () -> T?): T? = try {
@@ -53,7 +65,7 @@ object RawExtractor {
                 .filterNotNull().map { RawPerson(uri = it) }
         }
 
-        return RawNotification(
+        val raw = RawNotification(
             key = sbn.key,
             packageName = sbn.packageName,
             id = sbn.id,
@@ -92,6 +104,8 @@ object RawExtractor {
                 }
                 .toMap(),
         )
+        val words = listOf(raw.title, raw.text, raw.bigText) + raw.messages.map { it.text }
+        return if (redacted != null && redacted in words) raw.copy(hidden = true) else raw
     }
 
     private fun message(bundle: Bundle, self: Person?): RawMessage {

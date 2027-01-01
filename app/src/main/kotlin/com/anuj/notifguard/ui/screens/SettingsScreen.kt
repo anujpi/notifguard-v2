@@ -64,6 +64,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }
+        GettingThrough(settings, ::update)
 
         Section("Banners")
         ToggleRow("Show banners", "A banner at the top of the screen", settings.bannersOn) { on ->

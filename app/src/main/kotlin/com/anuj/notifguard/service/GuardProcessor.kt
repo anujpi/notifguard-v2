@@ -185,15 +185,18 @@ class GuardProcessor(
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
         noted = null
         announce(decision)
+        decision.aside?.let(::announce)
         val onLock = when (noted) {
             true -> ". The lock screen says so"
             false -> ". The lock screen can't say so: notifications are off"
             null -> ""
         }
         val announced = clock()
-        chatOf(decision)?.let { chats.heard(raw.key, raw.postTime, it) }
-        store(decision)
-        remember(decision)
+        listOfNotNull(decision, decision.aside).forEach { part ->
+            chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
+            store(part)
+            remember(part)
+        }
         learn(decision)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
@@ -413,7 +416,8 @@ class GuardProcessor(
         val parsed = decision.parsed
         val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||
             parsed.kind == ConversationKind.MISSED_CALL
-        if (!chat || decision.contact?.tier == Tier.PRIVATE) return
+        // Words held back leave only the app's name, which is nobody to link.
+        if (!chat || decision.contact?.tier == Tier.PRIVATE || parsed.raw.hidden) return
         val raw = parsed.raw
         val handles = matcher.handlesFor(parsed)
         fun seen(name: String?, isGroup: Boolean, own: (String) -> Boolean) {
