@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.components
 
+import kotlin.math.sqrt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +39,7 @@ import kotlin.math.sin
 /** Everyone else's cords, pouring out of the camera and off the right edge above the words. */
 class Strangers internal constructor(density: Density, private val camera: Offset, private val right: Float) {
     private val dp = density.density
-    private val stroke = CordStroke(9 * dp)
+    private val stroke = CordStroke(8 * dp)
     private val paths = List(COUNT) { Path() }
     private val whole = Path()
     private val measure = PathMeasure()
@@ -48,10 +49,10 @@ class Strangers internal constructor(density: Density, private val camera: Offse
         if (out <= 0.001f) return
         for (i in 0 until COUNT) {
             val t = i / (COUNT - 1f)
-            val end = (46 + 52 * t) * dp
+            val end = (37 + 39 * t) * dp
             whole.rewind()
             whole.moveTo(camera.x, camera.y)
-            whole.cubicTo(camera.x + (30 - 26 * t) * dp + sway, end + (4 + 26 * t) * dp, right - (110 - 30 * t) * dp + sway, end - 26 * dp, right + 16 * dp, end)
+            whole.cubicTo(camera.x + (30 - 26 * t) * dp + sway, end + (4 + 14 * t) * dp, right - (110 - 30 * t) * dp + sway, end - 20 * dp, right + 16 * dp, end)
             measure.setPath(whole, false)
             paths[i].rewind()
             // Each one starts a little after the one above it.
@@ -65,9 +66,7 @@ class Strangers internal constructor(density: Density, private val camera: Offse
     }
 
     companion object {
-        private const val COUNT = 5
-        /** Words start below this. */
-        val Bottom = 112.dp
+        private const val COUNT = 4
     }
 }
 
@@ -205,7 +204,8 @@ private const val LooseY = 11f
 
 /**
  * Cords running down the left of a page, one per person, with messages as stops on them.
- * The first is nearest the words. Up to five; with more people, four keep their own and the rest share one.
+ * The first is nearest the words. Up to three; with more people, two keep their own and the rest share one. They only pass
+ * through, so they are thin and flat; the face on them is what says who it is.
  */
 @Immutable
 class Lanes(
@@ -214,19 +214,18 @@ class Lanes(
     /** Where text starts beside them; the nearest lane keeps its distance from it. */
     val gutter: Dp = if (ids.size == 1) Single else Gutter,
 ) {
-    private val n = cords.size.coerceAtLeast(1)
-    private val pitch: Dp = when (n) { 1, 2, 3 -> 20.dp; 4 -> 15.dp; else -> 11.5.dp }
-    val width: Dp = when (n) { 1, 2, 3 -> 10.dp; 4 -> 8.dp; else -> 6.5.dp }
+    val width: Dp = if (cords.size == 1) 4.dp else 3.5.dp
 
-    fun x(i: Int): Dp = gutter - 28.dp - pitch * i
+    fun x(i: Int): Dp = gutter - 28.dp - Pitch * i
 
     /** The lane they are on, or -1 for someone who was deleted since. */
     fun of(contactId: Long?): Int = ids.indexOf(contactId).coerceAtMost(cords.lastIndex)
 
     companion object {
-        const val MOST = 5
+        const val MOST = 3
+        private val Pitch = 12.dp
         /** Where text starts beside several lanes. */
-        val Gutter = 100.dp
+        val Gutter = 76.dp
         /** Where text starts beside one. */
         val Single = 72.dp
     }
@@ -260,22 +259,22 @@ fun Modifier.lanePage(lanes: Lanes, camera: Camera, drop: Dp = 0.dp, scrolled: (
         for (i in lanes.cords.indices.reversed()) {
             val x = lanes.x(i).toPx()
             // The leftmost lane takes the highest road, so no two cross.
-            val road = cy + 64 * dp + drop.toPx() - (lanes.x(0) - lanes.x(i)).toPx() * 0.8f
-            val turn = road + 92 * dp
+            val road = cy + 24 * dp + drop.toPx() - (lanes.x(0) - lanes.x(i)).toPx() * 0.5f
+            val turn = road + 46 * dp + drop.toPx() * 0.4f
             path.rewind()
             if (turn > up) {
                 path.moveTo(cx, cy - up)
-                path.cubicTo(cx - 6 * dp, road - up, x, road - 8 * dp - up, x, turn - up)
+                path.cubicTo(cx - 8 * dp, road - up, x, road - 8 * dp - up, x, turn - up)
             } else path.moveTo(x, -stroke.width)
             path.lineTo(x, size.height + stroke.width)
-            drawCord(path, lanes.cords[i], stroke, lift = 0f)
+            drawPassing(path, lanes.cords[i], stroke)
         }
     }
 }
 
 /**
  * A row beside the lanes. [stop] is the lane this row is on: its [face] sits on that lane at [stopAt] from the
- * row's top, and the other lanes pass behind it with a gap. Nothing reaches across to the text; the matching
+ * row's top, and the other lanes stop short of it on both sides. Nothing reaches across to the text; the matching
  * colour and the empty rest of the line say who it is.
  */
 @Composable
@@ -295,11 +294,15 @@ fun LaneRow(
             val w = lanes.width.toPx()
             val gap = faceSize.toPx() / 2 + 3.dp.toPx()
             onDrawBehind {
-                // A single lane has no neighbours to keep clear of.
-                if (lane == null || face == null || lanes.cords.size == 1) return@onDrawBehind
+                if (lane == null || face == null) return@onDrawBehind
                 val at = Offset(lanes.x(lane).toPx(), stopAt.toPx())
-                drawCircle(ground, gap, at)
-                if (stop >= 0) drawLane(at.x, at.y - gap - w / 2, at.y + gap + w / 2, w, lanes.cords[lane])
+                // Their own lane isn't touched, or a line would show where it was drawn again.
+                for (i in lanes.cords.indices) {
+                    val x = lanes.x(i).toPx()
+                    val half = gap * gap - (x - at.x) * (x - at.x)
+                    if ((i == lane && stop >= 0) || half <= 0f) continue
+                    drawLine(ground, Offset(x, at.y - sqrt(half)), Offset(x, at.y + sqrt(half)), w + 2f)
+                }
             }
         },
     ) {

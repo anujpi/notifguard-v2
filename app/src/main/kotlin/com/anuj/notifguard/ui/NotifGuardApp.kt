@@ -1,5 +1,9 @@
 package com.anuj.notifguard.ui
 
+import com.anuj.notifguard.ui.components.LocalAppIcons
+import com.anuj.notifguard.ui.components.AppIcons
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.InstalledApp
 import com.anuj.notifguard.ui.components.fadeIntoBoard
 import com.anuj.notifguard.ui.components.BarFade
 import android.app.Activity
@@ -116,6 +120,9 @@ object Routes {
 
 private val LocalAppLabels = compositionLocalOf { emptyMap<String, String>() }
 
+/** Every app that can be opened, by name. Read once, off the main thread; empty until then. */
+val LocalInstalledApps = compositionLocalOf { emptyList<InstalledApp>() }
+
 /** The known apps keep our short names; anything else uses what the phone calls it. */
 @Composable
 fun appLabel(packageName: String): String =
@@ -130,10 +137,12 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePrev
     }
     Box(Modifier.fillMaxSize().background(GreenBoard.ground)) {
         if (ready) {
-            val labels by produceState(emptyMap<String, String>(), graph) {
-                value = withContext(Dispatchers.IO) { graph.access.launchableApps().associate { it.packageName to it.label } }
+            val apps by produceState(emptyList<InstalledApp>(), graph) {
+                value = withContext(Dispatchers.IO) { graph.access.launchableApps() }
             }
-            CompositionLocalProvider(LocalAppLabels provides labels) { Screens(graph, vault, privatePreview) }
+            val labels = remember(apps) { apps.associate { it.packageName to it.label } }
+            val icons = remember(graph) { AppIcons(graph.access::appIcon) }
+            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, privatePreview) }
         }
     }
 }
@@ -218,7 +227,15 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
                 exit = slideOutVertically(moving(tween(180))) { it },
             ) { TabBar(route) { nav.tab(it) } }
         }
-        CameraSocket()
+        // Without a cord in it the ring is only a black button at the top of the page.
+        val people by graph.repository.contacts.collectAsStateWithLifecycle()
+        val corded = when (route) {
+            Routes.HOME, Routes.SETUP, Routes.EDITOR, Routes.VAULT -> true
+            Routes.INBOX -> people.any { it.tier == Tier.PICKED }
+            else -> false
+        }
+        val ring = animateFloatAsState(if (corded) 1f else 0f, moving(tween(200)), label = "ring")
+        CameraSocket { ring.value }
     }
 }
 

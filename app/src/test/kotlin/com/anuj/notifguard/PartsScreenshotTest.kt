@@ -1,5 +1,8 @@
 package com.anuj.notifguard
 
+import com.anuj.notifguard.overlay.suggestedSymbols
+import com.anuj.notifguard.ui.components.symbolPath
+import com.anuj.notifguard.ui.components.SymbolMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,7 +127,8 @@ class PartsScreenshotTest {
             }
             FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateButton("Save") {}
-                PlateButton("Type it in", tone = ButtonTone.LINE) {}
+                PlateButton("Link a recent chat", tone = ButtonTone.FLAT) {}
+                PlateButton("Type it in", tone = ButtonTone.TEXT) {}
                 PlateButton("Delete", tone = ButtonTone.DANGER) {}
                 PlateButton("Save", enabled = false) {}
             }
@@ -154,6 +158,15 @@ class PartsScreenshotTest {
                 Face(Demo.college, 44.dp)
                 Face(Demo.rahul, 28.dp)
             }
+            // Every offered symbol, as small as it gets, on a list, on a banner, and bare as in the picker.
+            listOf(28.dp, 32.dp, 44.dp).forEach { size ->
+                FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    suggestedSymbols.forEachIndexed { i, s -> Face(Aura.entries[i % 8].cord, s, size, group = size == 44.dp && i % 2 == 1) }
+                }
+            }
+            FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                suggestedSymbols.forEach { SymbolMark(symbolPath(it)!!, 27.dp, board.ink) }
+            }
             Alert("Banners can't show", "Drawing over other apps is off.", "Fix", Modifier.padding(horizontal = 24.dp))
             Empty("Nothing here yet", "The next message from Aman stops here.", action = "Add someone")
         }
@@ -168,7 +181,7 @@ class PartsScreenshotTest {
     @Test fun type() = page("parts-type", GreenBoard) {
         Column(Modifier.padding(24.dp).padding(top = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val t = androidx.compose.material3.MaterialTheme.typography
-            listOf(t.displayMedium, t.displayMedium, t.headlineLarge, t.titleLarge, t.titleLarge, t.titleMedium, t.bodyLarge, t.bodyLarge, t.bodySmall, t.titleMedium, t.titleMedium)
+            listOf(t.displayMedium, t.headlineLarge, t.titleLarge, t.titleMedium, t.bodyLarge, t.bodySmall)
                 .forEach { Text("College Gang 8:59 pm", style = it, color = GreenBoard.ink, maxLines = 1) }
         }
     }

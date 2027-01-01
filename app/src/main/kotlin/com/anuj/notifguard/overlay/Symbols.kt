@@ -108,11 +108,13 @@ private fun line(x: Float, y: Float, draw: Line.() -> Unit) = Line(x, y).apply(d
 
 private fun polar(degrees: Float, r: Float) = Pair(50 + r * cos(degrees * PI.toFloat() / 180), 50 + r * sin(degrees * PI.toFloat() / 180))
 
-/** A crescent opening up and to the right, hung from its upper horn. */
-private fun moon() = line(30.6f, 3.9f) {
+/** A crescent opening up and to the right. The neck runs straight on into its back, and the inner edge comes up to meet it. */
+private fun moon() = line(30.6f, -6f) {
+    curve(30.6f, 4f, 25.6f, 3.6f, 14.6f, 14.6f)
     // The outer rim round to the lower horn, then the inner, flatter one back.
-    arc(50f, 50f, -253.9f)
+    arc(50f, 50f, -231.8f)
     arc(64.1f, 25.2f, 184f)
+    to(30.6f, -6f)
 }
 
 private fun star(): Line {
@@ -139,28 +141,22 @@ private fun flame() = line(52f, 0f) {
     curve(39f, 31f, 53f, 21f, 52f, 0f)
 }
 
-/** A filled centre patch, a seam out from each corner and the fork where it meets the next patches. */
+/** One open patch in the middle and a seam from each of its corners to the rim. More lines than these close up when it is small. */
 private fun ball() = line(50f, 0f) {
-    fun spoke(i: Int, r: Float, turn: Float = 0f) = polar(-90f + i * 72f + turn, r)
-    to(spoke(0, 20f))
-    for (i in 0..4) {
-        to(spoke(i, 20f))
+    fun spoke(i: Int, r: Float) = polar(-90f + i * 72f, r)
+    to(spoke(0, PATCH))
+    for (i in 1..4) {
+        to(spoke(i, PATCH))
         val mark = curves.size
-        to(spoke(i, 33f))
-        for (side in intArrayOf(-1, 1)) {
-            val fork = curves.size
-            to(spoke(i, 50f, side * 19f))
-            back(fork)
-        }
+        to(spoke(i, 50f))
         back(mark)
     }
-    to(spoke(0, 20f))
-    // Round and round inwards until the patch is solid.
-    for (r in floatArrayOf(13f, 6f)) for (i in 0..5) to(spoke(i, r))
-    for (r in floatArrayOf(13f, 20f)) to(spoke(0, r))
+    to(spoke(0, PATCH))
     to(50f, 0f)
     arc(50f, 50f, 360f)
 }
+
+private const val PATCH = 23f
 
 /** A controller: the cross on the left, a button on the right, each let down from the top edge. */
 private fun pad() = line(50f, 24f) {
@@ -247,36 +243,6 @@ private fun cap() = line(50f, 8f) {
     curve(47f, 9f, 48f, 8f, 50f, 8f)
 }
 
-/** A cricket bat held by the end of its handle, with the ball just off its face. */
-private fun bat(): Line {
-    val lean = 34f * PI.toFloat() / 180
-    val c = cos(lean)
-    val s = sin(lean)
-    // [along] from the end of the handle towards the toe, [across] positive to the lower right.
-    fun x(along: Float, across: Float) = 70 - along * s + across * c
-    fun y(along: Float, across: Float) = along * c + across * s
-    return line(x(0f, 0f), y(0f, 0f)) {
-        fun part(a: Float, b: Float, d: Float, e: Float, f: Float, g: Float) = curve(x(a, b), y(a, b), x(d, e), y(d, e), x(f, g), y(f, g))
-        part(0f, 3f, 2f, 3.5f, 5f, 3.5f)
-        to(x(34f, 3.5f), y(34f, 3.5f))
-        part(38f, 3.5f, 40f, 4f, 42f, 5.5f)
-        to(x(53f, 12.5f), y(53f, 12.5f))
-        part(55f, 14f, 56f, 14f, 58f, 14f)
-        to(x(70f, 14f), y(70f, 14f))
-        // The ball, touching the blade.
-        arc(x(70f, 27.5f), y(70f, 27.5f), 360f)
-        to(x(105f, 14f), y(105f, 14f))
-        part(112f, 14f, 113f, 6f, 113f, 0f)
-        part(113f, -6f, 112f, -14f, 105f, -14f)
-        to(x(58f, -14f), y(58f, -14f))
-        part(56f, -14f, 55f, -14f, 53f, -12.5f)
-        to(x(42f, -5.5f), y(42f, -5.5f))
-        part(40f, -4f, 38f, -3.5f, 34f, -3.5f)
-        to(x(5f, -3.5f), y(5f, -3.5f))
-        part(2f, -3.5f, 0f, -3f, 0f, 0f)
-    }
-}
-
 private fun headphones() = line(50f, 6f) {
     curve(64f, 8f, 91f, 19f, 91f, 56f)
     curve(97f, 56f, 101f, 62f, 101f, 69f)
@@ -317,7 +283,6 @@ private val drawings: Map<String, () -> Line> = linkedMapOf(
     "🌸" to ::flower,
     "🍀" to ::clover,
     "🎓" to ::cap,
-    "🏏" to ::bat,
     "🎧" to ::headphones,
     "🐱" to ::cat,
 )

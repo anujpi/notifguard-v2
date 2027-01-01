@@ -154,7 +154,6 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean) {
             contact.symbol ?: contact.initial,
             FaceSize,
             Modifier.offset(x = SocketX - FaceSize / 2, y = SocketY - FaceSize / 2),
-            emoji = contact.symbol != null,
             group = group != null,
         )
         Column(

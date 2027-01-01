@@ -291,9 +291,9 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlateButton("Allow access", tone = if (next) ButtonTone.SOLID else ButtonTone.LINE) { open(graph.access.notificationAccessIntent()) }
+                    PlateButton("Allow access", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.notificationAccessIntent()) }
                     if (restricted && !status.notificationAccess) {
-                        PlateButton("Open App info", tone = ButtonTone.LINE) { open(graph.access.appInfoIntent()) }
+                        PlateButton("Open App info", tone = ButtonTone.TEXT) { open(graph.access.appInfoIntent()) }
                     }
                 }
             },
@@ -301,21 +301,21 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         add(
             StepSpec("Draw over other apps", status.overlay) { next ->
                 Note("For the banner that names who wrote.")
-                PlateButton("Allow drawing", tone = if (next) ButtonTone.SOLID else ButtonTone.LINE) { open(graph.access.overlayIntent()) }
+                PlateButton("Allow drawing", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.overlayIntent()) }
             },
         )
         add(
             StepSpec("Unrestricted battery", status.unrestrictedBattery) { next ->
                 Note("Stops the phone from putting the guard to sleep.")
-                PlateButton("Set battery", tone = if (next) ButtonTone.SOLID else ButtonTone.LINE) { open(graph.access.batteryIntent()) }
+                PlateButton("Set battery", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.batteryIntent()) }
             },
         )
         if (sleepList != null) add(
             StepSpec("Never put it to sleep", neverSleeps) { next ->
                 Note("In Samsung's list of Never sleeping apps, tap + and add NotifGuard.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlateButton("Open the list", tone = if (next && !ready) ButtonTone.SOLID else ButtonTone.LINE) { open(sleepList) }
-                    PlateButton("I've added it", tone = ButtonTone.LINE) { neverSleeps = true }
+                    PlateButton("Open the list", tone = if (next && !ready) ButtonTone.SOLID else ButtonTone.FLAT) { open(sleepList) }
+                    PlateButton("I've added it", tone = ButtonTone.TEXT) { neverSleeps = true }
                 }
             },
         )
@@ -324,7 +324,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     originals.forEach { app ->
-                        PlateButton(AppNames.label(app), tone = ButtonTone.LINE, glyph = if (app in visited) Glyph.CHECK else null) {
+                        PlateButton(AppNames.label(app), tone = ButtonTone.FLAT, glyph = if (app in visited) Glyph.CHECK else null) {
                             visited = (visited + app).distinct().toTypedArray()
                             open(graph.access.notificationSettingsIntent(app))
                         }
@@ -361,7 +361,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         PlateButton(
             if (ready) "Done" else "Skip for now",
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
-            tone = if (ready) ButtonTone.SOLID else ButtonTone.LINE,
+            tone = if (ready) ButtonTone.SOLID else ButtonTone.TEXT,
             onClick = finish,
         )
     }

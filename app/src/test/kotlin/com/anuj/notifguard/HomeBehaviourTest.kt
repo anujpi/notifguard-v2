@@ -52,6 +52,23 @@ class HomeBehaviourTest {
         assertTrue(graph.repository.settings.value.guardOn)
     }
 
+    @Test fun `the lever stays put whatever Home says`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        fun place() = compose.onNodeWithContentDescription("Guard").fetchSemanticsNode().positionInRoot
+        val all = place()
+        compose.tapLabel("Guard")
+        assertEquals("guard off", all, place())
+        graph.repository.contacts.value = listOf(Demo.rahul)
+        compose.waitForIdle()
+        assertEquals("one chat, guard off", all, place())
+        compose.tapLabel("Guard")
+        assertEquals("one chat", all, place())
+        graph.repository.contacts.value = emptyList()
+        compose.waitForIdle()
+        assertEquals("nobody", all, place())
+    }
+
     @Test fun `a person's message opens the chat and their name opens the editor`() {
         val graph = Demo.graph()
         compose.launch(graph)

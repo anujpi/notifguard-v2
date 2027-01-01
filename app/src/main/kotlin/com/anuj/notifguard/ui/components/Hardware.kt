@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -59,7 +60,6 @@ import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.Paint
 import com.anuj.notifguard.ui.theme.Rubber
 import com.anuj.notifguard.ui.theme.SteelDark
-import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
 import kotlin.math.abs
 
@@ -87,43 +87,47 @@ private fun View.camera(density: Float, width: Dp, bar: Int): Camera {
     return Camera((hole.exactCenterX() / density).dp, (y / density).dp, true)
 }
 
-/** The ring around the camera. Drawn once, above every screen. */
+/** The ring around the camera, above every screen. Only where a cord leaves it: [shown] 0..1. */
 @Composable
-fun CameraSocket(modifier: Modifier = Modifier) {
+fun CameraSocket(modifier: Modifier = Modifier, shown: () -> Float = { 1f }) {
     val camera = LocalCamera.current
     val rim = LocalBoard.current.line
     if (!camera.hole) return
     Canvas(modifier.size(camera.x + 20.dp, camera.y + 20.dp)) {
+        val alpha = shown()
+        if (alpha == 0f) return@Canvas
         val at = Offset(camera.x.toPx(), camera.y.toPx())
-        drawCircle(rim, 18.dp.toPx(), at)
-        drawCircle(Rubber, 16.6.dp.toPx(), at)
-        drawCircle(Color.Black, 10.dp.toPx(), at)
+        drawCircle(rim, 18.dp.toPx(), at, alpha)
+        drawCircle(Rubber, 16.6.dp.toPx(), at, alpha)
+        drawCircle(Color.Black, 10.dp.toPx(), at, alpha)
     }
 }
 
 /** A person's plug end on, with their symbol or initial. Under 28 dp, leave the letter out. */
 @Composable
 fun Face(contact: Contact, size: Dp, modifier: Modifier = Modifier) =
-    Face(contact.aura.cord, contact.symbol ?: contact.initial, size, modifier, contact.symbol != null, contact.kind == ContactKind.GROUP)
+    Face(contact.aura.cord, contact.symbol ?: contact.initial, size, modifier, contact.kind == ContactKind.GROUP)
 
 @Composable
-fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modifier, emoji: Boolean = false, group: Boolean = false) {
-    val front = if (group) size * 0.8f else size
+fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modifier, group: Boolean = false) {
+    val front = if (group) size * GROUP_FRONT else size
+    val symbol = remember(mark) { symbolPath(mark) }
     Box(
         modifier.size(size).drawBehind {
             val r = this.size.minDimension / 2
             if (group) drawGroupFace(center, r, colors) else drawFace(center, r, colors)
+            if (symbol != null) drawSymbol(symbol, Offset(center.x + (front.toPx() / 2 - r), center.y - r * 0.03f), front.toPx() * 0.6f, Rubber)
         },
         Alignment.Center,
     ) {
-        if (!mark.isNullOrEmpty()) Text(
+        if (!mark.isNullOrEmpty() && symbol == null) Text(
             mark,
             Modifier.offset(x = (front - size) / 2),
             // Sized with the plug, not with the text setting: it has to stay inside.
             style = TextStyle(
                 fontFamily = AnekNarrow,
                 fontWeight = FontWeight.Bold,
-                fontSize = with(LocalDensity.current) { (front * if (emoji) 0.5f else if (mark.length > 1) 0.5f else 0.56f).toSp() },
+                fontSize = with(LocalDensity.current) { (front * if (mark.length > 1) 0.5f else 0.56f).toSp() },
                 lineHeight = with(LocalDensity.current) { (front * 0.7f).toSp() },
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -175,13 +179,16 @@ fun SmallLever(on: Boolean, modifier: Modifier = Modifier) {
     Canvas(modifier.size(56.dp, 32.dp)) { drawLever(cap, line, if (on) Paint else SteelDark, if (on) SteelDark else Rubber) }
 }
 
-/** A checkbox: a socket, empty or with a white plug in it. */
+/** A choice: an open ring, or filled with a tick. Nothing connects here, so it isn't a socket. */
 @Composable
 fun SocketCheck(on: Boolean, modifier: Modifier = Modifier, size: Dp = 32.dp) {
     Box(modifier, Alignment.Center) {
-        SocketMark(size)
-        if (on) Face(WhiteCord, null, size * 0.86f)
-        if (on) GlyphIcon(Glyph.CHECK, tint = Rubber, size = size * 0.56f)
+        val board = LocalBoard.current
+        Canvas(Modifier.size(size)) {
+            val line = 2.dp.toPx()
+            if (on) drawCircle(board.ink) else drawCircle(board.line, (this.size.minDimension - line) / 2, style = Stroke(line))
+        }
+        if (on) GlyphIcon(Glyph.CHECK, tint = board.onInk, size = size * 0.6f)
     }
 }
 

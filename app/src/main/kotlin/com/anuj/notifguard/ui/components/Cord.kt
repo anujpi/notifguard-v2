@@ -1,5 +1,6 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -63,12 +64,11 @@ fun DrawScope.drawCord(path: Path, colors: CordColors, stroke: CordStroke, lift:
     translate(-w * 0.2f, -w * 0.22f) { drawPath(path, colors.shine, style = stroke.shine) }
 }
 
-/** A straight upright length of cord, for lanes. */
-fun DrawScope.drawLane(x: Float, top: Float, bottom: Float, width: Float, colors: CordColors) {
-    drawLine(colors.shade, Offset(x, top), Offset(x, bottom), width)
-    drawLine(colors.base, Offset(x - width * 0.06f, top), Offset(x - width * 0.06f, bottom), width * 0.77f)
-    drawLine(colors.shine, Offset(x - width * 0.2f, top), Offset(x - width * 0.2f, bottom), width * 0.16f)
-}
+/**
+ * A cord that only passes through: flat and thin, one stroke. The full cord, with its light and shadow, is for where
+ * somebody is connected right now: Home, a banner, the private animation, the top of a person's page.
+ */
+fun DrawScope.drawPassing(path: Path, colors: CordColors, stroke: CordStroke) = drawPath(path, colors.base, style = stroke.outer)
 
 /** A plug lying on its side in its own units: tip at x = -19, cord leaves at x = [TAIL]. */
 private object Plug {
@@ -171,12 +171,19 @@ fun DrawScope.drawFace(at: Offset, radius: Float, colors: CordColors) {
     drawCircle(colors.base, radius * 0.93f, Offset(at.x - radius * 0.02f, at.y - radius * 0.06f))
 }
 
-/** A group's plug: another behind it, so a group is never taken for a person. Keeps within the same circle. */
+/** How big the front plug of a group is, beside a person's. */
+const val GROUP_FRONT = 0.8f
+
+private val behind = Path()
+
+/** A group's plug: another just like it behind, with a gap between them, so it is two things and not one and a shadow. */
 fun DrawScope.drawGroupFace(at: Offset, radius: Float, colors: CordColors) {
-    val r = radius * 0.8f
-    drawCircle(colors.shade, r, Offset(at.x + radius - r, at.y))
-    drawCircle(Rubber, r, Offset(at.x - radius + r + radius * 0.1f, at.y))
-    drawFace(Offset(at.x - radius + r, at.y), r, colors)
+    val r = radius * GROUP_FRONT
+    val front = Offset(at.x - radius + r, at.y)
+    behind.rewind()
+    behind.addOval(Rect(front, r + maxOf(radius * 0.1f, 1.5f * density)))
+    clipPath(behind, ClipOp.Difference) { drawFace(Offset(at.x + radius - r, at.y), r, colors) }
+    drawFace(front, r, colors)
 }
 
 /** A switch seen from the front: a slot and a cap that slides. [on] 0..1 is where the cap is. */

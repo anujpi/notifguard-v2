@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -61,7 +62,6 @@ import com.anuj.notifguard.ui.components.PatchCord
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.SocketMark
-import com.anuj.notifguard.ui.components.Strangers
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.patch
 import com.anuj.notifguard.ui.components.patchSocket
@@ -182,13 +182,14 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         if (people.isEmpty()) {
             FirstSocket(Modifier.patchSocket(patch, SPARE)) { go(Routes.editor(0)) }
         }
+        Spacer(Modifier.height(8.dp))
         if (private) {
             SmallRow("Private", "Open private messages", { go(Routes.VAULT) }) { SocketMark(Patch.SocketSize, covered = true) }
         }
         if (people.isNotEmpty()) {
-            SmallRow("Add someone", "Add someone", { go(Routes.editor(0)) }) { GlyphIcon(Glyph.PLUS, tint = board.ink, size = 24.dp) }
+            SmallRow("Add someone", "Add someone", { go(Routes.editor(0)) }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
         }
-        SmallRow(quietSentence(quietCount), null, { go(Routes.QUIET) }) { GlyphIcon(Glyph.NEXT, tint = board.sub, size = 24.dp) }
+        SmallRow(quietSentence(quietCount), null, { go(Routes.QUIET) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 7.3.dp), board.sub, 24.dp) }
         Spacer(Modifier.height(TabBarSpace))
     }
 }
@@ -215,16 +216,17 @@ private fun rememberNudge(newest: Long?): Animatable<Float, AnimationVector1D> {
     return sway
 }
 
-/** The sentence and the switch. The cords pass over the top of them and down the right. */
+/** The sentence and the switch, in the same place whatever they say. The cords pass over the top of them and down the right. */
 @Composable
 private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit) {
     val broken = guardOn && !status.guards
-    Column(Modifier.fillMaxWidth().padding(top = if (guardOn && status.guards) 86.dp else Strangers.Bottom, bottom = 10.dp).then(Clear)) {
+    Column(Modifier.fillMaxWidth().padding(top = 86.dp, bottom = 12.dp).then(Clear)) {
         Text(
             sentence(guardOn && status.guards, chats),
             Modifier.semantics { heading() },
             style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
             color = LocalBoard.current.ink,
+            minLines = 2,
         )
         val warning = if (broken) warningFor(status) else null
         if (warning != null) {
@@ -255,7 +257,7 @@ private fun FirstSocket(socket: Modifier, onAdd: () -> Unit) {
     }
 }
 
-/** Somewhere to go that isn't a person, so a size down from one. Its mark sits under the sockets. */
+/** Somewhere to go that isn't a person, so a size down from one. No cord runs down here, so its mark ends on the page's edge. */
 @Composable
 private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @Composable () -> Unit) {
     Row(
@@ -268,48 +270,42 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-        Box(Modifier.padding(end = Patch.SocketX - Patch.SocketSize / 2).size(Patch.SocketSize), contentAlignment = Alignment.Center) { mark() }
+        Box(Modifier.padding(end = Side).size(Patch.SocketSize), contentAlignment = Alignment.CenterEnd) { mark() }
     }
 }
 
 /**
  * One person: the name opens the editor, their latest message opens the chat, and their cord comes in
  * beside the name. With no message to open, the whole row goes to the editor.
+ *
+ * 4 dp from name to message and 28 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
 private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onEdit: () -> Unit, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
-    val time = open?.let { stamp(it.time) }
-    val edit = Modifier.semantics(mergeDescendants = true) { contentDescription = "Edit ${c.name}" }
-    val clock: @Composable () -> Unit = { if (time != null) Time(time, strong = unread) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .then(if (open == null) Modifier.pressable(onClick = onEdit).then(edit) else Modifier)
-            .padding(bottom = 14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().then(if (open != null) Modifier.pressable(onClick = onEdit).then(edit) else Modifier)) {
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).padding(start = Side, top = 6.dp), verticalAlignment = Alignment.Top) {
+    val edit = Modifier.pressable(onClick = onEdit).semantics(mergeDescendants = true) { contentDescription = "Edit ${c.name}" }
+    Column(Modifier.fillMaxWidth().then(if (open == null) edit else Modifier)) {
+        Row(Modifier.fillMaxWidth().then(if (open != null) edit else Modifier).padding(top = 8.dp, bottom = 4.dp)) {
+            Row(Modifier.weight(1f).padding(start = Side), verticalAlignment = Alignment.Top) {
                 NameText(c.name, Modifier.weight(1f))
-                // On the name's first line however long it is. Large text has no room for both, so it goes with the message.
-                if (!large) Box(Modifier.padding(start = 10.dp, top = 11.dp)) { clock() }
+                // On the name's first line however long it is. Large text has no room for both, so it goes under the message.
+                if (open != null && !large) Time(stamp(open.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = unread)
             }
-            Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() } + 12.dp))
+            Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
         if (open == null) {
-            Note(if (c.enabled) "No messages yet" else "Switched off", Clear)
+            Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = 20.dp).then(Clear))
         } else {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .pressable(label = "Open chat", onClick = onOpen)
                     .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                    .heightIn(min = 48.dp)
+                    .padding(bottom = 20.dp)
                     .then(Clear),
             ) {
-                if (large) clock()
                 Text(
                     if (open.groupName != null) "${open.senderName}: ${open.text}" else open.text,
                     style = if (unread) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
@@ -317,6 +313,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
                     maxLines = if (unread) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (large) Time(stamp(open.time), Modifier.padding(top = 4.dp))
             }
         }
     }

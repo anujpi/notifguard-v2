@@ -61,7 +61,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
     LayoutBox(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(back) {
-                if (chats.isNotEmpty()) PlateButton("Clear all", tone = ButtonTone.LINE) { confirm = true }
+                if (chats.isNotEmpty()) PlateButton("Clear all", tone = ButtonTone.TEXT) { confirm = true }
             }
             LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
@@ -121,6 +121,6 @@ private fun QuietChat(title: String, app: String, messages: List<StoredMessage>,
         // "Swiggy" under Swiggy says nothing.
         val from = listOfNotNull(app.takeIf { it != title }, "${messages.size} messages".takeIf { messages.size > 1 })
         if (from.isNotEmpty()) Time(from.joinToString(), Modifier.padding(top = 4.dp))
-        if (open) PlateButton("Open chat", Modifier.padding(top = 12.dp), ButtonTone.LINE, onClick = openChat)
+        if (open) PlateButton("Open chat", Modifier.padding(top = 12.dp), ButtonTone.FLAT, onClick = openChat)
     }
 }

@@ -130,7 +130,7 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                     if (!log.isNullOrEmpty()) {
                         Row(Modifier.padding(horizontal = Side, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             PlateButton("Share all") { runCatching { shareSamples(context, log) } }
-                            PlateButton("Clear", tone = ButtonTone.LINE) { confirm = true }
+                            PlateButton("Clear", tone = ButtonTone.TEXT) { confirm = true }
                         }
                     }
                     Hairline(Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 8.dp))

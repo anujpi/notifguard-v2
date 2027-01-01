@@ -77,7 +77,7 @@ class PrivateFilmstripTest {
     }
 
     @Test fun everySuggestedSymbolHasADrawing() {
-        assertEquals(11, suggestedSymbols.size)
+        assertEquals(10, suggestedSymbols.size)
         suggestedSymbols.forEach { assertNotNull(it, handDrawn(it)) }
         // The keyboard may add the mark that asks for a coloured emoji.
         assertNotNull(handDrawn("\u26BD\uFE0F"))

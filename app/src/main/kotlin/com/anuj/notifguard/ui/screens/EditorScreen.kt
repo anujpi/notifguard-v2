@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.components.SymbolMark
+import com.anuj.notifguard.ui.components.symbolPath
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -274,9 +276,9 @@ private fun Form(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.LINE
+                        val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
                         PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK }
-                        PlateButton("Type it in", tone = ButtonTone.LINE) { panel = Panel.MANUAL }
+                        PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL }
                     }
 
                     Spacer(Modifier.height(20.dp))
@@ -293,7 +295,7 @@ private fun Form(
                                     draft.privateStyle, draft.aura, draft.symbol,
                                     Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
                                 )
-                                PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.LINE) {
+                                PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {
                                     if (graph.banners.canDraw) {
                                         val reveal = graph.repository.settings.value.privateReveal
                                         graph.banners.show(Banner.Private(draft, "This is how a message will arrive.", 1, reveal) {})
@@ -753,8 +755,8 @@ private fun SymbolPicker(contact: Contact, onSelect: (String?) -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 // The chosen one is shown as it will be seen: on their plug.
-                if (on) Face(contact.aura.cord, s ?: letter, 48.dp, emoji = s != null)
-                else Text(s ?: letter, style = MaterialTheme.typography.titleLarge, color = board.ink)
+                if (on) Face(contact.aura.cord, s ?: letter, 48.dp)
+                else symbolPath(s)?.let { SymbolMark(it, 27.dp, board.ink) } ?: Text(s ?: letter, style = MaterialTheme.typography.titleLarge, color = board.ink)
             }
         }
     }

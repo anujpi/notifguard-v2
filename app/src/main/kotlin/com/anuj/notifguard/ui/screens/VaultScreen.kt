@@ -236,7 +236,7 @@ private fun Timeline(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     }
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
     Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
-        TopBar(back) { PlateButton("Edit", tone = ButtonTone.LINE) { go(Routes.editor(contact.id)) } }
+        TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
         val list = messages ?: return@Column
         if (list.isEmpty()) {

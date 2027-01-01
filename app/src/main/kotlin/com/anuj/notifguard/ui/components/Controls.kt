@@ -1,5 +1,9 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.BlendMode
@@ -122,19 +126,47 @@ fun Time(text: String, modifier: Modifier = Modifier, strong: Boolean = false) =
     overflow = TextOverflow.Ellipsis,
 )
 
-/** A name. Long ones get narrower, then wrap between words, then end in dots. Never broken inside a word. */
+/**
+ * A name. One that doesn't fit gets narrower, then wraps between words, then loses whole words from the end. If even its first
+ * word is too wide it goes down to titleLarge, and only then is a word cut. Read out whole however much of it shows.
+ */
 @Composable
 fun NameText(name: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.headlineLarge, maxLines: Int = 2, color: Color = LocalBoard.current.ink) {
     val measurer = rememberTextMeasurer()
+    val small = MaterialTheme.typography.titleLarge
     BoxWithConstraints(modifier) {
         val room = constraints.maxWidth
-        val tight = remember(style) { style.copy(fontFamily = AnekTight, letterSpacing = TextUnit.Unspecified, lineBreak = LineBreak.Simple) }
-        val fits = { text: String, s: TextStyle -> room == Constraints.Infinity || measurer.measure(text, s, softWrap = false, maxLines = 1).size.width <= room }
-        val whole = remember(name, style, room, measurer) { fits(name, style) }
-        // A word wider than the line would be broken anywhere; cut the line instead.
-        val wraps = whole || remember(name, style, room, measurer) { name.split(' ').all { fits(it, tight) } }
-        Text(name, style = if (whole) style else tight, color = color, maxLines = if (wraps) maxLines else 1, softWrap = wraps, overflow = TextOverflow.Ellipsis)
+        val shown = remember(name, style, maxLines, room, measurer) { fitName(name, style, small, maxLines, room, measurer) }
+        Text(
+            shown.text,
+            if (shown.text == name) Modifier else Modifier.clearAndSetSemantics { text = AnnotatedString(name) },
+            style = shown.style,
+            color = color,
+            maxLines = shown.lines,
+            softWrap = shown.lines > 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+private class ShownName(val text: String, val style: TextStyle, val lines: Int)
+
+private fun fitName(name: String, style: TextStyle, small: TextStyle, maxLines: Int, room: Int, measurer: TextMeasurer): ShownName {
+    fun TextStyle.tight() = copy(fontFamily = AnekTight, letterSpacing = TextUnit.Unspecified, lineBreak = LineBreak.Simple)
+    fun fits(text: String, s: TextStyle) = measurer.measure(text, s, softWrap = false, maxLines = 1).size.width <= room
+    if (room == Constraints.Infinity || fits(name, style)) return ShownName(name, style, 1)
+    val words = name.split(' ')
+    // A word wider than the line would be broken anywhere.
+    for (s in listOf(style.tight(), small.tight()).distinctBy { it.fontSize }) {
+        if (fits(name, s)) return ShownName(name, s, 1)
+        if (!fits(words.first() + if (words.size > 1) "…" else "", s)) continue
+        for (n in words.size downTo 1) {
+            val text = if (n == words.size) name else words.take(n).joinToString(" ").trimEnd { !it.isLetterOrDigit() && it !in ")]}" } + "…"
+            if (!words.take(n).all { fits(it, s) }) continue
+            if (!measurer.measure(text, s, maxLines = maxLines, constraints = Constraints(maxWidth = room)).hasVisualOverflow) return ShownName(text, s, maxLines)
+        }
+    }
+    return ShownName(name, small.tight(), 1)
 }
 
 @Composable
@@ -145,11 +177,11 @@ fun IconTap(glyph: Glyph, label: String, modifier: Modifier = Modifier, tint: Co
     ) { GlyphIcon(glyph, tint = tint, size = 24.dp) }
 }
 
-/** Back on the left, an optional action on the right. Sits below the camera. */
+/** Back on the left, an optional [ButtonTone.TEXT] action on the right. Sits below the camera. */
 @Composable
 fun TopBar(onBack: (() -> Unit)?, action: @Composable RowScope.() -> Unit = {}) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = Side, top = 8.dp).heightIn(min = 56.dp),
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = 12.dp, end = Side - TextReach, top = 8.dp).heightIn(min = 56.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconTap(Glyph.BACK, "Back", onClick = onBack)
@@ -166,8 +198,14 @@ fun ScreenTitle(title: String, modifier: Modifier = Modifier) = Text(
     color = LocalBoard.current.ink,
 )
 
-/** SOLID: the one thing to do here. LINE: anything else. DANGER: deletes something; always says what. Disabled: words only. */
-enum class ButtonTone { SOLID, LINE, DANGER }
+/**
+ * SOLID: the one thing to do here, raised. FLAT: another thing to do. TEXT: a way out or a small correction, just words on a line.
+ * DANGER: deletes something; always says what. Disabled: an empty outline. An outline with nothing wrong is a [Field].
+ */
+enum class ButtonTone { SOLID, FLAT, TEXT, DANGER }
+
+/** A [ButtonTone.TEXT] button reaches this far past its words, so beside an edge move it out by as much. */
+val TextReach = 10.dp
 
 /** A plate on the board. Filled ones stand proud of it and go down when pressed. */
 @Composable
@@ -183,10 +221,12 @@ fun PlateButton(
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val flat = tone == ButtonTone.LINE || !enabled
+    val flat = tone == ButtonTone.FLAT || tone == ButtonTone.TEXT || !enabled
     val down by animateDpAsState(if (pressed && !flat) 3.dp else 0.dp, moving(tween(60)), label = "press")
     val fill = when {
-        flat -> if (pressed) board.low else Color.Transparent
+        !enabled -> Color.Transparent
+        tone == ButtonTone.TEXT -> if (pressed) board.low else Color.Transparent
+        tone == ButtonTone.FLAT -> if (pressed) board.line else board.low
         // On yellow the thing to do is black already.
         tone == ButtonTone.DANGER -> if (board.isLight) Paint else Rubber
         else -> board.ink
@@ -194,7 +234,7 @@ fun PlateButton(
     val ink = when {
         !enabled -> board.sub
         tone == ButtonTone.DANGER -> if (board.isLight) Rubber else Paint
-        tone == ButtonTone.LINE -> board.ink
+        tone == ButtonTone.FLAT || tone == ButtonTone.TEXT -> board.ink
         else -> board.onInk
     }
     // The side of the plate, seen under it.
@@ -216,9 +256,9 @@ fun PlateButton(
             Modifier
                 .offset { IntOffset(0, down.roundToPx()) }
                 .background(fill, PlateShape)
-                .then(if (flat && enabled) Modifier.border(2.dp, board.line, PlateShape) else Modifier)
+                .then(if (!enabled) Modifier.border(1.dp, board.line, PlateShape) else Modifier)
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = if (tone == ButtonTone.TEXT) TextReach else 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -226,7 +266,14 @@ fun PlateButton(
                 GlyphIcon(glyph, tint = ink, size = 20.dp)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(text, style = MaterialTheme.typography.titleMedium, color = ink, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
+            Text(
+                text,
+                if (tone == ButtonTone.TEXT && enabled) Modifier.drawBehind { drawRect(board.line, Offset(0f, size.height), Size(size.width, 2.dp.toPx())) } else Modifier,
+                style = MaterialTheme.typography.titleMedium,
+                color = ink,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -238,8 +285,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
     Row(
         modifier
             .heightIn(min = 48.dp)
-            .background(if (selected) board.ink else Color.Transparent, PlateShape)
-            .border(2.dp, if (selected) board.ink else board.line, PlateShape)
+            .background(if (selected) board.ink else board.low, PlateShape)
             .selectable(selected, remember { MutableInteractionSource() }, null, role = role, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
@@ -258,7 +304,7 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
     val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val at by animateFloatAsState(index.toFloat(), moving(spring(0.85f, 700f)), label = "segment")
     Row(
-        modifier.fillMaxWidth().height(IntrinsicSize.Min).background(board.low, PlateShape).border(2.dp, board.line, PlateShape).selectableGroup()
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).background(board.low, PlateShape).selectableGroup()
             .drawBehind {
                 val w = size.width / options.size
                 val gap = 4.dp.toPx()
@@ -432,7 +478,7 @@ fun Confirm(visible: Boolean, title: String, detail: String, confirm: String, on
     Sheet(visible, title, onClose) {
         Note(detail, Modifier.padding(horizontal = Side, vertical = 8.dp))
         Row(Modifier.padding(horizontal = Side, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlateButton("Keep", Modifier.weight(1f), ButtonTone.LINE, onClick = onClose)
+            PlateButton("Keep", Modifier.weight(1f), ButtonTone.FLAT, onClick = onClose)
             PlateButton(confirm, Modifier.weight(1f), ButtonTone.DANGER, onClick = onConfirm)
         }
     }
