@@ -40,7 +40,7 @@ class PeopleBehaviourTest {
         val graph = Demo.graph(privateContact = false)
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
-        compose.tap("Link from recent", scroll = true)
+        compose.tap("Link a recent chat", scroll = true)
         compose.tap("Sneha Iyer")
         compose.tap("Link 1")
         compose.tap("Save")
@@ -58,7 +58,7 @@ class PeopleBehaviourTest {
         compose.tap("Save")
         compose.onNodeWithText("Link a chat below, so NotifGuard knows it's them.").assertIsDisplayed()
         assertEquals(4, graph.repository.contacts.value.size)
-        compose.tap("Add by hand", scroll = true)
+        compose.tap("Type it in", scroll = true)
         compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Dev K")
         compose.tap("Add")
         compose.tap("Save")
@@ -82,7 +82,8 @@ class PeopleBehaviourTest {
         val vault = FakeVault()
         compose.launch(Demo.graph(), vault)
         compose.tapLabel("Open private messages", scroll = true)
-        compose.onNodeWithText("Only you").assertIsDisplayed()
+        compose.onNodeWithText("Private").assertIsDisplayed()
+        compose.onNodeWithText("Unlock").assertIsDisplayed()
         assertNoSecret()
         vault.succeeds = true
         compose.tap("Unlock")
@@ -133,7 +134,7 @@ class PeopleBehaviourTest {
         compose.launch(graph)
         compose.tapLabel("Add someone", scroll = true)
         compose.onNodeWithText("Private").assertIsDisplayed()
-        compose.onNodeWithText("You already have your one private contact.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Your one private contact is already set.", substring = true).assertIsDisplayed()
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
     }
@@ -143,7 +144,7 @@ class PeopleBehaviourTest {
         compose.launch(graph)
         compose.tapLabel("Edit Rahul")
         compose.tap("Bell", scroll = true)
-        compose.tap("Heartbeat", scroll = true)
+        compose.tap("Two beats", scroll = true)
         assertEquals(2, graph.pinged.size)
     }
 

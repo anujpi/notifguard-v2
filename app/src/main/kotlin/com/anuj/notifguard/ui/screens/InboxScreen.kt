@@ -1,14 +1,20 @@
 package com.anuj.notifguard.ui.screens
 
-import com.anuj.notifguard.ui.clock
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,85 +24,177 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
-import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Box as MessageBox
+import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
-import com.anuj.notifguard.ui.components.Appear
+import com.anuj.notifguard.ui.appLabel
+import com.anuj.notifguard.ui.clock
+import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Empty
+import com.anuj.notifguard.ui.components.Face
 import com.anuj.notifguard.ui.components.Hairline
+import com.anuj.notifguard.ui.components.Heading
+import com.anuj.notifguard.ui.components.LaneRow
+import com.anuj.notifguard.ui.components.Lanes
 import com.anuj.notifguard.ui.components.LinkRow
-import com.anuj.notifguard.ui.components.Note
-import com.anuj.notifguard.ui.components.ScreenTitle
+import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.Time
+import com.anuj.notifguard.ui.components.lanePage
+import com.anuj.notifguard.ui.components.pressable
+import com.anuj.notifguard.ui.components.rememberLanes
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.discreet
-import com.anuj.notifguard.ui.theme.GuardColors
+import com.anuj.notifguard.ui.initial
+import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.WhiteCord
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
-    val stored by remember(graph) { graph.repository.messages(Box.INBOX) }.collectAsStateWithLifecycle(null)
-    val quiet by remember(graph) { graph.repository.messages(Box.QUIET) }.collectAsStateWithLifecycle(emptyList())
+    val stored by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(null)
+    val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(emptyList())
     var filter by rememberSaveable { mutableStateOf<Long?>(null) }
     var fresh by remember { mutableStateOf(emptySet<Long>()) }
     val scope = rememberCoroutineScope()
-    // Opening the inbox reads it, but what was new keeps its dot until you leave.
+    // Opening the inbox reads it, but what was new keeps its weight until you leave.
     LaunchedEffect(stored) {
         val new = stored?.filter { !it.read }.orEmpty()
         if (new.isNotEmpty()) {
             fresh = fresh + new.map { it.id }
-            graph.repository.markRead(Box.INBOX)
+            graph.repository.markRead(MessageBox.INBOX)
         }
     }
-    val people = contacts.filter { it.tier == Tier.PICKED }
-    val visible = discreet(stored.orEmpty(), contacts).filter { filter == null || it.contactId == filter }
+    val people = contacts.filter { it.tier == Tier.PICKED }.sortedBy { it.id }
+    val all = discreet(stored.orEmpty(), contacts)
+    val visible = all.filter { filter == null || it.contactId == filter }
     val days = visible.groupBy { dayOf(it.time) }
+    // With nothing at all to hang on them, no cords are drawn and the text takes the ordinary edge.
+    val bare = stored != null && all.isEmpty()
+    val lanes = rememberLanes(if (bare) emptyList() else people)
+    val only = filter?.let(lanes::of)?.takeIf { it >= 0 }
+    val edge = if (bare) Side else Lanes.Gutter
+    val list = rememberLazyListState()
 
-    LazyColumn(
-        Modifier.fillMaxSize().statusBarsPadding(),
-        contentPadding = PaddingValues(top = 28.dp, bottom = TabBarSpace),
+    Box(
+        Modifier.fillMaxSize()
+            // Once scrolled, the cords stop short of the clock.
+            .coverStatusBar { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0 }
+            .lanePage(lanes, LocalCamera.current, LocalBoard.current.ground, only) {
+            if (list.firstVisibleItemIndex == 0) list.firstVisibleItemScrollOffset.toFloat() else 100_000f
+        },
     ) {
-        item { ScreenTitle("Inbox") }
-        item {
-            val count = discreet(quiet, contacts).size
-            LinkRow("Quiet box", "Everyone else, without a sound", value = if (count > 0) "$count" else null) { go(Routes.QUIET) }
-            Hairline(Modifier.padding(horizontal = Side))
-        }
-        if (people.isNotEmpty()) item {
-            LazyRow(
-                Modifier.padding(vertical = 8.dp),
-                contentPadding = PaddingValues(horizontal = Side),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item { Chip("All", filter == null) { filter = null } }
-                items(people, key = { it.id }) { c -> Chip(c.name, filter == c.id, dot = c.aura) { filter = if (filter == c.id) null else c.id } }
-            }
-        }
-        if (stored != null && visible.isEmpty()) item {
-            if (filter == null) Empty("Nothing to read", "Messages from the people you picked will collect here, newest first.")
-            else Empty("Nothing from them yet", "Their next message will show up here.")
-        }
-        var index = 0
-        days.forEach { (day, messages) ->
-            item(key = "day-$day") { Note(dayLabel(day), Modifier.padding(start = Side, top = 14.dp, bottom = 4.dp), color = GuardColors.Text) }
-            val first = index
-            items(messages.size, key = { messages[it].id }) { i ->
-                val m = messages[i]
-                Appear(first + i) {
-                    MessageRow(m, contacts.firstOrNull { it.id == m.contactId }, unread = !m.read || m.id in fresh, time = clock(m.time)) {
-                        graph.chats.open(m.notificationKey, m.packageName)
-                        scope.launch { graph.repository.markRead(Box.INBOX, m.contactId) }
+        LazyColumn(
+            Modifier.fillMaxSize().statusBarsPadding(),
+            state = list,
+            contentPadding = PaddingValues(bottom = TabBarSpace),
+        ) {
+            item(key = "top") {
+                Column(Modifier.fillMaxWidth()) {
+                    // Low enough that the bend of the cords passes above it.
+                    Text(
+                        "Inbox",
+                        Modifier.padding(start = edge, end = Side, top = if (bare || people.isEmpty()) 28.dp else 60.dp, bottom = 8.dp),
+                        style = MaterialTheme.typography.displayMedium,
+                        color = LocalBoard.current.ink,
+                    )
+                    val count = discreet(quiet, contacts).size
+                    LinkRow(
+                        "Quiet box",
+                        null,
+                        Modifier.padding(start = edge - Side),
+                        value = if (count == 1) "1 message" else if (count > 1) "$count messages" else null,
+                    ) { go(Routes.QUIET) }
+                    Hairline(Modifier.padding(start = edge, end = Side))
+                    if (people.isNotEmpty() && !bare) LazyRow(
+                        // Clipped at the text edge, so filters never slide across the cords.
+                        Modifier.padding(start = edge, top = 12.dp, bottom = 8.dp),
+                        contentPadding = PaddingValues(end = Side),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item { Chip("All", filter == null) { filter = null } }
+                        items(people, key = { it.id }) { c -> Chip(c.name.short(), filter == c.id) { filter = if (filter == c.id) null else c.id } }
                     }
                 }
             }
-            index += messages.size
+            if (stored != null && visible.isEmpty()) item {
+                Box(Modifier.padding(start = edge - Side)) {
+                    if (filter == null) Empty("Nothing to read", "Messages from the chats that can reach you collect here, newest first.")
+                    else Empty("Nothing from them yet", "Their next message will show up here.")
+                }
+            }
+            days.forEach { (day, messages) ->
+                // Today needs no heading while it is at the top.
+                if (day != LocalDate.now()) item(key = "day-$day") {
+                    Heading(dayLabel(day), Modifier.padding(start = edge, end = Side, top = 20.dp, bottom = 8.dp))
+                }
+                items(messages, key = { it.id }) { m ->
+                    val contact = contacts.firstOrNull { it.id == m.contactId }
+                    InboxRow(lanes, only, m, contact, unread = !m.read || m.id in fresh) {
+                        graph.chats.open(m.notificationKey, m.packageName)
+                        scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A filter is a way in, not the place to read a whole name. */
+private fun String.short() = if (length <= 18) this else take(16).trimEnd() + "…"
+
+@Composable
+private fun InboxRow(lanes: Lanes, only: Int?, m: StoredMessage, contact: Contact?, unread: Boolean, onOpen: () -> Unit) {
+    val board = LocalBoard.current
+    val type = MaterialTheme.typography
+    val top = 10.dp
+    val stopAt = top + with(LocalDensity.current) { type.titleLarge.lineHeight.toDp() } / 2
+    val title = if (contact?.kind == ContactKind.GROUP) contact.name else m.groupName ?: contact?.name ?: m.senderName
+    // The plug already carries their symbol.
+    val name = contact?.symbol?.let { title.replace(it, "").trim() }?.ifEmpty { title } ?: title
+    LaneRow(
+        lanes,
+        stop = lanes.of(m.contactId),
+        stopAt = stopAt,
+        only = only,
+        face = {
+            if (contact != null) Face(contact, 32.dp)
+            else Face(WhiteCord, m.senderName.trim().take(1).uppercase(), 32.dp)
+        },
+    ) {
+        Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
+            // At large text the time would squeeze the name, so it moves under it.
+            if (LocalDensity.current.fontScale > 1.3f) {
+                NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge, maxLines = 3)
+                Time(clock(m.time), Modifier.padding(top = 2.dp), strong = unread)
+            } else Row {
+                NameText(name, Modifier.weight(1f).padding(end = 12.dp), style = type.titleLarge, maxLines = 2)
+                Time(clock(m.time), Modifier.padding(top = 3.dp), strong = unread)
+            }
+            Text(
+                if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
+                Modifier.padding(top = 2.dp),
+                style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
+                color = if (unread) board.ink else board.sub,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Time(appLabel(m.packageName), Modifier.padding(top = 6.dp))
         }
     }
 }

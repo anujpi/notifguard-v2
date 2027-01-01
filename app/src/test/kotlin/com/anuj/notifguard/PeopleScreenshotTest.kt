@@ -6,8 +6,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.data.Box
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +34,7 @@ class PeopleScreenshotTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Edit Rahul")
         compose.shot("editor-1-person")
-        scrollTo("Their light")
+        scrollTo("Cord colour")
         compose.shot("editor-2-identities")
         scrollTo("Ping me when they write in groups too")
         compose.shot("editor-3-pings")
@@ -42,13 +48,13 @@ class PeopleScreenshotTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Add someone", scroll = true)
         compose.shot("editor-6-new")
-        compose.tap("Link from recent", scroll = true)
+        compose.tap("Link a recent chat", scroll = true)
         compose.shot("sheet-1-link")
         compose.tap("Sneha Iyer")
         compose.shot("sheet-2-link-ticked")
         compose.tap("Link 1")
         compose.shot("editor-7-linked")
-        compose.tap("Add by hand", scroll = true)
+        compose.tap("Type it in", scroll = true)
         compose.shot("sheet-3-manual")
     }
 
@@ -116,5 +122,36 @@ class PeopleScreenshotTest {
         compose.launch(Demo.graph(), FakeVault(succeeds = true), fontScale = 1.5f)
         compose.tapLabel("Open private messages", scroll = true)
         compose.shot("vault-4-open-large")
+    }
+
+    @Test fun inboxScrolled() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Inbox tab")
+        compose.onRoot().performTouchInput { swipeUp(startY = height * 0.8f, endY = height * 0.3f) }
+        compose.waitForIdle()
+        compose.shot("inbox-6-scrolled")
+    }
+
+    @Test fun editorError() {
+        compose.launch(Demo.graph(privateContact = false))
+        compose.tapLabel("Add someone", scroll = true)
+        compose.onNodeWithContentDescription("Name").performTextInput("Dev")
+        compose.tap("Save")
+        compose.shot("editor-11-error")
+    }
+
+    @Test fun editorControlsLarge() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.tapLabel("Edit Rahul")
+        scrollTo("Symbol")
+        compose.shot("editor-12-large-controls")
+    }
+
+    @Test fun vaultEmpty() {
+        val graph = Demo.graph()
+        graph.repository.stored.value = Demo.messages.filter { it.box != Box.VAULT }
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.shot("vault-5-empty")
     }
 }
