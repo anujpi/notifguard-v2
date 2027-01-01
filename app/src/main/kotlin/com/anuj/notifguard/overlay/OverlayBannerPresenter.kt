@@ -86,7 +86,17 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private val repeats = Repeats()
 
     private val screenOff = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = dismissAll()
+        override fun onReceive(context: Context, intent: Intent) {
+            val shown = queue.current?.banner as? Banner.Private
+            val unseen = queue.unseen(opened = unfolded || shown?.reveal == PrivateReveal.SHOW_MESSAGE)
+            dismissAll()
+            unseen.forEach { back?.invoke(it) }
+        }
+    }
+    private var back: ((Banner.Private) -> Unit)? = null
+
+    override fun handBack(back: (Banner.Private) -> Unit) {
+        this.back = back
     }
 
     override val canDraw: Boolean get() = Settings.canDrawOverlays(context)

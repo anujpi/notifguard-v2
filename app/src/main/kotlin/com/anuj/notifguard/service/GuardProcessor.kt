@@ -96,6 +96,7 @@ class GuardProcessor(
     val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
 
     init {
+        banners.handBack(::setAside)
         io.launch {
             for (write in writes) {
                 // One failed write must not stop the ones behind it.
@@ -153,6 +154,21 @@ class GuardProcessor(
             val contact = repository.contacts.value.firstOrNull { it.id == m.contactId && it.tier == Tier.PRIVATE }
             if (contact != null) showPrivate(contact, m.text, m.count, m.packageName, m.open)
         }
+    }
+
+    /** A private banner the screen went off on before he had opened it waits for the unlock, like those that came while locked. */
+    private fun setAside(banner: Banner.Private) {
+        val message = (banner.onOpen as? Tapped)?.message ?: return
+        // Anything already waiting for them came later, so its words are the newer ones.
+        val since = missed[message.contactId]
+        val words = since?.text ?: banner.text
+        val from = since ?: message
+        missed[message.contactId] = Missed(message.contactId, words, from.packageName, banner.count + (since?.count ?: 0), from.open)
+        if (isLocked()) noteOnLock()
+    }
+
+    private fun noteOnLock() {
+        if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
     }
 
     /** Returns once everything queued for storage so far has been written. */
@@ -346,7 +362,7 @@ class GuardProcessor(
             if (locked) {
                 val before = missed[contact.id]?.count ?: 0
                 missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
-                if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
+                noteOnLock()
             } else {
                 showPrivate(contact, message.text, count, raw.packageName, open)
             }
@@ -386,10 +402,15 @@ class GuardProcessor(
 
     private fun showPrivate(contact: Contact, text: String, count: Int, packageName: String, open: () -> Opened) {
         val reveal = repository.settings.value.privateReveal
-        banners.show(Banner.Private(contact, text, count, reveal) {
+        banners.show(Banner.Private(contact, text, count, reveal, onOpen = Tapped(Missed(contact.id, text, packageName, count, open))))
+    }
+
+    /** What a tap on a private banner does. It carries what is needed to show the banner again. */
+    private inner class Tapped(val message: Missed) : () -> Unit {
+        override fun invoke() {
             // He is reading that app's messages in the chat now.
-            if (open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, contact.id, packageName) }
-        })
+            if (message.open().reachedChat) writes.trySend { repository.markRead(Box.VAULT, message.contactId, message.packageName) }
+        }
     }
 
     private fun senderName(decision: Decision, message: ParsedMessage): String {

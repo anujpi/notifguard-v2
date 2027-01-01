@@ -79,6 +79,10 @@ class BannerQueue(private val capacity: Int = 5) {
         if (current?.id == id) leaving = true
     }
 
+    /** Private banners still to be looked at: those in line, and the one on screen unless it is [opened] or on its way out. */
+    fun unseen(opened: Boolean): List<Banner.Private> = (listOfNotNull(current?.takeIf { !opened && !leaving }) + waiting)
+        .mapNotNull { entry -> (entry.banner as? Banner.Private)?.takeIf { !it.sample }?.copy(count = entry.count) }
+
     fun advance(): Entry? {
         leaving = false
         current = waiting.removeFirstOrNull()
