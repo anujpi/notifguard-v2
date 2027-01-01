@@ -6,16 +6,18 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.4 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.5 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
-stayed on screen when touched on their way out. It also allows several private people and shows banners sooner. Design work is paused after two reviewed rounds (scored 65.5, then
+stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
+lets a picked person's or group's banner arrive in one of three ways. Design work is paused after two reviewed rounds (scored 65.5, then
 76 out of 100, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
 
 - Pick people and groups. Only they ping, each with their own sound, vibration and colour.
 - One person linked across apps by name, number, username or chat id. Link by tapping recent senders.
-- Banners: person, or group with its real name plus who wrote.
+- Banners: person, or group with its real name plus who wrote. Each arrives as Marble (the default), Cat or Sloth,
+  chosen under "On your screen", with a short version when more messages follow within 3 minutes.
 - Private people, as many as you like: removed from the shade, no sound, secret vibration, each with their own
   animation at the top (Plug in, Pluck or Draw), messages in a vault behind fingerprint or PIN. With more than
   one, the vault opens on a list. Home only ever says "Private", never who or how many.
@@ -24,7 +26,7 @@ stayed on screen when touched on their way out. It also allows several private p
 
 ## How it was tested
 
-- 321 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 338 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -61,9 +63,11 @@ In order of importance. If one fails, export that entry from the debug log; it b
    we could check least.
 8. **Calls** from anyone still ring. A missed call from the private person disappears.
 9. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
-10. **Next morning** it still works: strangers silent, home screen shows no warning.
-11. Restart the phone, then repeat 1 to 3.
-12. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
+10. **Marble, Cat and Sloth**: "Play it at the top" for each. Smooth, clear of the clock, and while the sloth hangs
+    there, the app under it still takes touches.
+11. **Next morning** it still works: strangers silent, home screen shows no warning.
+12. Restart the phone, then repeat 1 to 3.
+13. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
     post it, how long Android took to hand it over, and how long NotifGuard took.
 
 ## Known limits

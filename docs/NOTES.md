@@ -245,3 +245,4 @@ private person is masked, other people's messages are not.
 | How anything looks or is worded | Read DESIGN.md first |
 | Colours, fonts | `ui/theme/Theme.kt` |
 | Her animations | `overlay/PlugIn.kt`, `Pluck.kt`, `Draw.kt` |
+| How everyone else arrives (Marble, Cat, Sloth) | timing in `overlay/Act.kt`, the animals in `overlay/Creatures.kt` |
