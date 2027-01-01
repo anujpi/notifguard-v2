@@ -11,11 +11,15 @@ import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
 import com.anuj.notifguard.core.ParsedMessage
+import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.linkedByNumber
+import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.SeenSender
@@ -47,6 +51,8 @@ class GuardProcessor(
     main: CoroutineScope,
     io: CoroutineScope,
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
+    /** The numbers the phone's contacts hold for a contact link. */
+    private val phonesOf: (uri: String) -> List<String> = { emptyList() },
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -81,7 +87,7 @@ class GuardProcessor(
         if (!ready) return
         val contacts = repository.contacts.value
         if (contacts.none { it.enabled && it.tier == Tier.PRIVATE }) return
-        engine.leakingSummaries(shade.active(), contacts).forEach(shade::cancel)
+        engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
     }
 
     /** Shows what arrived from the private person while the phone was locked. */
@@ -100,13 +106,22 @@ class GuardProcessor(
         done.await()
     }
 
-    private fun handle(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
+    /** Looks numbers up only when someone is linked by one, so nobody else's contact is ever read. */
+    private fun known(raws: List<RawNotification>, contacts: List<Contact>): List<RawNotification> =
+        if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phonesOf) }
+
+    /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
+    private fun byNumber(contact: Contact) = contact.linkedByNumber || contact.enabled &&
+        (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
+
+    private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean) {
         val contacts = repository.contacts.value
+        val raw = known(listOf(posted), contacts).single()
         val settings = repository.settings.value
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {
-            private val read by lazy { shade.active() }
+            private val read by lazy { known(shade.active(), contacts) }
             override val size get() = read.size
             override fun get(index: Int) = read[index]
         }
@@ -154,7 +169,7 @@ class GuardProcessor(
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
-                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message)), app,
+                    contact, parsed.conversationName ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
                     message.text, open,
                 )
             } else {
@@ -180,13 +195,13 @@ class GuardProcessor(
     }
 
     /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
-    private fun discreetName(name: String): String {
+    private fun discreetName(name: String, sender: RawPerson?): String {
         val key = TextCleaner.key(name)
-        val phone = TextCleaner.phone(name)
+        val phones = (sender?.phones.orEmpty() + name).mapNotNull(TextCleaner::phone)
         val private = repository.contacts.value.any { contact ->
             contact.enabled && contact.tier == Tier.PRIVATE &&
                 (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
-                    TextCleaner.key(it) == key || (phone != null && TextCleaner.phone(it) == phone)
+                    TextCleaner.key(it) == key || TextCleaner.phone(it)?.let { own -> own in phones } == true
                 }
         }
         return if (private) "Someone" else name

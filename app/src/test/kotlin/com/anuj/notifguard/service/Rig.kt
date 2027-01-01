@@ -40,7 +40,11 @@ class FakeShade : ShadeControl {
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings = { it }) {
+class Rig(
+    vararg contacts: Contact,
+    private val phonesOf: (String) -> List<String> = { emptyList() },
+    settings: (GuardSettings) -> GuardSettings = { it },
+) {
     val context: Context = ApplicationProvider.getApplicationContext()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     val repository = RoomGuardRepository(context, FakeCrypto(), io)
@@ -88,7 +92,7 @@ class Rig(vararg contacts: Contact, settings: (GuardSettings) -> GuardSettings =
     /** A new processor and engine remember nothing, like a restarted app process. */
     fun newProcessor(source: GuardRepository = repository) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
-        CoroutineScope(Dispatchers.Unconfined), io,
+        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf,
     )
 
     val processor = newProcessor()
