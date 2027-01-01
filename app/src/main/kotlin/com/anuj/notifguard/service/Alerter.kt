@@ -120,14 +120,7 @@ class DeviceAlertOutput(private val context: Context) : AlertOutput {
 
     override fun vibrate(vibration: PingVibration) {
         val motor = vibrator?.takeIf { it.hasVibrator() } ?: return
-        val (timings, amplitudes) = when (vibration) {
-            PingVibration.TICK -> longArrayOf(0, 28) to intArrayOf(0, 180)
-            PingVibration.DOUBLE -> longArrayOf(0, 40, 90, 40) to intArrayOf(0, 200, 0, 255)
-            PingVibration.HEARTBEAT ->
-                longArrayOf(0, 45, 110, 70, 420, 45, 110, 70) to intArrayOf(0, 140, 0, 255, 0, 120, 0, 220)
-            PingVibration.LONG -> longArrayOf(0, 90, 0, 260) to intArrayOf(0, 90, 0, 210)
-            PingVibration.NONE -> return
-        }
+        val (timings, amplitudes) = vibration.waveform ?: return
         runCatching {
             val effect = VibrationEffect.createWaveform(timings, amplitudes, -1)
             if (Build.VERSION.SDK_INT >= 33) {
@@ -139,3 +132,13 @@ class DeviceAlertOutput(private val context: Context) : AlertOutput {
         }
     }
 }
+
+/** Milliseconds of each step and how hard the motor runs in it, 0..255. The editor draws the same numbers. */
+val PingVibration.waveform: Pair<LongArray, IntArray>?
+    get() = when (this) {
+        PingVibration.TICK -> longArrayOf(0, 28) to intArrayOf(0, 180)
+        PingVibration.DOUBLE -> longArrayOf(0, 40, 90, 40) to intArrayOf(0, 200, 0, 255)
+        PingVibration.HEARTBEAT -> longArrayOf(0, 45, 110, 70, 420, 45, 110, 70) to intArrayOf(0, 140, 0, 255, 0, 120, 0, 220)
+        PingVibration.LONG -> longArrayOf(0, 90, 0, 260) to intArrayOf(0, 90, 0, 210)
+        PingVibration.NONE -> null
+    }

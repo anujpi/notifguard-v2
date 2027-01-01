@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,8 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,7 +64,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -87,6 +85,7 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.overlay.Banner
+import com.anuj.notifguard.service.waveform
 import com.anuj.notifguard.ui.PrivatePreview
 import com.anuj.notifguard.ui.VaultLock
 import com.anuj.notifguard.ui.components.Alert
@@ -125,16 +124,16 @@ import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.label
 import com.anuj.notifguard.ui.theme.moving
+import java.text.BreakIterator
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
-import java.text.BreakIterator
 
 private val contactSaver = Saver<Contact, String>(
     save = { Json.encodeToString(Contact.serializer(), it) },
     restore = { Json.decodeFromString(Contact.serializer(), it) },
 )
 
-private val symbols = listOf("🌙", "⭐", "🔥", "⚽", "🎮", "🌸", "🍀", "🎓", "🏏", "🎧", "🐱", "☕")
+private val symbols = listOf("🌙", "⭐", "🔥", "⚽", "🎮", "🌸", "🍀", "🎓", "🏏", "🎧", "🐱")
 
 /** The first whole emoji or letter of what was typed. */
 fun firstGrapheme(text: String): String? {
@@ -262,12 +261,10 @@ private fun Form(
                                 draft.privateStyle,
                                 { change(draft.copy(privateStyle = it)) },
                             )
-                            Box(
-                                Modifier.padding(vertical = 12.dp).fillMaxWidth().aspectRatio(384f / 280f)
-                                    .clip(PlateShape).background(Color.Black).border(2.dp, board.line, PlateShape),
-                            ) {
-                                preview(draft.privateStyle, draft.aura, draft.symbol, Modifier.fillMaxSize())
-                            }
+                            preview(
+                                draft.privateStyle, draft.aura, draft.symbol,
+                                Modifier.padding(vertical = 12.dp).border(2.dp, board.line, PlateShape).padding(2.dp),
+                            )
                             PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.LINE) {
                                 if (graph.banners.canDraw) {
                                     val reveal = graph.repository.settings.value.privateReveal
@@ -652,13 +649,15 @@ private fun SymbolPicker(contact: Contact, onSelect: (String?) -> Unit) {
     )
 }
 
-/** When the motor runs and how hard, in milliseconds: the same patterns the phone plays. */
-private fun pulses(v: PingVibration): List<Triple<Int, Int, Float>> = when (v) {
-    PingVibration.TICK -> listOf(Triple(0, 28, 0.7f))
-    PingVibration.DOUBLE -> listOf(Triple(0, 40, 0.8f), Triple(130, 170, 1f))
-    PingVibration.HEARTBEAT -> listOf(Triple(0, 45, 0.55f), Triple(155, 225, 1f), Triple(645, 690, 0.45f), Triple(800, 870, 0.85f))
-    PingVibration.LONG -> listOf(Triple(0, 90, 0.45f), Triple(90, 350, 0.85f))
-    PingVibration.NONE -> emptyList()
+/** When the motor runs, from and to in milliseconds, and how hard. */
+private fun pulses(v: PingVibration): List<Triple<Int, Int, Float>> {
+    val (timings, amplitudes) = v.waveform ?: return emptyList()
+    var at = 0
+    return timings.indices.mapNotNull { i ->
+        val from = at
+        at += timings[i].toInt()
+        if (amplitudes[i] == 0) null else Triple(from, at, amplitudes[i] / 255f)
+    }
 }
 
 private val DarkCord = CordColors(Rubber)
