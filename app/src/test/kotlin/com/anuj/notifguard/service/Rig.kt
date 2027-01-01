@@ -45,6 +45,8 @@ class FakeShade : ShadeControl {
     override fun active() = shown.values.toList().also { reads++ }
 
     override fun shows(key: String, postTime: Long) = shown[key]?.postTime == postTime
+
+    override fun has(key: String) = key in shown
 }
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
@@ -123,9 +125,13 @@ class Rig(
         source: GuardRepository = repository,
         phonesKnown: (String) -> List<String>? = phonesOf,
         reading: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        main: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
+        clock: () -> Long = System::currentTimeMillis,
+        pings: PingPlayer = player,
+        alarm: (Long?) -> Unit = {},
     ) = GuardProcessor(
-        DefaultGuardEngine(), source, presenter, player, opener, { locked },
-        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
+        DefaultGuardEngine(), source, presenter, pings, opener, { locked },
+        main, io, clock = clock, againAlarm = alarm, phonesOf = phonesOf, looks = listOf(0, 0, 0),
         phonesKnown = phonesKnown, reading = reading,
         lockNote = object : LockNote {
             override fun show(count: Int) = notesAllowed.also { if (it) onLock = count }

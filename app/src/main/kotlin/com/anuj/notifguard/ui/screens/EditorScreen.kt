@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.ui.clock
+import com.anuj.notifguard.ui.standing
 import kotlinx.coroutines.flow.first
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.ui.components.labelled
@@ -218,6 +220,21 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
 
+/** One more ping for what stayed unread, and after how long. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PingsAgain(draft: Contact, change: (Contact) -> Unit) {
+    val after = draft.againAfter
+    ToggleRow("Ping again if I miss it", if (after == null) "Once more, if it is still unread" else "Once, about $after minutes later", after != null) {
+        change(draft.copy(againAfter = if (it) 10 else null))
+    }
+    if (after != null) FlowRow(Modifier.padding(horizontal = Side).padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(5, 10, 30).forEach { m ->
+            Chip("$m min", m == after, Modifier.semantics { contentDescription = "After $m minutes" }) { change(draft.copy(againAfter = m)) }
+        }
+    }
+}
+
 /** Off every night, and between which hours. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -310,9 +327,11 @@ private fun Form(
                 val clear = if (bar) Modifier else Modifier.navigationBarsPadding()
                 Column(Modifier.fillMaxSize().then(clear).dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
                     // A new person has nothing to switch off yet, as with the switch at the bottom.
+                    val current = standing(listOf(draft)).single()
+                    val turn = { on: Boolean -> change(draft.turned(on, System.currentTimeMillis())) }
                     Header(
-                        draft,
-                        onPlug = if (original.id == 0L) null else { on -> change(draft.switched(on)) },
+                        current,
+                        onPlug = if (original.id == 0L) null else turn,
                     ) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
@@ -342,7 +361,7 @@ private fun Form(
                             ),
                             when {
                                 private -> 0
-                                !draft.enabled -> 3
+                                !current.enabled -> 3
                                 draft.kind == ContactKind.GROUP -> 1
                                 else -> 2
                             },
@@ -437,13 +456,17 @@ private fun Form(
                     } else if (draft.kind == ContactKind.PERSON) {
                         ToggleRow("Ping me when they write in groups too", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     }
-                    if (!private) Nights(draft, change)
+                    if (!private) {
+                        PingsAgain(draft, change)
+                        Nights(draft, change)
+                    }
                     if (original.id != 0L) {
                         ToggleRow(
                             if (private) "Keep them hidden" else "Can reach you",
-                            if (private) "Switch off and their notifications show like anyone else's" else "Switch off to silence them for a while",
-                            draft.enabled,
-                        ) { change(draft.switched(it)) }
+                            if (private) "Switch off and their notifications show like anyone else's" else current.backAt?.let { "Off until ${clock(it)}" } ?: "Switch off to silence them for a while",
+                            if (private) draft.enabled else current.enabled,
+                            onChange = turn,
+                        )
                         PlateButton("Delete", Modifier.padding(horizontal = Side).padding(top = 20.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                     }
                     Spacer(Modifier.height(32.dp))

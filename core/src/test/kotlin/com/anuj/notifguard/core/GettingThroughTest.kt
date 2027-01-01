@@ -158,6 +158,23 @@ class GettingThroughTest {
         }
     }
 
+    @Test
+    fun `whoever is switched off, for good, for a while or for the night, gets nothing through`() {
+        val all = GuardSettings(urgentThrough = true, codesThrough = true)
+        val zed = Contact(id = 40, name = "Zed", enabled = false)
+        listOf(zed, zed.copy(backAt = Long.MAX_VALUE), zed.copy(tier = Tier.PRIVATE)).forEach { off ->
+            repeat(3) { quiet(decide(dm("otp 123456 $it", it * 1000L), all, listOf(off))) }
+            quiet(decide(dm("Sensitive notification content hidden", 9000).copy(hidden = true), all, listOf(off)))
+        }
+    }
+
+    @Test
+    fun `a picked group off for a while keeps its part in the inbox without a sound`() {
+        val contacts = listOf(her.copy(includeGroups = true), Samples.gang.copy(enabled = false, backAt = Long.MAX_VALUE))
+        val aside = decide(gang("Priya ❤️" to "two", "Zed" to "one", at = 1000), GuardSettings(), contacts).aside!!
+        assertEquals(listOf(AlertKind.NONE, false, StoreIn.INBOX), listOf(aside.alert, aside.showBanner, aside.storeIn))
+    }
+
     // A picked group with somebody private in it
 
     private val inside = listOf(her.copy(includeGroups = true), Samples.gang)

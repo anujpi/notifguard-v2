@@ -184,6 +184,12 @@ last has the lane nearest the words. Up to three people have a lane each; from f
 face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
 heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
 
+**Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
+don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, no faces. Every
+word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings: title and
+time, up to three lines in `sub` with the found words semibold in ink, then the app, and "Quiet box" if it is there. A late find
+brings its part of the message into view. Searching marks nothing read.
+
 **Editor.** What the guard needs is open; the rest is two closed lines.
 1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.
@@ -194,7 +200,7 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
    sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
-6. Groups switch, on/off switch, Delete.
+6. Groups switch; for picked ones "Ping again if I miss it" (on: chips 5, 10 and 30 min under it) above "Off at night"; on/off switch, Delete.
 A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
 groups choose between Marble, Cat and Sloth; private people between Plug in, Wind and Draw as well, in two rows of three. Opening one line
 closes the others. The bar at the bottom is there only when it can save.
@@ -221,6 +227,13 @@ right, and the newest line under it. A tap lifts a card out, wider than the box'
 foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
 for a few seconds.
 
+**Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
+Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
+
+**Quick replies.** While a reply field is empty, a row of flat `Chip`s above it scrolls sideways: his own answers, the same whoever it is
+for. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
+where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Replies and is laid out like the words page: at most 8, 80 characters each.
+
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
 drawing: a phone's shade with two quiet rows, and a steel box of messages. The cord is plugged into the chosen one; a tap on a plate
@@ -240,6 +253,7 @@ A green plate (`GreenBoard.ground`, 2 dp `line` edge, 10 dp corners) hung from t
 cord, which goes into a socket on the plate's left.
 
 - Person: one cord, `Face` with their mark. Name, then the message.
+- Somebody not picked, heard for one of his words: the same plate on the white cord, as the Inbox draws them, with their first letter. The dark rubber was lost on the plate.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.

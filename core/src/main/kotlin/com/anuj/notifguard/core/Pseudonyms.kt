@@ -104,13 +104,14 @@ class Pseudonyms(private val hash: (String) -> String) {
             it.lowercase(Locale.ROOT) in fixed || short && it.length < 7 && it.all(Char::isDigit)
         }
 
-    fun raw(raw: RawNotification): RawNotification {
+    /** [readAs] is wording that must stay too, because something switched on reads it. */
+    fun raw(raw: RawNotification, readAs: List<Regex> = emptyList()): RawNotification {
         val app = raw.packageName
         val parsed = DefaultNotificationParser().parse(raw)
         // What follows a name decides whether a summary or a piece of activity is about them.
         val acted = parsed.kind == ConversationKind.BUNDLE_SUMMARY || parsed.kind == ConversationKind.OTHER ||
             parsed.kind == ConversationKind.MISSED_CALL || isAppTitle(app, raw.title)
-        val extra = if (acted) listOf(verbs) else emptyList()
+        val extra = readAs + if (acted) listOf(verbs) else emptyList()
         fun shown(value: String?) = value?.let { if (isAppTitle(app, it)) it else text(it, extra) }
         fun person(p: RawPerson) = RawPerson(
             p.name?.let(::text), p.key?.let { id(it, app) }, p.uri?.let { id(it, app) }, p.phones.map(::text),
@@ -130,7 +131,7 @@ class Pseudonyms(private val hash: (String) -> String) {
             textLines = raw.textLines.map { text(it, extra) },
             conversationTitle = shown(raw.conversationTitle),
             selfName = raw.selfName?.let(::text),
-            messages = raw.messages.map { RawMessage(it.text?.let(::text), it.time, it.sender?.let(::person)) },
+            messages = raw.messages.map { m -> RawMessage(m.text?.let { text(it, readAs) }, m.time, m.sender?.let(::person)) },
             people = raw.people.map(::person),
             extras = raw.extras.mapValues { if (it.value == "true" || it.value == "false") it.value else text(it.value) },
         )
@@ -162,7 +163,8 @@ class Pseudonyms(private val hash: (String) -> String) {
         expect: Expect,
         told: String,
     ): Sample {
-        val made = raw(raw)
+        val readAs = if (settings.codesThrough) listOf(codeWords) else emptyList()
+        val made = raw(raw, readAs)
         val parsed = DefaultNotificationParser().parse(made)
         val parts = told.split(". ").filter { it.isNotEmpty() }
         val known = expect.contact?.let { name -> contacts.firstOrNull { it.name == name } }
@@ -179,9 +181,12 @@ class Pseudonyms(private val hash: (String) -> String) {
                     settings = settings.copy(
                         allowedPackages = settings.allowedPackages.filter { it == raw.packageName }.toSet(),
                         appModes = settings.appModes.filterKeys { it == raw.packageName },
+                        // His own words can be a name, and nothing made up would stand in for them.
+                        words = emptyList(),
+                        answers = emptyList(),
                     ),
                     replay = replay,
-                    active = active.map(::raw),
+                    active = active.map { raw(it) },
                     expect = expect.copy(contact = known?.let { text(it.name) }),
                 ),
             ),
@@ -217,6 +222,8 @@ class Pseudonyms(private val hash: (String) -> String) {
             "[,·•]\\s*(?:mobile|home|work|other|main)$",
             "\\(\\d+\\)$",
         ).map { Regex(it, RegexOption.IGNORE_CASE) }
+
+        val codeWords = Regex("\\b(?:otp|passcode|verification|one[- ]?time|code|pin|off|discount|cashback|coupon|promo|sale)\\b", RegexOption.IGNORE_CASE)
 
         val verbs = Regex(
             "(?<=\\s)(?:and|sent|reacted|liked|mentioned|replied|shared|started|wants|requested|tagged|added|" +

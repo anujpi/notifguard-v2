@@ -1,0 +1,52 @@
+package com.anuj.notifguard.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.ui.components.Empty
+import com.anuj.notifguard.ui.components.ListEditor
+import com.anuj.notifguard.ui.components.Note
+import com.anuj.notifguard.ui.components.ScreenTitle
+import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.dissolve
+import kotlinx.coroutines.launch
+
+private const val MOST_REPLIES = 8
+
+/** His own short answers, offered over every reply field. */
+@Composable
+fun RepliesScreen(graph: AppGraph, back: () -> Unit) {
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    fun update(change: (List<String>) -> List<String>) {
+        scope.launch { graph.repository.updateSettings { it.copy(answers = change(it.answers)) } }
+    }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        TopBar(back)
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).navigationBarsPadding().dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll).padding(bottom = 24.dp)) {
+            ScreenTitle("Quick replies")
+            Note("A tap puts it in the reply. You still press Send.", Modifier.padding(horizontal = Side, vertical = 8.dp))
+            ListEditor(
+                settings.answers, "Add a reply", MOST_REPLIES,
+                onAdd = { answer -> update { it + answer } },
+                onRemove = { answer -> update { it - answer } },
+                removal = { "Remove $it" },
+                length = 1..80,
+            )
+            if (settings.answers.isEmpty()) Empty("No quick replies", "Add one you send often.")
+        }
+    }
+}

@@ -61,10 +61,13 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         if (!settings.pulledRest) Note("Pull the plug across, or tap a place.", Modifier.padding(start = Side, end = Side, top = 12.dp))
         Spacer(Modifier.height(20.dp))
         LinkRow("App by app", "Each app has a cord of its own") { go(Routes.APPS) }
+        LinkRow("Words that get through", "From anyone, even a silent group", value = settings.words.size.takeIf { it > 0 }?.toString()) {
+            go(Routes.WORDS)
+        }
+        GettingThrough(settings, ::update)
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }
-        GettingThrough(settings, ::update)
 
         Section("Banners")
         ToggleRow("Show banners", "A banner at the top of the screen", settings.bannersOn) { on ->
@@ -72,6 +75,11 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         }
         ToggleRow("No double banners", "Skips ours if the app shows one", settings.skipBannerWhenAppPopsUp) { on ->
             update { it.copy(skipBannerWhenAppPopsUp = on) }
+        }
+
+        Section("Replies")
+        LinkRow("Quick replies", "Short answers, one tap away", value = settings.answers.size.takeIf { it > 0 }?.toString()) {
+            go(Routes.REPLIES)
         }
 
         Section("Private messages")
