@@ -1,5 +1,10 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.foundation.layout.imePadding
+import com.anuj.notifguard.ui.line
+import com.anuj.notifguard.data.chat
+import com.anuj.notifguard.ui.components.answerTo
+import com.anuj.notifguard.ui.components.AnswerLine
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -303,7 +308,7 @@ private fun People(people: List<Contact>, messages: List<StoredMessage>, back: (
                             if (last != null) Time(stamp(last.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = new > 0)
                         }
                         Text(
-                            last?.text ?: "Nothing yet",
+                            last?.line ?: "Nothing yet",
                             style = if (new > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                             color = if (new > 0) board.ink else board.sub,
                             maxLines = 2,
@@ -322,7 +327,14 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
     val board = LocalBoard.current
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
     val usual = remember(messages) { usualApps(messages.orEmpty())[messages?.firstOrNull()?.contactId] }
-    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
+    val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
+    val newest = messages?.firstOrNull { !it.mine && it.chat in answerable }
+    // Once he is typing it stays with that chat, wherever the next message comes from, and after sending too until there is one.
+    var typing by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf<StoredMessage?>(null) }
+    LaunchedEffect(newest?.id) { if (!typing) held = newest }
+    val answering = held
+    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
         val list = messages ?: return@Column
@@ -336,7 +348,7 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
         val scroll = rememberLazyListState()
         LazyColumn(
             // Laid out from the bottom, so "forward" is upwards.
-            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            Modifier.weight(1f).fillMaxWidth().then(if (answering == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
             state = scroll,
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
@@ -356,6 +368,11 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
                 }
             }
         }
+        if (answering != null) AnswerLine(
+            graph, answering, answerTo(answering, contact.name),
+            Modifier.background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
+            onText = { typing = it.isNotEmpty() },
+        )
     }
 }
 
@@ -386,7 +403,7 @@ private fun Message(lanes: Lanes, m: StoredMessage, app: String?, onOpen: () -> 
     LaneRow(lanes, stop = 0, stopAt = stopAt) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
             if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-            Text(m.text, style = type, color = LocalBoard.current.ink)
+            Text(if (m.mine) m.line else m.text, style = type, color = if (m.mine) LocalBoard.current.sub else LocalBoard.current.ink)
             Row(Modifier.padding(top = 4.dp)) {
                 Time(clock(m.time))
                 if (app != null) Time(appLabel(app), Modifier.padding(start = 12.dp))

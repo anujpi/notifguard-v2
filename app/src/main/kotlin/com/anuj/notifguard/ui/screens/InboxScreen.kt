@@ -1,5 +1,13 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.offset
+import com.anuj.notifguard.ui.line
+import com.anuj.notifguard.data.chat
+import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.answerTo
+import com.anuj.notifguard.ui.components.PlateButton
+import com.anuj.notifguard.ui.components.LocalAnswer
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -120,6 +128,10 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     // Text keeps one edge however many lanes there are, so the title never moves.
     val lanes = remember(own) { Lanes(own.cords, shown.map { it.id }, Lanes.Gutter) }
     val edge = lanes.gutter
+    val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
+    val answer = LocalAnswer.current
+    // Only the last word of each chat, and only if it isn't his.
+    val last = remember(all) { all.distinctBy { it.chat ?: it.id }.map { it.id }.toSet() }
     val list = rememberLazyListState()
     val filters = rememberLazyListState()
 
@@ -171,7 +183,8 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                 }
                 items(messages, key = { it.id }) { m ->
                     val contact = contacts.firstOrNull { it.id == m.contactId }
-                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh, app = m.packageName.takeIf { it != usual[m.contactId] }) {
+                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh, app = m.packageName.takeIf { it != usual[m.contactId] },
+                        onAnswer = if (!m.mine && m.id in last && m.chat in answerable) { { answer(m) } } else null) {
                         graph.chats.open(m.notificationKey, m.packageName)
                         scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
                     }
@@ -236,7 +249,7 @@ private fun Modifier.fadeSides(start: () -> Boolean, end: () -> Boolean): Modifi
     }
 
 @Composable
-private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, app: String?, onOpen: () -> Unit) {
+private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, app: String?, onAnswer: (() -> Unit)?, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val type = MaterialTheme.typography
     val density = LocalDensity.current
@@ -255,31 +268,39 @@ private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: 
             else Face(WhiteCord, mark(m.senderName), 32.dp)
         },
     ) {
-        BoxWithConstraints(
-            Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen)
-                .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                .padding(end = Side, top = top, bottom = 20.dp),
-        ) {
-            val large = density.fontScale > 1.15f
-            val time = clock(m.time)
-            val under = large || !fitsBeside(name, time, type.titleLarge, constraints.maxWidth)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (under) {
-                    NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
-                } else Row {
-                    NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
-                    Time(time, Modifier.alignByBaseline(), strong = unread)
+        Column {
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen)
+                    .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
+                    .padding(end = Side, top = top, bottom = if (onAnswer == null) 20.dp else 0.dp),
+            ) {
+                val large = density.fontScale > 1.15f
+                val time = clock(m.time)
+                val under = large || !fitsBeside(name, time, type.titleLarge, constraints.maxWidth)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (under) {
+                        NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
+                    } else Row {
+                        NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
+                        Time(time, Modifier.alignByBaseline(), strong = unread)
+                    }
+                    Text(
+                        m.line,
+                        style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
+                        color = if (unread) board.ink else board.sub,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (under) Time(time, strong = unread)
+                    if (app != null) Time(appLabel(app))
                 }
-                Text(
-                    if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text,
-                    style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
-                    color = if (unread) board.ink else board.sub,
-                    maxLines = 4,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (under) Time(time, strong = unread)
-                if (app != null) Time(appLabel(app))
             }
+            if (onAnswer != null) PlateButton(
+                "Reply",
+                Modifier.offset(x = -TextReach).padding(bottom = 6.dp).semantics { contentDescription = answerTo(m, title) },
+                ButtonTone.TEXT,
+                onClick = onAnswer,
+            )
         }
     }
 }

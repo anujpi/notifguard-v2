@@ -1,5 +1,14 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.anuj.notifguard.ui.clock
+import com.anuj.notifguard.ui.line
+import com.anuj.notifguard.data.chat
+import com.anuj.notifguard.ui.components.TextReach
+import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.answerTo
+import com.anuj.notifguard.ui.components.Later
+import com.anuj.notifguard.ui.components.LocalAnswer
 import com.anuj.notifguard.ui.sideInsets
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.animation.core.Animatable
@@ -159,10 +168,15 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val grip = rememberGrip()
     // For the whole visit: taken away at the first pull, every row would jump under the finger.
     val hint = remember { !graph.repository.settings.value.pulledOne }
-    fun plug(c: Contact, on: Boolean) {
+    // Whoever was unplugged last can be given a time to come back.
+    var unplugged by rememberSaveable { mutableStateOf<Long?>(null) }
+    val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
+    val answer = LocalAnswer.current
+    fun plug(c: Contact, on: Boolean, backAt: Long? = null) {
+        if (!on) unplugged = c.id
         scope.launch {
             // As it is now: it may have changed while the plug was in the air.
-            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.copy(enabled = on)) }
+            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.switched(on, backAt)) }
         }
     }
     val crowded = animateFloatAsState(if (guarding) 0f else 1f, moving(tween(450)), label = "crowd")
@@ -177,7 +191,9 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             guardOn = settings.guardOn,
             status = status,
             chats = people.count { it.enabled },
-            onGuard = { on -> scope.launch { graph.repository.updateSettings { it.copy(guardOn = on) } } },
+            onGuard = { on -> scope.launch { graph.repository.updateSettings { it.guard(on) } } },
+            backAt = settings.guardBackAt,
+            onBackAt = { at -> scope.launch { graph.repository.updateSettings { if (it.guardOn) it else it.guard(false, at) } } },
             onFix = { go(Routes.SETUP) },
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
@@ -196,6 +212,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                         if (!settings.pulledOne) scope.launch { graph.repository.updateSettings { it.copy(pulledOne = true) } }
                     },
                     onPlug = { plug(c, it) },
+                    later = if (!c.enabled && (c.id == unplugged || c.backAt != null)) { { at -> plug(c, false, at) } } else null,
+                    onAnswer = if (message != null && !message.read && message.chat in answerable) { { answer(message) } } else null,
                     onEdit = { go(Routes.editor(c.id)) },
                     onOpen = {
                         if (message != null) {
@@ -239,7 +257,8 @@ private fun rememberNudge(message: StoredMessage?, pulse: Pulse): Animatable<Flo
         val first = seen == null
         seen = newest
         if (first || still) return@LaunchedEffect
-        message?.contactId?.let { launch { pulse.send(it) } }
+        message?.contactId?.let { launch { pulse.send(it, up = message.mine) } }
+        if (message?.mine == true) return@LaunchedEffect
         sway.snapTo(7f)
         sway.animateTo(0f, spring(0.25f, 220f))
     }
@@ -248,7 +267,7 @@ private fun rememberNudge(message: StoredMessage?, pulse: Pulse): Animatable<Flo
 
 /** The sentence and the switch, in the same place whatever they say. The cords pass over the top of them and down the right. */
 @Composable
-private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit, hint: String?) {
+private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: (Boolean) -> Unit, onFix: () -> Unit, hint: String?, backAt: Long?, onBackAt: (Long?) -> Unit) {
     val broken = guardOn && !status.guards
     Column(Modifier.fillMaxWidth().padding(top = 86.dp, bottom = 12.dp).then(Clear)) {
         Text(
@@ -265,7 +284,8 @@ private fun Header(guardOn: Boolean, status: AccessStatus, chats: Int, onGuard: 
             PlateButton("Fix", Modifier.padding(top = 12.dp), onClick = onFix)
         } else {
             GuardLever(guardOn, onGuard, Modifier.padding(top = 16.dp))
-            if (hint != null) Note(hint, Modifier.padding(top = 10.dp))
+            if (!guardOn) Later(backAt, "Off", Modifier.padding(top = 4.dp), onBackAt)
+            else if (hint != null) Note(hint, Modifier.padding(top = 10.dp))
         }
     }
 }
@@ -312,7 +332,7 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
  * 4 dp from name to message and 28 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
-private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, onEdit: () -> Unit, onOpen: () -> Unit) {
+private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
@@ -325,7 +345,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val under = large || !fitsBeside(c.name, time, headline, room)
     // The description stands in for everything inside, so what else is there to see is said as the state.
     val state = when {
-        !c.enabled -> "Switched off"
+        !c.enabled -> c.backAt?.let { "Switched off until ${clock(it)}" } ?: "Switched off"
         open == null -> "No messages yet"
         under -> null
         else -> time
@@ -346,18 +366,19 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
             Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
         if (open == null) {
-            Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = 20.dp).then(Clear))
+            if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 20.dp else 0.dp).then(Clear))
+            if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 6.dp else 0.dp).then(Clear), later)
         } else {
             Column(
                 Modifier
                     .fillMaxWidth()
                     .pressable(label = "Open chat", onClick = onOpen)
                     .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                    .padding(bottom = 20.dp)
+                    .padding(bottom = if (onAnswer == null) 20.dp else 0.dp)
                     .then(Clear),
             ) {
                 Text(
-                    if (open.groupName != null) "${open.senderName}: ${open.text}" else open.text,
+                    open.line,
                     style = if (unread) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     color = if (unread) board.ink else board.sub,
                     maxLines = if (unread) 3 else 2,
@@ -365,6 +386,12 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
                 )
                 if (under) Time(time, Modifier.padding(top = 4.dp), strong = unread)
             }
+            if (onAnswer != null) PlateButton(
+                "Reply",
+                Modifier.padding(start = Side - TextReach, bottom = 6.dp).semantics { contentDescription = answerTo(open, c.name) },
+                ButtonTone.TEXT,
+                onClick = onAnswer,
+            )
         }
     }
 }

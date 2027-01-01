@@ -12,6 +12,7 @@ import com.anuj.notifguard.core.DefaultGuardEngine
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
@@ -64,6 +65,7 @@ class Rig(
     val opened = mutableListOf<String>()
     val links = mutableListOf<String?>()
     var opens = Opened.ACTION
+    val replies = Replies()
     var locked = false
     /** What the lock screen says: how many, or null. */
     var onLock: Int? = null
@@ -110,6 +112,10 @@ class Rig(
             links += link
             return opens
         }
+
+        override val answerable = replies.answerable
+        override fun heard(key: String, postTime: Long, chat: Chat) = replies.heard(key, postTime, chat)
+        override fun reply(chat: Chat, text: String) = false
     }
 
     /** A new processor and engine remember nothing, like a restarted app process. */

@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.core.TextCleaner
+import com.anuj.notifguard.ui.Routes
+import com.anuj.notifguard.data.SeenSender
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -170,10 +173,11 @@ private fun OnPaper(content: @Composable () -> Unit) = CompositionLocalProvider(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun QuietScreen(graph: AppGraph, back: () -> Unit) {
+fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val stored by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
     val cleared = viewModel { ClearedQuiet() }
+    val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(emptyList())
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     // The apps sent to the shade from here, which go on saying so.
     var moved by rememberSaveable { mutableStateOf(emptySet<String>()) }
@@ -196,7 +200,8 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
         // Without this, closing rows from under the finger would throw the page somewhere else.
         if (first > at + 1 || (openAt in 0 until at && first > openAt + 1)) list.requestScrollToItem(at + 1)
         openApp = if (app == openApp) "" else app
-        openChat = ""
+        // With only one chat in it there is nothing to choose.
+        openChat = apps[at].chats.singleOrNull()?.takeIf { openApp == app }?.let { "$app/${it.title}" }.orEmpty()
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -254,11 +259,17 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
                         if (all) items(chat.messages.drop(1), key = { "$key#${it.id}" }) {
                             OnPaper { Earlier(it, moved().lifted()) }
                         }
+                        val sender = if (all) seen.of(key, chat) else null
+                        if (sender != null) item(key = "$id/let") {
+                            OnPaper {
+                                LetThrough(sender, contacts.any { c -> c.enabled && sender.handles.any { it in c.handles } }, moved().lifted()) { go(Routes.editorWith(sender.id)) }
+                            }
+                        }
                     }
                     item(key = "$key/end") {
                         // The card ends 20 dp under its last line. A chat's head brings 8 of that itself, earlier messages none.
                         val last = app.chats.last()
-                        val own = if (openChat == "$key/${last.title}" && last.messages.size > 1) 0.dp else 8.dp
+                        val own = if (openChat == "$key/${last.title}" && (last.messages.size > 1 || seen.of(key, last) != null)) 0.dp else 8.dp
                         val way = settings.way(key)
                         OnPaper {
                             Column(moved().fillMaxWidth().overlapped().liftedFoot().padding(horizontal = Side)) {
@@ -547,6 +558,20 @@ private fun Earlier(m: StoredMessage, modifier: Modifier) {
             if (large) Time(stamp(m.time), Modifier.padding(top = 4.dp))
         }
         if (!large) Time(stamp(m.time), Modifier.padding(start = 12.dp).alignByBaseline())
+    }
+}
+
+/** Whoever wrote this chat, as the editor can link them. A shop or an app that only posts news is not among them. */
+private fun List<SeenSender>.of(app: String, chat: QuietChat) = firstOrNull {
+    it.packageName == app && it.isGroup == (chat.messages.first().groupName != null) && TextCleaner.key(it.displayName) == TextCleaner.key(chat.title) && it.handles.isNotEmpty()
+}
+
+/** Under an open chat: the way out of the box for good. */
+@Composable
+private fun LetThrough(sender: SeenSender, already: Boolean, modifier: Modifier, go: () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
+        if (already) Note(if (sender.isGroup) "This group can reach you now" else "They can reach you now", Modifier.padding(vertical = 8.dp))
+        else PlateButton(if (sender.isGroup) "Let this group reach you" else "Let them reach you", tone = ButtonTone.FLAT, onClick = go)
     }
 }
 

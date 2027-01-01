@@ -127,7 +127,14 @@ data class Contact(
     val vibration: PingVibration = PingVibration.DOUBLE,
     val privateStyle: PrivateStyle = PrivateStyle.AFTERGLOW,
     val bannerStyle: BannerStyle = BannerStyle.MARBLE,
-)
+    /** Switched off only until then. */
+    val backAt: Long? = null,
+) {
+    fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
+
+    /** As it stands at [now]: back on once its time has come. */
+    fun at(now: Long): Contact = if (!enabled && backAt != null && now >= backAt) switched(true) else this
+}
 
 @Serializable enum class OthersMode { SILENCE, TUCK_AWAY }
 
@@ -157,7 +164,14 @@ data class GuardSettings(
     /** He has pulled a plug by hand on Home, and in Settings, so nothing there needs to tell him that he can. */
     val pulledOne: Boolean = false,
     val pulledRest: Boolean = false,
+    /** The guard is off only until then. */
+    val guardBackAt: Long? = null,
 ) {
+    fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
+
+    /** As they stand at [now]: see [Contact.at]. */
+    fun at(now: Long): GuardSettings = if (!guardOn && guardBackAt != null && now >= guardBackAt) guard(true) else this
+
     fun way(packageName: String): AppWay = when {
         packageName in allowedPackages -> AppWay.SOUND
         mode(packageName) == OthersMode.TUCK_AWAY -> AppWay.QUIET

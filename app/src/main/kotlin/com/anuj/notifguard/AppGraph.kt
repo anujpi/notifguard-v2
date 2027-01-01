@@ -3,8 +3,12 @@ package com.anuj.notifguard
 import android.graphics.Bitmap
 import android.content.Intent
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.overlay.BannerPresenter
+import kotlinx.coroutines.flow.StateFlow
 
 /** Everything the UI and the service share. One instance, owned by GuardApp. */
 interface AppGraph {
@@ -56,6 +60,24 @@ interface ChatOpener {
      * and failing that the app is opened. Returns which of these it was.
      */
     fun open(notificationKey: String, packageName: String, link: String? = null): Opened
+
+    /** The chats that can be answered from here, which needs the answer their app itself offered on its notification. */
+    val answerable: StateFlow<Set<Chat>>
+
+    /** The notification [key], as posted at [postTime], was about [chat]. */
+    fun heard(key: String, postTime: Long, chat: Chat)
+
+    /** Hands [text] to the app to send. False if it would not take it, and then it is no longer [answerable]. */
+    fun reply(chat: Chat, text: String): Boolean
+}
+
+/** Answers [to], and keeps what was said beside it. */
+suspend fun AppGraph.answer(to: StoredMessage, text: String): Boolean {
+    val chat = to.chat ?: return false
+    if (!chats.reply(chat, text)) return false
+    repository.addMessages(listOf(to.copy(id = 0, senderName = "You", text = text, time = System.currentTimeMillis(), read = true, mine = true)))
+    repository.markRead(to.box, to.contactId, to.packageName)
+    return true
 }
 
 /** [said] goes into the debug log, so it names nobody. */

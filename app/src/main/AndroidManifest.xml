@@ -38,6 +38,8 @@
             </intent-filter>
         </activity>
 
+        <receiver android:name=".service.BackOn" android:exported="false" />
+
         <service
             android:name=".service.GuardListenerService"
             android:exported="true"

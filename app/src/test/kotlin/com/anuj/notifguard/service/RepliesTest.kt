@@ -1,0 +1,92 @@
+package com.anuj.notifguard.service
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Looper
+import androidx.test.core.app.ApplicationProvider
+import com.anuj.notifguard.data.Chat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+@RunWith(RobolectricTestRunner::class)
+class RepliesTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val rahul = Chat(1, "com.whatsapp", null)
+    private val aman = Chat(2, "com.whatsapp", null)
+    private val got = mutableListOf<String>()
+
+    private fun action(name: String, typed: Boolean = true, semantic: Int = Notification.Action.SEMANTIC_ACTION_REPLY): Notification.Action {
+        val intent = PendingIntent.getBroadcast(context, name.hashCode(), Intent("reply.$name").setPackage(context.packageName), PendingIntent.FLAG_MUTABLE)
+        @Suppress("DEPRECATION")
+        return Notification.Action.Builder(0, name, intent).setSemanticAction(semantic)
+            .apply { if (typed) addRemoteInput(RemoteInput.Builder("words").build()) }.build()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun listen(name: String) = context.registerReceiver(
+        object : BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent) {
+                got += "$name: ${RemoteInput.getResultsFromIntent(intent)?.getCharSequence("words")}"
+            }
+        },
+        IntentFilter("reply.$name"), Context.RECEIVER_EXPORTED,
+    )
+
+    @Suppress("DEPRECATION")
+    private fun notification(vararg actions: Notification.Action) =
+        Notification.Builder(context, "c").apply { actions.forEach { addAction(it) } }.build()
+
+    @Test fun `only an action that takes words is a reply`() {
+        val reply = action("rahul")
+        assertSame(reply.title, replyAction(notification(action("read", typed = false, semantic = Notification.Action.SEMANTIC_ACTION_MARK_AS_READ), reply))?.title)
+        assertNull(replyAction(notification(action("read", typed = false))))
+        assertNull(replyAction(notification()))
+        // Which of two unnamed ones it is can't be told.
+        assertNull(replyAction(notification(action("a", semantic = 0), action("b", semantic = 0))))
+    }
+
+    @Test fun `the words reach the chat they were written in`() {
+        listen("rahul")
+        listen("aman")
+        val replies = Replies()
+        replies.offer("k", 1, action("rahul"))
+        replies.heard("k", 1, rahul)
+        // The app uses the same notification for somebody else.
+        replies.offer("k", 2, action("aman"))
+        replies.heard("k", 2, aman)
+        assertEquals(setOf(rahul, aman), replies.answerable.value)
+        assertTrue(replies.send(context, rahul, "on my way"))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("rahul: on my way"), got)
+    }
+
+    @Test fun `a notification replaced before it was judged lends nobody its answer`() {
+        val replies = Replies()
+        replies.offer("k", 2, action("aman"))
+        replies.heard("k", 1, rahul)
+        assertEquals(emptySet<Chat>(), replies.answerable.value)
+        assertFalse(replies.send(context, rahul, "hello"))
+    }
+
+    @Test fun `once the app has taken it back there is nothing to answer with`() {
+        val replies = Replies()
+        val gone = action("rahul")
+        replies.offer("k", 1, gone)
+        replies.heard("k", 1, rahul)
+        gone.actionIntent.cancel()
+        assertFalse(replies.send(context, rahul, "hello"))
+        assertEquals(emptySet<Chat>(), replies.answerable.value)
+    }
+}

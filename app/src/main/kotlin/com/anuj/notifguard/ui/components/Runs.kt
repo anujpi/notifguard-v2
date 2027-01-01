@@ -222,7 +222,8 @@ fun Modifier.patch(
                 // Brightest at its head. The longer pieces lie over the shorter ones, so there is no seam.
                 for (k in 1..10) {
                     lit.rewind()
-                    if (measure.getSegment(tail + (head - tail) * (k - 1) / 10f, head, lit, true)) drawPath(lit, Color.White, alpha = 0.17f, style = light)
+                    val end = tail + (head - tail) * (k - 1) / 10f
+                    if (if (pulse!!.up) measure.getSegment(whole - head, whole - end, lit, true) else measure.getSegment(end, head, lit, true)) drawPath(lit, Color.White, alpha = 0.17f, style = light)
                 }
             }
             drawPlug(seat, c.colors, unit, degrees, seated)
@@ -242,8 +243,13 @@ class Pulse {
     private val run = Animatable(1f)
     internal val at get() = run.value
 
-    suspend fun send(id: Long) {
+    /** From the plug to the camera, for what he sends himself. */
+    internal var up = false
+        private set
+
+    suspend fun send(id: Long, up: Boolean = false) {
         this.id = id
+        this.up = up
         run.snapTo(0f)
         run.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
     }

@@ -1,6 +1,7 @@
 package com.anuj.notifguard.service
 
 import android.app.ActivityOptions
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -10,6 +11,7 @@ import com.anuj.notifguard.ChatOpener
 import com.anuj.notifguard.Opened
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.core.HandleType
 
 /** Keeps the tap action of recent notifications, so a chat can be opened after its notification is gone. */
@@ -21,6 +23,12 @@ class ActionStore(private val context: Context) : ChatOpener {
     fun remember(key: String, intent: PendingIntent?) {
         if (intent != null) synchronized(intents) { intents[key] = intent }
     }
+
+    private val replies = Replies()
+    override val answerable get() = replies.answerable
+    override fun heard(key: String, postTime: Long, chat: Chat) = replies.heard(key, postTime, chat)
+    override fun reply(chat: Chat, text: String) = replies.send(context, chat, text)
+    fun offer(key: String, postTime: Long, notification: Notification) = replies.offer(key, postTime, replyAction(notification))
 
     // Sent at once, on the caller's thread: a tap waits for nothing.
     override fun open(notificationKey: String, packageName: String, link: String?): Opened {

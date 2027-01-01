@@ -1,5 +1,7 @@
 package com.anuj.notifguard.service
 
+import kotlinx.coroutines.flow.first
+import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.RawMessage
 import com.anuj.notifguard.core.RawPerson
@@ -729,5 +731,38 @@ class PipelineTest {
         slow.countDown()
         repeat(200) { if (rig.pinged.size < 2) Thread.sleep(10) }
         assertEquals(listOf("Mum", "Roomie"), rig.pinged.toList())
+    }
+
+    @Test
+    fun `off for a while ends on time, even for the message that comes first`() {
+        val now = System.currentTimeMillis()
+        val rig = Rig(RAHUL.switched(false, now - 1_000), COLLEGE.switched(false, now + 600_000), settings = { it.guard(false, now - 1_000) })
+        rig.post(Fake.dm("Rahul", "back?"))
+        rig.post(Fake.whatsAppGroup("CSE B 2027", "Aman", "lab moved"))
+        assertEquals(listOf("Rahul"), rig.pinged)
+        runBlocking { rig.repository.plugBack(now) }
+        assertTrue(rig.repository.settings.value.guardOn)
+        assertNull(rig.repository.settings.value.guardBackAt)
+        assertEquals(listOf(true, false), rig.repository.contacts.value.map { it.enabled })
+        assertEquals(now + 600_000, runBlocking { rig.repository.nextBack().first() })
+    }
+
+    @Test
+    fun `an answer is filed under the chat its message is filed under`() {
+        val rig = rig()
+        fun post(sbn: android.service.notification.StatusBarNotification) {
+            val intent = android.app.PendingIntent.getBroadcast(rig.context, 0, android.content.Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
+            val action = android.app.Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Reply", intent)
+                .addRemoteInput(android.app.RemoteInput.Builder("t").build()).build()
+            rig.replies.offer(sbn.key, RawExtractor.extract(sbn).postTime, action)
+            rig.post(sbn)
+        }
+        post(Fake.dm("Rahul", "coming?"))
+        post(Fake.whatsAppGroup("CSE B 2027", "Aman", "lab moved to 3pm"))
+        post(Fake.dm("Stranger", "hi"))
+        post(Fake.dm("Priya", "call me"))
+        val filed = (rig.box(Box.INBOX) + rig.box(Box.VAULT)).mapNotNull { it.chat }.toSet()
+        assertEquals(3, filed.size)
+        assertEquals(filed, rig.replies.answerable.value)
     }
 }

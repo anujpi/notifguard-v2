@@ -17,6 +17,7 @@ import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.DebugEntry
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.GuardRepository
@@ -118,6 +119,10 @@ class FakeGraph : AppGraph {
     val shown = mutableListOf<Banner>()
     val pinged = mutableListOf<Contact>()
     val opened = mutableListOf<String>()
+    val answerable = MutableStateFlow(emptySet<Chat>())
+    val replied = mutableListOf<Pair<Chat, String>>()
+    /** Whether a chat app accepts an answer. */
+    var takes = true
     override val banners = object : BannerPresenter {
         override val canDraw = true
         override fun show(banner: Banner) {
@@ -129,6 +134,12 @@ class FakeGraph : AppGraph {
         override fun open(notificationKey: String, packageName: String, link: String?): Opened {
             opened += notificationKey
             return Opened.ACTION
+        }
+        override val answerable = this@FakeGraph.answerable
+        override fun heard(key: String, postTime: Long, chat: Chat) = Unit
+        override fun reply(chat: Chat, text: String): Boolean {
+            if (takes) replied += chat to text else answerable.value -= chat
+            return takes
         }
     }
     override val pings = object : PingPlayer {

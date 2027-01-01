@@ -1,5 +1,9 @@
 package com.anuj.notifguard.ui
 
+import com.anuj.notifguard.data.keepTime
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.components.LocalAnswer
+import com.anuj.notifguard.ui.components.AnswerSheet
 import com.anuj.notifguard.ui.components.Camera
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
@@ -131,6 +135,9 @@ object Routes {
 
     /** A new person, starting from the recent chats of one app. */
     fun editorFrom(app: String) = "editor/0@$app"
+
+    /** A new person, with somebody who has written linked already. */
+    fun editorWith(seen: Long) = "editor/0+$seen"
     fun entry(id: Long) = "debug/$id"
 }
 
@@ -209,7 +216,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             isAppearanceLightNavigationBars = board.isLight
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    var answering by remember { mutableStateOf<StoredMessage?>(null) }
+    // Whether or not the guard itself is running to do it.
+    LaunchedEffect(graph) { graph.repository.keepTime() }
+    CompositionLocalProvider(LocalAnswer provides { answering = it }) { Box(Modifier.fillMaxSize()) {
         // A page is pulled in from the right, where the cords go, and let back out the same way.
         // Tabs lie side by side in the bar's order.
         NavHost(
@@ -246,15 +256,15 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
                 }
             }
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
-            screen(Routes.QUIET) { QuietScreen(graph, back) }
+            screen(Routes.QUIET) { QuietScreen(graph, back, nav::navigate) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
-            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.substringBefore('@')?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
         }
-    }
+    } }
 
     CompositionLocalProvider(LocalBoard provides board) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -273,6 +283,9 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         }
         val ring = animateFloatAsState(if (corded) 1f else 0f, moving(tween(200)), label = "ring")
         CameraSocket { ring.value }
+        Box(Modifier.fillMaxSize().clearOfSides()) {
+            AnswerSheet(graph, answering, people.firstOrNull { it.id == answering?.contactId }?.name.orEmpty()) { answering = null }
+        }
     }
 }
 

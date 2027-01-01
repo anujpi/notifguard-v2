@@ -27,6 +27,7 @@ import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
@@ -168,9 +169,10 @@ class GuardProcessor(
         (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
-        val contacts = repository.contacts.value
+        // Somebody's time to come back may have passed a moment ago.
+        val contacts = repository.contacts.value.map { it.at(arrived) }
         val raw = known(listOf(posted), contacts).single()
-        val settings = repository.settings.value
+        val settings = repository.settings.value.at(arrived)
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {
@@ -189,6 +191,7 @@ class GuardProcessor(
             null -> ""
         }
         val announced = clock()
+        chatOf(decision)?.let { chats.heard(raw.key, raw.postTime, it) }
         store(decision)
         remember(decision)
         learn(decision)
@@ -217,6 +220,18 @@ class GuardProcessor(
             val gone = if (hiding) hidden(raw, shade) else ""
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
             log(shown + unseen + gone + played)
+        }
+    }
+
+    /** Who an answer to this notification would reach. Filed just as its messages are, in [store]. */
+    private fun chatOf(decision: Decision): Chat? {
+        val parsed = decision.parsed
+        val contact = decision.contact?.takeIf { it.id != 0L } ?: return null
+        return when (parsed.kind) {
+            ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null)
+            // A group that doesn't say its name would pass for a chat with them alone.
+            ConversationKind.GROUP -> parsed.conversationName?.let { Chat(contact.id, parsed.raw.packageName, it) }
+            else -> null
         }
     }
 

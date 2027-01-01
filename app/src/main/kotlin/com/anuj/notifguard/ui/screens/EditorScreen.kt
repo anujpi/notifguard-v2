@@ -1,5 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
+import kotlinx.coroutines.flow.first
+import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.ui.components.labelled
 import com.anuj.notifguard.ui.components.Unlearned
 import androidx.compose.ui.text.input.ImeAction
@@ -199,15 +201,29 @@ fun firstGrapheme(text: String): String? {
 }
 
 @Composable
-fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePreview, back: () -> Unit, from: String? = null, deleted: () -> Unit) {
+fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePreview, back: () -> Unit, from: String? = null, seen: Long? = null, deleted: () -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val original = remember(id) { contacts.firstOrNull { it.id == id } ?: Contact(name = "", aura = nextAura(contacts)) }
     var draft by rememberSaveable(id, stateSaver = contactSaver) { mutableStateOf(original) }
+    // Comes with somebody linked, once.
+    var linking by rememberSaveable { mutableStateOf(seen) }
+    LaunchedEffect(Unit) {
+        val sender = linking?.let { wanted -> graph.repository.seenSenders().first().firstOrNull { it.id == wanted } }
+        linking = null
+        if (sender != null) draft = draft.linked(listOf(sender))
+    }
     val form: @Composable () -> Unit = {
         Form(graph, contacts, original, draft, { draft = it }, preview, back, from, deleted)
     }
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
+
+/** A group makes this a group; one is only offered where that leaves nothing behind. */
+private fun Contact.linked(senders: List<SeenSender>) = copy(
+    kind = if (senders.any { it.isGroup }) ContactKind.GROUP else kind,
+    handles = (handles + senders.flatMap { it.handles }).distinct(),
+    name = name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() },
+)
 
 /** The colour fewest people have, the first of them in [Aura]'s order. */
 internal fun nextAura(contacts: List<Contact>): Aura = Aura.entries.minBy { aura -> contacts.count { it.aura == aura } }
@@ -274,7 +290,7 @@ private fun Form(
                     // A new person has nothing to switch off yet, as with the switch at the bottom.
                     Header(
                         draft,
-                        onPlug = if (original.id == 0L) null else { on -> change(draft.copy(enabled = on)) },
+                        onPlug = if (original.id == 0L) null else { on -> change(draft.switched(on)) },
                     ) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
@@ -404,7 +420,7 @@ private fun Form(
                             if (private) "Keep them hidden" else "Can reach you",
                             if (private) "Switch off and their notifications show like anyone else's" else "Switch off to silence them for a while",
                             draft.enabled,
-                        ) { change(draft.copy(enabled = it)) }
+                        ) { change(draft.switched(it)) }
                         PlateButton("Delete", Modifier.padding(horizontal = Side).padding(top = 20.dp), ButtonTone.DANGER, glyph = Glyph.TRASH) { panel = Panel.DELETE }
                     }
                     Spacer(Modifier.height(32.dp))
@@ -430,10 +446,7 @@ private fun Form(
         }
 
         LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }, { panel = Panel.MANUAL }, from) { senders ->
-            val handles = (draft.handles + senders.flatMap { it.handles }).distinct()
-            // Ticking a group makes this a group; the sheet only offers one where that leaves nothing behind.
-            val kind = if (senders.any { it.isGroup }) ContactKind.GROUP else draft.kind
-            change(draft.copy(kind = kind, handles = handles, name = draft.name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() }))
+            change(draft.linked(senders))
             panel = Panel.NONE
         }
         ManualSheet(graph, panel == Panel.MANUAL, { panel = Panel.NONE }) {

@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.input.pointer.pointerInput
@@ -433,6 +436,9 @@ fun Field(
     placeholder: String,
     modifier: Modifier = Modifier,
     keyboard: KeyboardType = KeyboardType.Text,
+    lines: Int = 1,
+    /** The keyboard's own key sends it. */
+    onSend: (() -> Unit)? = null,
 ) {
     val board = LocalBoard.current
     val source = remember { MutableInteractionSource() }
@@ -441,11 +447,17 @@ fun Field(
         value,
         onChange,
         modifier.fillMaxWidth().labelled(placeholder, value),
-        singleLine = true,
+        singleLine = lines == 1,
+        maxLines = lines,
         interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
+        keyboardOptions = KeyboardOptions(
+            capitalization = if (onSend != null) KeyboardCapitalization.Sentences else KeyboardCapitalization.Unspecified,
+            keyboardType = keyboard,
+            imeAction = if (onSend != null) ImeAction.Send else ImeAction.Unspecified,
+        ),
+        keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }),
         decorationBox = { inner ->
             Box(
                 Modifier.background(board.low, PlateShape).border(2.dp, if (focused) board.ink else board.line, PlateShape)
