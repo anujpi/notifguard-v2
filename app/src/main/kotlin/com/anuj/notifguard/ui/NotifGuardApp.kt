@@ -97,6 +97,7 @@ import com.anuj.notifguard.ui.screens.EditorScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
 import com.anuj.notifguard.ui.screens.QuietScreen
+import com.anuj.notifguard.ui.screens.SearchScreen
 import com.anuj.notifguard.ui.screens.SettingsScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
@@ -124,6 +125,7 @@ object Routes {
     const val HOME = "home"
     const val INBOX = "inbox"
     const val QUIET = "quiet"
+    const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val SETUP = "setup"
     const val APPS = "apps"
@@ -257,6 +259,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             }
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
             screen(Routes.QUIET) { QuietScreen(graph, back, nav::navigate) }
+            screen(Routes.SEARCH) { SearchScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }

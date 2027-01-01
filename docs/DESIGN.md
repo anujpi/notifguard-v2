@@ -184,6 +184,12 @@ last has the lane nearest the words. Up to three people have a lane each; from f
 face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
 heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
 
+**Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
+don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, no faces. Every
+word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings: title and
+time, up to three lines in `sub` with the found words semibold in ink, then the app, and "Quiet box" if it is there. A late find
+brings its part of the message into view. Searching marks nothing read.
+
 **Editor.** What the guard needs is open; the rest is two closed lines.
 1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.

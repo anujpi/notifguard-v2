@@ -1,6 +1,10 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
+import com.anuj.notifguard.ui.components.Glyph
+import com.anuj.notifguard.ui.components.IconTap
 import androidx.compose.foundation.layout.offset
 import com.anuj.notifguard.ui.line
 import com.anuj.notifguard.data.chat
@@ -130,6 +134,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val edge = lanes.gutter
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answer = LocalAnswer.current
+    val held = discreet(quiet, contacts).size
     // Only the last word of each chat, and only if it isn't his.
     val last = remember(all) { all.distinctBy { Triple(it.contactId, it.packageName, it.groupName) }.map { it.id }.toSet() }
     val list = rememberLazyListState()
@@ -150,15 +155,20 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
         ) {
             item(key = "top") {
                 Column(Modifier.fillMaxWidth()) {
-                    Row(Modifier.fillMaxWidth().padding(start = edge, end = Side - TextReach, top = TitleTop)) {
-                        Text(
-                            "Inbox",
-                            Modifier.weight(1f).alignByBaseline().semantics { heading() },
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = LocalBoard.current.ink,
-                        )
-                        QuietLink(discreet(quiet, contacts).size, Modifier.alignByBaseline()) { go(Routes.QUIET) }
-                    }
+                    TitleRow(
+                        Modifier.padding(start = edge, end = Side - TextReach, top = TitleTop),
+                        title = {
+                            Text(
+                                "Inbox",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineLarge,
+                                color = LocalBoard.current.ink,
+                                maxLines = 1,
+                            )
+                        },
+                        search = { if (all.isNotEmpty() || held > 0) IconTap(Glyph.SEARCH, "Search messages") { go(Routes.SEARCH) } },
+                        link = { QuietLink(held) { go(Routes.QUIET) } },
+                    )
                     if (people.size > 1 && all.isNotEmpty()) LazyRow(
                         // Clipped at the text edge, so filters never slide across the cords.
                         Modifier.padding(start = edge, top = 4.dp).fadeSides({ filters.canScrollBackward }, { filters.canScrollForward }),
@@ -196,6 +206,33 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
 
 /** Puts the top of the title 56 dp down a phone with a 34 dp status bar. */
 private val TitleTop = 19.dp
+
+/**
+ * The title, search and the way to the Quiet box on one line, the two at the right. Where the three don't fit, the link
+ * goes under the title and search stays up with it.
+ */
+@Composable
+private fun TitleRow(modifier: Modifier, title: @Composable () -> Unit, search: @Composable () -> Unit, link: @Composable () -> Unit) {
+    Layout(listOf(title, search, link), modifier.fillMaxWidth()) { (titles, glyphs, links), constraints ->
+        val free = constraints.copy(minWidth = 0, minHeight = 0)
+        val name = titles.first().measure(free)
+        val glyph = glyphs.firstOrNull()?.measure(free)
+        val way = links.first().measure(free)
+        val width = constraints.maxWidth
+        val beside = name.width + (glyph?.width ?: 0) + way.width <= width
+        // Words share a baseline; the glyph is centred on the title's line, and doesn't move it.
+        val base = if (beside) maxOf(name[FirstBaseline], way[FirstBaseline]) else name[FirstBaseline]
+        val top = base - name[FirstBaseline]
+        val glyphTop = top + (name.height - (glyph?.height ?: 0)) / 2
+        val wayTop = if (beside) base - way[FirstBaseline] else maxOf(top + name.height, glyphTop + (glyph?.height ?: 0))
+        layout(width, maxOf(top + name.height, wayTop + way.height)) {
+            name.placeRelative(0, top)
+            glyph?.placeRelative(width - (if (beside) way.width else 0) - glyph.width, glyphTop)
+            // Under the title its words, not its touch area, start on the text edge.
+            way.placeRelative(if (beside) width - way.width else -TextReach.roundToPx(), wayTop)
+        }
+    }
+}
 
 /** The app each person usually writes from: the one most of their messages came through, the newest of them on a tie. */
 internal fun usualApps(messages: List<StoredMessage>): Map<Long?, String> =
