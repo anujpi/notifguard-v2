@@ -7,91 +7,99 @@ import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.theme.CordColors
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 private const val SECONDS = 1.5f
-private const val POINTS = 97
+private const val POINTS = 90
 private const val WIDTH = 9f
-private const val GAUGE_REST = 7.5f
 
-/** How far below the camera the tight cord lies. */
-private const val LINE = 46f
+/** How far below the camera the tight cord meets the right edge, at most. */
+private const val DROP = 72f
 
-private const val FIRST = 0.27f
-private const val SECOND = 0.52f
+/** When the far end gets there, is let go, and when the cord is home. */
+private const val STRUNG = 0.14f
+private const val LET_GO = 0.72f
+private const val HOME = 0.9f
 
-/** Where it comes to rest: hung over the camera, with one end longer than the other. In dp. */
-private const val REST_SPREAD = 15f
-private const val REST_SHORT = 40f
-private const val REST_LONG = 62f
+/** What is left hanging out of the camera. */
+private const val END = 50f
 
 internal class PluckScene(s: Stage) {
     val strand = Strand(POINTS)
     val stroke = CordStroke(WIDTH * s.dp)
-    val thin = CordStroke(GAUGE_REST * s.dp)
-    /** Past both edges, so the ends are out of sight while it is strung. */
-    val far = s.width / (2 * s.dp) + 24f
+    /** The far end, in dp from the camera: on the screen's right edge. */
+    val farX = s.width / (2 * s.dp) + 6f
+    val farY = minOf(DROP, farX * 0.37f)
 }
 
-/** A cord pulled tight across the top, plucked twice, then hung over the camera. */
+/** A cord shot to the right edge, plucked twice with both ends held, then let go. */
 internal fun DrawScope.drawPluck(progress: Float, s: Stage, colors: CordColors) {
     val scene = s.pluck
     val strand = scene.strand
-    val far = scene.far
-
-    // Strung: the slack snaps out and quivers once.
-    val pull = progress.span(0f, 0.15f, easeIn)
-    val quiver = (progress - 0.15f) * SECONDS
-    val slack = if (progress < 0.15f) 92f * (1 - pull) else -7f * exp(-quiver / 0.07f) * sin(quiver * 38f)
-
-    // Caught in the middle by the camera; the ends come in from both edges and swing to a stop.
-    val gather = progress.span(0.72f, 0.92f, easeInOut)
-    val since = (progress - 0.86f).coerceAtLeast(0f) * SECONDS
-    val swing = gather * 9f * sin(since * 26f) * exp(-since / 0.1f) * (1 - progress.span(0.95f, 1f))
-
-    for (i in 0 until POINTS) {
-        val u = i * 2f / (POINTS - 1) - 1f
-        val along = u * far
-        val hang = 1 - u * u
-        val flat = LINE + slack * hang + pluck(along, progress, FIRST, 52f) + pluck(along, progress, SECOND, -40f)
-        val reach = abs(u)
-        // Round over the top, then straight down.
-        val restX = REST_SPREAD * u / sqrt(u * u + 0.05f) + swing * reach * reach
-        val restY = (if (u < 0) REST_SHORT else REST_LONG) * (sqrt(reach * reach + 0.02f) - 0.14f)
-        val x = mix(along, restX, gather)
-        val y = mix(flat, restY, gather)
-        strand.x[i] = s.px(x)
-        strand.y[i] = s.py(y)
+    val length = hypot(scene.farX, scene.farY)
+    val straight = atan2(scene.farY, scene.farX)
+    if (progress <= 0f) return drawHole(s)
+    var loose = false
+    if (progress < LET_GO) {
+        // Shooting out with a belly in it, which is then pulled out tight.
+        val out = progress.span(0f, STRUNG, easeInOut)
+        val tight = (progress - STRUNG) * SECONDS
+        val slack = if (tight < 0f) 22f * (1 - out) + 5f else 5f * exp(-tight / 0.03f) * cos(tight * 60f)
+        val wave = standing(progress, 0.18f, 0.27f, 34f) + standing(progress, 0.43f, 0.52f, -29f)
+        val reach = if (progress < STRUNG) out else 1f
+        val nx = -sin(straight)
+        val ny = cos(straight)
+        for (i in 0 until POINTS) {
+            val u = i / (POINTS - 1f)
+            val arch = sin(u * PI.toFloat())
+            // The belly hangs straight down; the wave swings square to the cord.
+            val x = scene.farX * u * reach + nx * wave * arch
+            val y = scene.farY * u * reach + ny * wave * arch + slack * 4 * u * (1 - u)
+            strand.x[i] = s.px(x)
+            strand.y[i] = s.py(y)
+        }
+        loose = progress < STRUNG
+    } else {
+        // Reeled home with a wave running down to the free end, which is the whip.
+        val reel = progress.span(LET_GO, HOME)
+        val left = mix(length, END, 1 - (1 - reel).pow(2.2f))
+        val turn = reel.span(0f, 0.85f, easeInOut)
+        val since = (progress - HOME + 0.04f).coerceAtLeast(0f) * SECONDS
+        val swing = 0.42f * sin(since * 2 * PI.toFloat() / 0.28f) * exp(-since / 0.13f) * (1 - progress.span(0.96f, 1f))
+        val root = mix(straight, PI.toFloat() / 2, turn) + swing
+        val lag = 0.5f * sin(reel * PI.toFloat()) + swing * 0.8f
+        val whip = 0.9f * sin(reel * PI.toFloat())
+        // The little set the cord keeps once it hangs: out a touch, and back under.
+        val set = 0.34f * reel
+        val step = left / (POINTS - 1)
+        var x = 0f
+        var y = 0f
+        for (i in 0 until POINTS) {
+            strand.x[i] = s.px(x)
+            strand.y[i] = s.py(y)
+            val u = i / (POINTS - 1f)
+            val a = root - lag * u * u + whip * sin((u * 1.3f - reel) * 2 * PI.toFloat()) + set * sin(u * 2 * PI.toFloat())
+            x += cos(a) * step
+            y += sin(a) * step
+        }
+        loose = true
     }
-    val stroke = if (gather > 0.6f) scene.thin else scene.stroke
-    drawCord(strand.path(), colors, stroke, lift = 0f, halo = Color.White)
-    if (gather > 0f) {
-        val w = stroke.width
-        drawTip(strand.x[0], strand.y[0], strand.x[0] - strand.x[3], strand.y[0] - strand.y[3], w)
-        drawTip(strand.x[POINTS - 1], strand.y[POINTS - 1], strand.x[POINTS - 1] - strand.x[POINTS - 4], strand.y[POINTS - 1] - strand.y[POINTS - 4], w)
-    }
+    val w = scene.stroke.width
+    drawCord(strand.path(smooth = false), colors, scene.stroke, lift = 0f, halo = Color.White)
+    val last = POINTS - 1
+    if (loose) drawTip(strand.x[last], strand.y[last], strand.x[last] - strand.x[last - 3], strand.y[last] - strand.y[last - 3], w)
     drawHole(s)
 }
 
-/**
- * The cord's height at [x] from one pluck released at [at]: drawn aside to a point, then two
- * kinks running out to the edges while the middle rings and dies.
- */
-private fun pluck(x: Float, progress: Float, at: Float, depth: Float): Float {
-    val held = progress.span(at - 0.1f, at - 0.015f, easeOut)
-    if (held <= 0f) return 0f
-    // Sharp where it is held, rounder once it is running.
-    fun point(u: Float, sharp: Float = 1.35f) = exp(-(abs(u) / 44f).pow(sharp))
-    if (progress <= at) return depth * held * point(x)
+/** How far the middle of the tight cord is aside: drawn there by [at], let go, ringing and dying. */
+private fun standing(progress: Float, from: Float, at: Float, depth: Float): Float {
+    if (progress <= from) return 0f
+    if (progress <= at) return depth * progress.span(from, at, easeOut)
     val t = (progress - at) * SECONDS
-    val run = 760f * t
-    // Each half keeps most of its height as it goes, so it is still there to see at the edge.
-    val out = 0.72f * exp(-t / 0.45f) * (point(x - run, 1.8f) + point(x + run, 1.8f))
-    val ring = -0.62f * exp(-(x / 58f).pow(2)) * cos(t * 2 * PI.toFloat() / 0.13f - 2.2f) * exp(-t / 0.09f)
-    val blend = (t / 0.035f).coerceAtMost(1f)
-    return depth * mix(point(x), out + ring * blend, blend)
+    return depth * cos(t * 2 * PI.toFloat() / 0.095f) * exp(-t / 0.2f) * (1 - abs(progress - at).span(0.2f, 0.26f))
 }

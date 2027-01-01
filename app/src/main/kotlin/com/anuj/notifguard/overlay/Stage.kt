@@ -23,7 +23,7 @@ class Stage(
     val holeRadius: Float,
     /** Bottom of the status bar; nothing touchable can sit above it. */
     val statusBar: Float,
-    /** Outline of the private person's symbol, see [sampleSymbol]; null ties the plain loop. */
+    /** The line that draws the private person's symbol, see [sampleSymbol]; null ties the plain loop. */
     val shape: FloatArray? = null,
     /** False when there is no centred cut-out, so a socket is drawn for the cord to go into. */
     val camera: Boolean = true,
@@ -38,10 +38,10 @@ class Stage(
     internal val pluck by lazy { PluckScene(this) }
     internal val draw by lazy { DrawScene(this) }
 
-    /** Works out the geometry for [style] ahead of the first frame. */
-    internal fun prepare(style: PrivateStyle) {
+    /** Works out the geometry for [style] ahead of the first frame. Call it off the main thread. */
+    fun prepare(style: PrivateStyle) {
         when (style) {
-            PrivateStyle.AFTERGLOW -> plugIn
+            PrivateStyle.AFTERGLOW -> plugIn.prepare()
             PrivateStyle.HEARTBEAT -> pluck
             PrivateStyle.STARDUST -> draw
         }
@@ -54,9 +54,9 @@ class Stage(
     internal fun py(y: Float) = holeY + y * dp
 
     companion object {
-        /** A 384 dp wide phone scaled into [width] pixels. */
-        fun preview(width: Float, shape: FloatArray? = null): Stage {
-            val dp = width / 384f
+        /** [across] dp of a phone's top, its camera in the middle, scaled into [width] pixels. */
+        fun preview(width: Float, shape: FloatArray? = null, across: Float = 384f): Stage {
+            val dp = width / across
             return Stage(width, dp, width / 2, 17 * dp, 6 * dp, 34 * dp, shape)
         }
     }
@@ -80,8 +80,8 @@ internal class Strand(val size: Int) {
     val y = FloatArray(size)
     private val path = Path()
 
-    /** A smooth line through the points from [from] to [to]; both may fall between two points. */
-    fun path(from: Float = 0f, to: Float = size - 1f): Path {
+    /** A line through the points from [from] to [to]; both may fall between two points. */
+    fun path(from: Float = 0f, to: Float = size - 1f, smooth: Boolean = true): Path {
         path.rewind()
         val a = from.coerceIn(0f, size - 1f)
         val b = to.coerceIn(a, size - 1f)
@@ -90,7 +90,8 @@ internal class Strand(val size: Int) {
         path.moveTo(at(x, a), at(y, a))
         // A curve through every point (Catmull-Rom), so no corner shows between them.
         for (i in first until last) {
-            if (i < a) {
+            // Points close enough to need no curve, where corners must stay corners.
+            if (i < a || !smooth) {
                 path.lineTo(x[i + 1], y[i + 1])
                 continue
             }

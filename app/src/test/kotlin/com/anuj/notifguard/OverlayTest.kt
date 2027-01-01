@@ -265,6 +265,21 @@ class OverlayWindowTest {
         assertEquals(0, views().size)
     }
 
+    /** Status bar 24 dp and no cut-out here: camera at 12 dp, 9 dp socket, 10 dp gap, then plate and swing. */
+    @Test
+    fun theBannerWindowHugsItsPlate() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.show(person(1))
+        repeat(40) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+        val view = views().single().first
+        val density = context.resources.displayMetrics.density
+        val height = view.measuredHeight / density
+        println("WINDOW person=$height width=${view.measuredWidth / density}")
+        val plate = 78f
+        val swing = (view.measuredWidth / density - 20) / 2 * 0.0524f
+        assertTrue("$height", height >= 31 + plate + swing && height <= 31 + plate + swing + 5)
+    }
+
     @Test
     fun screenOffRemovesEverything() {
         ShadowSettings.setCanDrawOverlays(true)

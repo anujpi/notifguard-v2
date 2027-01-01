@@ -13,6 +13,7 @@ import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.overlay.drawPrivate
+import com.anuj.notifguard.overlay.lit
 import com.anuj.notifguard.overlay.sampleSymbol
 import com.anuj.notifguard.ui.theme.cord
 import org.junit.Test
@@ -38,6 +39,44 @@ class PrivateFilmstripTest {
     @Test fun drawMoon() = strips("draw-moon", PrivateStyle.STARDUST, Aura.GOLD, "\uD83C\uDF19")
     @Test fun drawFlower() = strips("draw-flower", PrivateStyle.STARDUST, Aura.ROSE, "\uD83C\uDF38")
 
+    @Test fun drawStar() = strips("draw-star", PrivateStyle.STARDUST, Aura.LIME, "\u2B50")
+
+    /** Every offered symbol and three typed ones, as they stay by the camera: at phone size and large. */
+    @Test fun drawRest() {
+        val offered = listOf("🌙", "⭐", "🔥", "⚽", "🎮", "🌸", "🍀", "🎓", "🏏", "🎧", "🐱")
+        val typed = listOf("🍎", "⚡", "🎸")
+        val symbols = offered + typed
+        for ((name, px, progress) in listOf(Triple("draw-rest", 3f, 1f), Triple("draw-large", 3f, 0.7f))) {
+            val w = if (progress == 1f) 100 else 220
+            val h = if (progress == 1f) 100 else 215
+            val cell = (w * px).toInt()
+            val tall = (h * px).toInt()
+            val sheet = Bitmap.createBitmap(cell * 7, tall * 4, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(sheet)
+            symbols.forEachIndexed { i, symbol ->
+                for (light in listOf(false, true)) {
+                    canvas.save()
+                    canvas.translate((i % 7) * cell.toFloat(), (i / 7 + if (light) 2 else 0) * tall.toFloat())
+                    canvas.clipRect(0, 0, cell, tall)
+                    canvas.drawColor(if (light) 0xFFFFFFFF.toInt() else 0xFF0E1114.toInt())
+                    val stage = Stage.preview(cell.toFloat(), sampleSymbol(symbol), w.toFloat())
+                    val layer = Bitmap.createBitmap(cell, tall, Bitmap.Config.ARGB_8888)
+                    CanvasDrawScope().draw(Density(px), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(cell.toFloat(), tall.toFloat())) {
+                        drawPrivate(PrivateStyle.STARDUST, progress, stage, Aura.ROSE.cord)
+                    }
+                    canvas.drawBitmap(layer, 0f, 0f, null)
+                    canvas.restore()
+                }
+            }
+            save(name, sheet)
+        }
+    }
+
+    private fun save(name: String, sheet: Bitmap) {
+        val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
     private fun strips(name: String, style: PrivateStyle, aura: Aura, symbol: String?) {
         for (light in listOf(false, true)) {
             val sheet = Bitmap.createBitmap(width * 4 + 18, height * 2 + 6, Bitmap.Config.ARGB_8888)
@@ -51,14 +90,14 @@ class PrivateFilmstripTest {
                 phone(canvas, light)
                 val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 CanvasDrawScope().draw(Density(scale), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(width.toFloat(), height.toFloat())) {
-                    drawPrivate(style, progress, stage, aura.cord)
+                    stage.prepare(style)
+                drawPrivate(style, progress, stage, aura.cord.lit(0.8f))
                 }
                 statusBar(canvas, light, stage)
                 canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })
                 canvas.restore()
             }
-            val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
-            File(dir, "$name-${if (light) "light" else "dark"}.png").outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            save("$name-${if (light) "light" else "dark"}", sheet)
         }
     }
 

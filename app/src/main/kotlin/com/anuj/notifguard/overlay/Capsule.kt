@@ -17,27 +17,36 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawCordShadow
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.theme.CordColors
 import com.anuj.notifguard.ui.theme.LocalBoard
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -47,9 +56,15 @@ internal typealias Drag = Animatable<Offset, AnimationVector2D>
 
 internal fun Drag() = Animatable(Offset.Zero, Offset.VectorConverter)
 
-/** Margin either side of the plate, and air between the status bar and its top. */
+/** Margin either side of the plate, and air between the camera and its top. */
 private val Edge = 10.dp
-private val Below = 18.dp
+private val Gap = 10.dp
+
+/** The widest it swings, about the camera. */
+private const val SWING = 3f
+
+/** The clear edge meant for other apps runs this far onto the plate, thinning away. */
+private val Taper = 7.dp
 
 /** The socket's centre from the plate's top left corner. */
 internal val SocketX = 36.dp
@@ -59,7 +74,16 @@ private val SocketRadius = 25.dp
 /** Where the text starts. */
 internal val TextStart = 74.dp
 
-private val Fall = 24.dp
+/** No further than the gap, or the plate would start over the camera and its cord over the words. */
+private val Fall = Gap
+
+/** Room under the plate for a lower corner to swing down into, and no more: it depends on the width. */
+private fun Modifier.swingRoom() = layout { measurable, constraints ->
+    val plate = measurable.measure(constraints)
+    // And the outer half of the rim.
+    val drop = ceil(plate.width / 2 * sin(SWING * PI.toFloat() / 180) + 1.dp.toPx()).toInt()
+    layout(plate.width, plate.height + drop) { plate.place(0, 0) }
+}
 
 /** How a hung plate is moving: the cord drops, the plate follows it and swings once from the camera. */
 internal class Hang(reduced: Boolean) {
@@ -67,7 +91,7 @@ internal class Hang(reduced: Boolean) {
     val cord = Animatable(if (reduced) 1f else 0f)
     /** How far above its place the plate is, in falls. */
     val lift = Animatable(if (reduced) 0f else 1f)
-    /** The swing, in parts of 3 degrees. */
+    /** The swing, in parts of [SWING]. */
     val swing = Animatable(0f)
     /** Nothing of the plate is drawn before this is 1, and then all of it. */
     val plate = Animatable(if (reduced) 1f else 0f)
@@ -132,8 +156,11 @@ internal fun HungPlate(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val board = LocalBoard.current
-    val top = with(LocalDensity.current) { stage.statusBar.toDp() } + Below
-    Box(modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = top, bottom = 14.dp)) {
+    val top = with(LocalDensity.current) {
+        // A socket drawn for want of a camera is wider than the spot it stands on.
+        (stage.holeY + if (stage.camera) stage.holeRadius else 9.dp.toPx()).toDp()
+    } + Gap
+    Box(modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = top).swingRoom()) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -144,7 +171,7 @@ internal fun HungPlate(
                     alpha = hang.fade.value
                     translationX = drag.value.x
                     translationY = drag.value.y - hang.lift.value * Fall.toPx() + hang.press.value * 3.dp.toPx()
-                    rotationZ = 3f * hang.swing.value.coerceIn(-1f, 1f)
+                    rotationZ = SWING * hang.swing.value.coerceIn(-1f, 1f)
                     transformOrigin = TransformOrigin(
                         (stage.holeX - Edge.toPx()) / size.width.coerceAtLeast(1f),
                         (stage.holeY - top.toPx()) / size.height.coerceAtLeast(1f),
@@ -156,8 +183,12 @@ internal fun HungPlate(
                     val radius = CornerRadius(10 * d)
                     val plate = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius)) }
                     val rim = Stroke(2 * d)
+                    val bare = SolidColor(Color.White)
+                    val taper = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), startY = -d, endY = Taper.toPx())
                     val cords = Path()
                     val stroke = CordStroke((if (group) 4.6f else 9f) * d)
+                    // As wide as the cord's own clear edge.
+                    val clear = Stroke(stroke.width * 1.34f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                     val socket = Offset(SocketX.toPx(), SocketY.toPx())
                     val holeX = stage.holeX - Edge.toPx()
                     val holeY = stage.holeY - top.toPx()
@@ -172,16 +203,17 @@ internal fun HungPlate(
                         } else {
                             cords.hangingCord(cx, cy, socket.x, socket.y, 0f, reach, d)
                         }
-                        drawCord(cords, colors, stroke, lift = 0f, halo = Color.White)
-                        if (hang.plate.value > 0f) {
+                        val hung = hang.plate.value > 0f
+                        if (hung) {
                             drawPath(plate, board.ground)
                             drawPath(plate, board.line, style = rim)
-                            // Again on the plate, without the white edge meant for other apps.
-                            clipPath(plate) { drawCord(cords, colors, stroke, lift = 0.6f) }
-                            drawSocket(socket, SocketRadius.toPx(), board.line)
-                            clipPath(plate) { drawCord(cords, colors, stroke, lift = 0f) }
-                            drawContent()
+                            clipPath(plate) { drawCordShadow(cords, stroke) }
                         }
+                        // One cord over rim and plate alike; only its clear edge, meant for other apps, thins away.
+                        drawPath(cords, if (hung) taper else bare, style = clear)
+                        if (hung) drawSocket(socket, SocketRadius.toPx(), board.line)
+                        drawCord(cords, colors, stroke, lift = 0f)
+                        if (hung) drawContent()
                         if (reach > 0f) {
                             if (stage.camera) drawCircle(Color.Black, stage.holeRadius, Offset(cx, cy)) else drawSocket(Offset(cx, cy), 9 * d, board.line)
                         }

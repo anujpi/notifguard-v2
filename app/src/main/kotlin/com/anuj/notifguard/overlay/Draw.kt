@@ -1,8 +1,5 @@
 package com.anuj.notifguard.overlay
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -13,21 +10,24 @@ import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.theme.CordColors
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 
 private const val SECONDS = 2.2f
-private const val POINTS = 220
+private const val POINTS = 420
 private const val DRAWN = 0.68f
 
-/** Where the drawing starts under the camera, how big it is drawn, and how small it is pulled. */
+/** Where the drawing starts under the camera and how big it is drawn. */
 private const val TOP = 34f
 private const val TALL = 150f
-private const val WIDE = 180f
-private const val SMALL_TOP = 25f
-private const val SMALL = 0.31f
+private const val HALF_WIDE = 96f
+/** And once pulled small: all of it inside the window that stays behind. */
+private const val SMALL_TOP = 18f
+private const val SMALL_TALL = 50f
+private const val SMALL_HALF_WIDE = 45f
 
 private const val WIDTH = 8.5f
 private const val SMALL_WIDTH = 4.6f
@@ -38,13 +38,23 @@ private val LOOP = floatArrayOf(
     0f, 0f, 0f, 22f, 3f, 46f, 14f, 72f, 36f, 98f, 55f, 122f, 55f, 148f, 36f, 167f, 6f, 173f,
     -28f, 167f, -50f, 149f, -53f, 125f, -38f, 106f, -10f, 96f, 22f, 97f, 50f, 106f, 70f, 123f, 80f, 148f, 80f, 170f,
 )
+private const val LOOP_SMALL = 0.33f
+private const val LOOP_SMALL_TOP = 22f
 
+/**
+ * The line the cord takes, worked out once: in dp from the camera, the neck down from it first,
+ * then the drawing under [TOP].
+ */
 internal class DrawScene(s: Stage) {
     val strand = Strand(POINTS)
-    val over = Strand(POINTS)
-    /** The line in dp from the camera. */
     private val x = FloatArray(POINTS)
     private val y = FloatArray(POINTS)
+    /** Points before this are the neck; the loop has none apart from itself. */
+    private var neck = 0
+    private var joinY = TOP
+    /** What the drawing shrinks to, and where its top then is. */
+    private var smallSize = LOOP_SMALL
+    private var smallTop = LOOP_SMALL_TOP
     /** Points either side of the place the line crosses itself, or -1. */
     var crossFrom = -1
         private set
@@ -56,57 +66,50 @@ internal class DrawScene(s: Stage) {
     init {
         val shape = s.shape
         if (shape == null) {
-            resample(spline(LOOP))
+            resample(spline(LOOP), 0, POINTS)
             findCrossing()
         } else {
-            outline(shape)
+            hang(shape)
         }
     }
 
-    private fun outline(shape: FloatArray) {
-        val n = shape.size / 2
-        var minX = 1f
-        var maxX = -1f
-        var minY = 1f
-        var maxY = -1f
-        for (i in 0 until n) {
-            minX = minOf(minX, shape[2 * i])
-            maxX = maxOf(maxX, shape[2 * i])
+    /** [shape] starts where the neck joins it; that point is put straight under the camera. */
+    private fun hang(shape: FloatArray) {
+        var minY = Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var half = 0f
+        for (i in 0 until shape.size / 2) {
             minY = minOf(minY, shape[2 * i + 1])
             maxY = maxOf(maxY, shape[2 * i + 1])
+            half = maxOf(half, abs(shape[2 * i] - shape[0]))
         }
-        val scale = minOf(TALL / (maxY - minY), WIDE / (maxX - minX))
-        // The outline's first point is its highest; it is hung straight under the camera.
-        val startX = shape[0]
-        val shift = ((minX + maxX) / 2 - startX) * scale
-        val line = ArrayList<Float>()
-        // The neck leaves the camera downwards and arrives running the way the outline sets off.
-        val startAt = -shift.coerceIn(-40f, 40f)
-        for (i in 0..16) {
-            val t = i / 16f
-            val u = 1 - t
-            line += 3 * u * t * t * (startAt - 18f) + t * t * t * startAt
-            line += 3 * u * u * t * TOP * 0.45f + 3 * u * t * t * (TOP - 8f) + t * t * t * TOP
+        val tall = (maxY - minY).coerceAtLeast(0.001f)
+        val scale = minOf(TALL / tall, HALF_WIDE / half)
+        smallSize = minOf(SMALL_TALL / tall, SMALL_HALF_WIDE / half) / scale
+        smallTop = SMALL_TOP
+        joinY = TOP + (shape[1] - minY) * scale
+        val line = FloatArray(shape.size) {
+            if (it % 2 == 0) (shape[it] - shape[0]) * scale else TOP + (shape[it] - minY) * scale
         }
-        for (i in 1..n) {
-            val k = i % n
-            line += startAt + (shape[2 * k] - startX) * scale
-            line += TOP + (shape[2 * k + 1] - minY) * scale
-        }
-        resample(line.toFloatArray())
+        var length = 0f
+        for (i in 1 until line.size / 2) length += hypot(line[2 * i] - line[2 * i - 2], line[2 * i + 1] - line[2 * i - 1])
+        neck = (POINTS * joinY / (joinY + length)).toInt().coerceIn(2, POINTS / 3)
+        for (i in 0 until neck) y[i] = joinY * i / neck
+        resample(line, neck, POINTS - neck)
     }
 
-    private fun resample(line: FloatArray) {
+    /** Spreads [count] points evenly along [line], from index [at]. */
+    private fun resample(line: FloatArray, at: Int, count: Int) {
         val n = line.size / 2
         val length = FloatArray(n)
         for (i in 1 until n) length[i] = length[i - 1] + hypot(line[2 * i] - line[2 * i - 2], line[2 * i + 1] - line[2 * i - 1])
         var k = 0
-        for (i in 0 until POINTS) {
-            val at = length[n - 1] * i / (POINTS - 1)
-            while (k < n - 2 && length[k + 1] < at) k++
-            val t = ((at - length[k]) / (length[k + 1] - length[k]).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
-            x[i] = mix(line[2 * k], line[2 * k + 2], t)
-            y[i] = mix(line[2 * k + 1], line[2 * k + 3], t)
+        for (i in 0 until count) {
+            val along = length[n - 1] * i / (count - 1)
+            while (k < n - 2 && length[k + 1] < along) k++
+            val t = ((along - length[k]) / (length[k + 1] - length[k]).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            x[at + i] = mix(line[2 * k], line[2 * k + 2], t)
+            y[at + i] = mix(line[2 * k + 1], line[2 * k + 3], t)
         }
     }
 
@@ -154,11 +157,16 @@ internal class DrawScene(s: Stage) {
         val swing = (0.15f * sin(since * 2 * PI.toFloat() / 0.24f) * exp(-since / 0.1f) * (1 - progress.span(0.96f, 1f)))
         val c = cos(swing)
         val n = sin(swing)
-        val size = mix(1f, SMALL, small)
-        val top = mix(TOP, SMALL_TOP, small)
+        val size = mix(1f, smallSize, small)
+        val top = mix(TOP, smallTop, small)
+        val join = top + (joinY - TOP) * size
         for (i in 0 until POINTS) {
             var px = x[i] * size
-            var py = if (y[i] < TOP) y[i] / TOP * top else top + (y[i] - TOP) * size
+            var py = when {
+                i < neck -> y[i] / joinY * join
+                y[i] < TOP -> y[i] / TOP * top
+                else -> top + (y[i] - TOP) * size
+            }
             val age = (head - i) / POINTS
             if (age in 0f..0.16f && small == 0f && progress < DRAWN + 0.05f) {
                 val loose = sin(age / 0.16f * PI.toFloat()) * 2.5f * (1 - progress.span(DRAWN - 0.06f, DRAWN + 0.04f))
@@ -181,7 +189,7 @@ internal fun DrawScope.drawDraw(progress: Float, s: Stage, colors: CordColors) {
     scene.layOut(s, progress, head)
     val gauge = (progress.span(0.72f, 0.9f, easeInOut) * (GAUGES - 1)).toInt()
     val stroke = scene.strokes[gauge]
-    drawCord(strand.path(0f, head), colors, stroke, lift = 0f, halo = Color.White)
+    drawCord(strand.path(0f, head, smooth = false), colors, stroke, lift = 0f, halo = Color.White)
     if (scene.crossFrom >= 0 && head > scene.crossFrom) drawOver(scene, head, colors, gauge)
     // A closed outline swallows its own end; the loop keeps a loose one.
     if (head < POINTS - 1 || s.shape == null) {
@@ -218,124 +226,3 @@ internal class Bridge(width: Float) {
     val shine = Stroke(width * 0.16f, cap = StrokeCap.Butt, join = StrokeJoin.Round)
 }
 
-private const val SIDE = 120
-
-/**
- * The outline of a symbol's biggest solid part as one smooth closed line, highest point first,
- * x,y pairs within a unit square around 0. Null when that would not look like anything.
- */
-fun sampleSymbol(symbol: String?): FloatArray? {
-    if (symbol.isNullOrBlank()) return null
-    val bitmap = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = SIDE * 0.72f; textAlign = Paint.Align.CENTER }
-    Canvas(bitmap).drawText(symbol, SIDE / 2f, SIDE / 2f - (paint.ascent() + paint.descent()) / 2, paint)
-    val pixels = IntArray(SIDE * SIDE).also { bitmap.getPixels(it, 0, SIDE, 0, 0, SIDE, SIDE) }
-    bitmap.recycle()
-    return traceOutline(BooleanArray(SIDE * SIDE) { (pixels[it] ushr 24) > 128 }, SIDE)
-}
-
-private fun traceOutline(solid: BooleanArray, side: Int): FloatArray? {
-    // The biggest connected part.
-    val part = IntArray(solid.size)
-    val queue = IntArray(solid.size)
-    var best = 0
-    var bestSize = 0
-    var total = 0
-    var parts = 0
-    for (seed in solid.indices) {
-        if (!solid[seed] || part[seed] != 0) continue
-        parts++
-        var read = 0
-        var write = 0
-        part[seed] = parts
-        queue[write++] = seed
-        while (read < write) {
-            val p = queue[read++]
-            val px = p % side
-            val py = p / side
-            for (dy in -1..1) for (dx in -1..1) {
-                val nx = px + dx
-                val ny = py + dy
-                if (nx !in 0 until side || ny !in 0 until side) continue
-                val q = ny * side + nx
-                if (solid[q] && part[q] == 0) {
-                    part[q] = parts
-                    queue[write++] = q
-                }
-            }
-        }
-        total += write
-        if (write > bestSize) {
-            bestSize = write
-            best = parts
-        }
-    }
-    // Too little, or scattered bits none of which is the picture.
-    if (bestSize < side * side / 25 || bestSize < total * 0.6f) return null
-
-    fun inside(x: Int, y: Int) = x in 0 until side && y in 0 until side && part[y * side + x] == best
-    val start = part.indexOfFirst { it == best }
-    val dx = intArrayOf(1, 1, 0, -1, -1, -1, 0, 1)
-    val dy = intArrayOf(0, 1, 1, 1, 0, -1, -1, -1)
-    var x = start % side
-    var y = start / side
-    var from = 4
-    val xs = ArrayList<Float>()
-    val ys = ArrayList<Float>()
-    // Walk the edge, always turning as far outwards as there is still shape.
-    var firstMove = -1
-    for (step in 0 until side * side) {
-        var move = -1
-        for (turn in 1..8) {
-            val d = (from + turn) % 8
-            if (inside(x + dx[d], y + dy[d])) {
-                move = d
-                break
-            }
-        }
-        if (move < 0) return null
-        if (x == start % side && y == start / side) {
-            if (firstMove < 0) firstMove = move else if (move == firstMove) break
-        }
-        xs += x.toFloat()
-        ys += y.toFloat()
-        x += dx[move]
-        y += dy[move]
-        from = (move + 4) % 8
-    }
-    val n = xs.size
-    if (n < 40) return null
-
-    // Even out the pixel steps, then keep an even run of points.
-    val reach = (n / 60).coerceIn(3, 7)
-    val sx = FloatArray(n)
-    val sy = FloatArray(n)
-    for (i in 0 until n) {
-        var wx = 0f
-        var wy = 0f
-        var w = 0f
-        for (k in -reach..reach) {
-            val g = exp(-(k * k) / (reach * reach * 0.5f))
-            val j = ((i + k) % n + n) % n
-            wx += xs[j] * g
-            wy += ys[j] * g
-            w += g
-        }
-        sx[i] = wx / w
-        sy[i] = wy / w
-    }
-    var perimeter = 0f
-    var top = 0
-    for (i in 0 until n) {
-        val j = (i + 1) % n
-        perimeter += hypot(sx[j] - sx[i], sy[j] - sy[i])
-        if (sy[i] < sy[top]) top = i
-    }
-    // A line this long for the area it holds is a scribble at any size.
-    if (perimeter * perimeter > bestSize * 90f) return null
-    val keep = 150
-    return FloatArray(keep * 2) { i ->
-        val j = (top + (i / 2) * n / keep) % n
-        ((if (i % 2 == 0) sx[j] else sy[j]) - side / 2f) / side
-    }
-}

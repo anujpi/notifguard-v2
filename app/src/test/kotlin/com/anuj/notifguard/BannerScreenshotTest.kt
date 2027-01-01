@@ -1,16 +1,20 @@
 package com.anuj.notifguard
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,9 +31,13 @@ import com.anuj.notifguard.overlay.CapsuleBanner
 import com.anuj.notifguard.overlay.PrivateAnimationPreview
 import com.anuj.notifguard.overlay.PrivateHandle
 import com.anuj.notifguard.overlay.Stage
+import com.anuj.notifguard.overlay.drawPrivate
+import com.anuj.notifguard.overlay.heldAlpha
+import com.anuj.notifguard.overlay.lit
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.GuardTheme
+import com.anuj.notifguard.ui.theme.cord
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,6 +78,8 @@ class BannerScreenshotTest {
 
     @Test fun personDark() = banner("banner-person", person, false, frames = listOf(64, 96, 128, 224, 352, 1500, 5064, 5250))
     @Test fun personLight() = banner("banner-person-light", person, true, count = 3)
+    @Test fun hindi() = banner("banner-hindi", Banner.Person(Contact(5, "अनुष्का शर्मा", aura = Aura.JADE), "WhatsApp", "कल की क्लास के नोट्स भेज दूँगी, चिंता मत करो। शुक्रिया!", {}), false)
+
     @Test fun groupDark() = banner("banner-group", group, false)
     @Test fun groupLight() = banner("banner-group-light", group, true)
 
@@ -95,8 +105,33 @@ class BannerScreenshotTest {
     @Test fun privateDark() = private("banner-private", false)
     @Test fun privateLight() = private("banner-private-light", true)
 
+    /** The animation's last frame, held as the system holds it, beside the first and last of what rests. */
     @Test
-    fun preview() {
+    fun handover() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            Screen(false) { stage ->
+                val held = LocalContext.current.heldAlpha()
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = held; translationX = -110.dp.toPx() }) {
+                    drawPrivate(PrivateStyle.AFTERGLOW, 1f, stage, Aura.ROSE.cord.lit(held))
+                }
+                Box(Modifier.offset(x = 110.dp)) { PrivateHandle(BannerQueue.Entry(1, secret, 1), stage, true, {}, {}) }
+            }
+        }
+        compose.mainClock.advanceTimeBy(32)
+        compose.onRoot().saveScreenshot("banner-handover-first")
+        compose.mainClock.advanceTimeBy(600)
+        compose.onRoot().saveScreenshot("banner-handover-risen")
+    }
+
+    @Test
+    fun preview() = preview("preview")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w340dp-h430dp-xxhdpi", fontScale = 1.5f)
+    fun previewNarrow() = preview("preview-narrow")
+
+    private fun preview(name: String) {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             GuardTheme {
@@ -105,9 +140,11 @@ class BannerScreenshotTest {
                 }
             }
         }
+        // The throw is worked out off the main thread, in real time.
+        Thread.sleep(1_500)
         compose.mainClock.advanceTimeBy(1500)
-        compose.onRoot().saveScreenshot("preview-running")
+        compose.onRoot().saveScreenshot("$name-running")
         compose.mainClock.advanceTimeBy(1500)
-        compose.onRoot().saveScreenshot("preview-resting")
+        compose.onRoot().saveScreenshot("$name-resting")
     }
 }

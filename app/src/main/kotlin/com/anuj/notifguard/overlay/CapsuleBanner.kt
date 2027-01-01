@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -161,6 +162,7 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean) {
                 .fillMaxWidth()
                 .padding(start = TextStart, end = 14.dp, top = 11.dp, bottom = 13.dp)
                 .animateContentSize(spring(0.8f, 380f)),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             val name: @Composable (Modifier) -> Unit = {
                 NameText(title, it, MaterialTheme.typography.titleLarge, maxLines = if (group != null) 2 else 1)
@@ -181,7 +183,7 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean) {
             // With large text there isn't room for both: the name gets the line to itself.
             if (LocalDensity.current.fontScale > 1.15f) {
                 name(Modifier.fillMaxWidth())
-                from(Modifier.padding(bottom = 2.dp))
+                from(Modifier)
             } else {
                 Row {
                     name(Modifier.weight(1f))
@@ -240,6 +242,6 @@ internal fun CountBadge(count: Int, loose: Boolean = false) {
             .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("$count", style = MaterialTheme.typography.titleMedium, color = if (loose) board.ink else board.onInk)
+        Text("$count", style = MaterialTheme.typography.bodySmall, color = if (loose) board.ink else board.onInk)
     }
 }

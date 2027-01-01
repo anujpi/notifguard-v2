@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
-import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -45,7 +44,7 @@ import kotlin.math.roundToInt
  * Banners as overlay windows over whatever is on screen.
  *
  * Touches must reach the app underneath everywhere but the banner, so a person or group banner is
- * one window only as tall as its plate and the cord above it. Her animation needs far more room, so
+ * one window only as tall as the cord, the plate and the few dp its corners swing down into. Her animation needs far more room, so
  * it gets its own untouchable window, held at the opacity Android 12+ still lets touches through
  * (InputManager.maximumObscuringOpacityForTouch) and removed as soon as it ends; only a small
  * window stays behind, round what the animation leaves, to be tapped.
@@ -117,9 +116,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
                 width = WindowManager.LayoutParams.MATCH_PARENT
                 height = stage.height.roundToInt()
                 flags = flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                if (Build.VERSION.SDK_INT >= 31) {
-                    alpha = context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch
-                }
+                alpha = context.heldAlpha()
             }
             val added = Window(params) {
                 if (!LocalReducedMotion.current) {

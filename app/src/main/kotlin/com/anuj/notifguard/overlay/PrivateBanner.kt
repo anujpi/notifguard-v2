@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,11 +24,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -44,29 +48,33 @@ import com.anuj.notifguard.ui.theme.CordColors
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.cord
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val WAITING_MILLIS = 7_000L
 private const val PEEK_MILLIS = 6_000L
+private const val SHADES = 9
 
 /** The full-width animation. It never takes touches; [onSettled] hands over to what rests, [onDone] removes it. */
 @Composable
 internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit) {
-    remember(stage, style) { stage.prepare(style) }
+    val context = LocalContext.current
+    val lit = remember(colors) { colors.lit(context.heldAlpha()) }
     val progress = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
     val settled by rememberUpdatedState(onSettled)
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) { stage.prepare(style) }
         progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
         settled()
-        fade.animateTo(0f, tween(280, delayMillis = 60))
+        // The resting piece is drawn at this strength; let it get on screen before this goes.
+        repeat(2) { withFrameNanos {} }
         done()
     }
-    Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
-        drawPrivate(style, progress.value, stage, colors)
-    }
+    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress.value, stage, lit) }
 }
 
 /**
@@ -94,6 +102,14 @@ internal fun PrivateHandle(
     var pressed by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     val rest = remember { Animatable(0f) }
+    // From the strength the animation was held at, up to full.
+    val rise = remember { Animatable(if (reduced) 1f else 0f) }
+    val context = LocalContext.current
+    val held = remember { context.heldAlpha() }
+    val shades = remember(colors) {
+        val lit = colors.lit(held)
+        Array(SHADES) { CordColors(lerp(lit.base, colors.base, it / (SHADES - 1f))) }
+    }
     val hang = remember { Hang(reduced) }
     val drag = remember { Drag() }
 
@@ -126,7 +142,13 @@ internal fun PrivateHandle(
 
     LaunchedEffect(settled) {
         if (!settled) return@LaunchedEffect
-        rest.animateTo(1f, tween(if (reduced) 500 else 140))
+        if (reduced) {
+            rest.animateTo(1f, tween(500))
+        } else {
+            rest.snapTo(1f)
+            launch { rise.animateTo(1f, tween(300, delayMillis = 32)) }
+            delay(140)
+        }
         if (banner.reveal == PrivateReveal.SHOW_MESSAGE) reveal()
     }
     LaunchedEffect(unfolded, pressed, entry) {
@@ -167,15 +189,17 @@ internal fun PrivateHandle(
             Box(Modifier.size(96.dp, with(density) { stage.restHeight.toDp() }).then(gestures)) {
                 Canvas(
                     Modifier.fillMaxSize().graphicsLayer {
-                        alpha = rest.value
+                        alpha = rest.value * mix(held, 1f, rise.value)
                         translationX = drag.value.x
                         translationY = drag.value.y + hang.press.value * 2.dp.toPx()
                     },
                 ) {
-                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(banner.contact.privateStyle, 1f, stage, colors) }
+                    val shade = shades[(rise.value * (SHADES - 1)).roundToInt()]
+                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(banner.contact.privateStyle, 1f, stage, shade) }
                 }
                 if (entry.count > 1 && settled) {
-                    Box(Modifier.align(Alignment.TopEnd).padding(top = with(density) { stage.statusBar.toDp() }, end = 2.dp)) { CountBadge(entry.count, loose = true) }
+                    // Below and beside what rests, which is widest higher up.
+                    Box(Modifier.align(Alignment.BottomEnd).padding(end = 2.dp)) { CountBadge(entry.count, loose = true) }
                 }
             }
         } else {
@@ -190,7 +214,10 @@ private fun PrivateContent(colors: CordColors, text: String, count: Int) {
     val face = 38.dp
     Box(Modifier.fillMaxWidth().heightIn(min = 78.dp), contentAlignment = Alignment.CenterStart) {
         Face(colors, null, face, Modifier.align(Alignment.TopStart).offset(x = SocketX - face / 2, y = SocketY - face / 2))
-        Column(Modifier.fillMaxWidth().padding(start = TextStart, end = 14.dp, top = 13.dp, bottom = 14.dp)) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = TextStart, end = 14.dp, top = 13.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             if (count > 1) Time("$count messages")
             Text(
                 text,
