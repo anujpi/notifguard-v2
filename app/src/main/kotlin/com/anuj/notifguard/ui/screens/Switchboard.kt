@@ -1,10 +1,17 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -19,10 +26,14 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -36,6 +47,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -58,6 +71,7 @@ import com.anuj.notifguard.ui.components.drawFace
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.Paint
 import com.anuj.notifguard.ui.theme.PlateShape
 import com.anuj.notifguard.ui.theme.Rubber
@@ -65,6 +79,10 @@ import com.anuj.notifguard.ui.theme.Steel
 import com.anuj.notifguard.ui.theme.SteelDark
 import com.anuj.notifguard.ui.theme.StrangerCord
 import com.anuj.notifguard.ui.theme.moving
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -105,11 +123,115 @@ private enum class Form { BESIDE, STACKED, LOW }
 private class Sockets(val first: Offset, val second: Offset, val form: Form) {
     /** The plug goes in from the left instead of from above. */
     val stacked = form != Form.BESIDE
+
+    /** Where everyone else stands. */
+    fun disc(width: Float, height: Float, dp: Float) = when (form) {
+        Form.BESIDE -> Offset(width / 2, DiscRadius * dp)
+        Form.STACKED -> Offset(StackDiscX * dp, DiscRadius * dp)
+        Form.LOW -> Offset(StackDiscX * dp, height / 2)
+    }
+
+    /** How far the cord lets the plug go: never so near the disc that it would have to double back. */
+    fun reach(to: Offset, width: Float, height: Float, dp: Float): Offset {
+        val tail = TAIL * PlugUnit * dp
+        val disc = disc(width, height, dp)
+        val left = when (form) {
+            Form.BESIDE -> 12 * dp
+            Form.STACKED -> LaneX * dp + tail + 8 * dp
+            Form.LOW -> disc.x + DiscRadius * dp + tail * 0.6f
+        }
+        val top = if (form == Form.LOW) 8 * dp else disc.y + DiscRadius * dp + (if (stacked) 20 * dp else tail * 0.6f)
+        return Offset(to.x.coerceIn(left, maxOf(left, width - 12 * dp)), to.y.coerceIn(top, maxOf(top, height - 12 * dp)))
+    }
+
+    /** Which place a plug let go at [at] falls into, 0 or 1, or null if it is over neither. */
+    fun under(at: Offset, width: Float, dp: Float): Int? = when {
+        (at - first).getDistance() < 44 * dp -> 0
+        (at - second).getDistance() < 44 * dp -> 1
+        form == Form.BESIDE -> if (at.y < first.y - SocketDrop * dp) null else if (at.x < width / 2) 0 else 1
+        at.x < first.x - StackSocketX * dp || at.y < first.y - StackSocketY * dp -> null
+        else -> if (at.y < second.y - (if (form == Form.LOW) LowSocketY else StackSocketY) * dp) 0 else 1
+    }
+}
+
+/** The plug while a finger has it, and until it has come to rest. */
+@Stable
+private class Hand(val scope: CoroutineScope) {
+    private val spot = Animatable(Offset.Zero, Offset.VectorConverter)
+    private var settling: Job? = null
+    var holds by mutableStateOf(false)
+        private set
+    val at get() = spot.value
+
+    fun take(from: Offset) {
+        settling?.cancel()
+        move(from)
+        holds = true
+    }
+
+    fun move(to: Offset) {
+        scope.launch { spot.snapTo(to) }
+    }
+
+    fun letGo(socket: Offset, still: Boolean) {
+        settling = scope.launch {
+            if (still) spot.snapTo(socket) else spot.animateTo(socket, spring(0.5f, 380f))
+            // The plate's own slide from one to the other has to be over, or the plug would be seen to jump back into it.
+            delay(260)
+            holds = false
+        }
+    }
+}
+
+@Composable
+private fun rememberHand(): Hand {
+    val scope = rememberCoroutineScope()
+    return remember { Hand(scope) }
+}
+
+/** The plug can be pulled out and pushed into the other socket. Let go over neither, it goes back into the one it came from. */
+@Composable
+private fun Modifier.pulled(hand: Hand, sockets: State<Sockets?>, selected: OthersMode, onSelect: (OthersMode) -> Unit): Modifier {
+    val haptic = LocalHapticFeedback.current
+    val still = LocalReducedMotion.current
+    val now by rememberUpdatedState(selected)
+    val select by rememberUpdatedState(onSelect)
+    return pointerInput(hand) {
+        val dp = 1.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val s = sockets.value ?: return@awaitEachGesture
+            val was = Ways.indexOfFirst { it.mode == now }
+            val from = if (hand.holds) hand.at else if (was == 0) s.first else s.second
+            // The middle of the plug, not of its tip.
+            val body = from + if (s.stacked) Offset(-18 * dp, 0f) else Offset(0f, -18 * dp)
+            if ((down.position - body).getDistance() > 32 * dp) return@awaitEachGesture
+            var raw = from
+            val first = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                change.consume()
+                raw += over
+            } ?: return@awaitEachGesture
+            val width = size.width.toFloat()
+            val height = size.height.toFloat()
+            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+            hand.take(s.reach(raw, width, height, dp))
+            val dropped = drag(first.id) {
+                raw += it.positionChange()
+                it.consume()
+                hand.move(s.reach(raw, width, height, dp))
+            }
+            currentEvent.changes.forEach { it.consume() }
+            val into = (if (dropped) s.under(s.reach(raw, width, height, dp), width, dp) else null) ?: was
+            haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+            hand.letGo(if (into == 0) s.first else s.second, still)
+            if (into != was) select(Ways[into].mode)
+        }
+    }
 }
 
 /**
  * What happens to everyone else, shown as it is wired: one dark cord out of the people who weren't picked, plugged into
- * one of two places. Tapping the other plate moves the plug over.
+ * one of two places. Tapping the other plate moves the plug over, and so does pulling it out and pushing it in there.
  */
 @Composable
 fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: Modifier = Modifier) {
@@ -119,6 +241,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
         moving(tween(250, easing = FastOutSlowInEasing)),
         label = "plug",
     )
+    val hand = rememberHand()
     val scale = LocalDensity.current.fontScale
     val haptic = LocalHapticFeedback.current
     // A phone on its side hasn't the height for the drawings, and the choice mustn't be below the fold.
@@ -133,7 +256,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
                 }
             }
         },
-        modifier = modifier.padding(horizontal = Side).fillMaxWidth().selectableGroup().testTag("switchboard").wiring(sockets, at),
+        modifier = modifier.padding(horizontal = Side).fillMaxWidth().selectableGroup().testTag("switchboard").pulled(hand, sockets, selected, onSelect).wiring(sockets, at, hand),
     ) { plates, constraints ->
         val width = constraints.maxWidth
         // Large text, or a narrow window, needs the whole width for its words.
@@ -223,7 +346,7 @@ private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean,
 
 /** The disc, the two sockets, and the one cord with its plug, over the plates. */
 @Composable
-private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>): Modifier {
+private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>, hand: Hand): Modifier {
     val board = LocalBoard.current
     return drawWithCache {
         val dp = 1.dp.toPx()
@@ -240,17 +363,17 @@ private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>): Modifie
             drawSocket(s.second, SocketRadius * dp, rim)
             val t = at.value
             val lift = sin(PI * t).toFloat().coerceAtLeast(0f)
-            val seated = lift < 0.05f
             val sx = s.first.x + (s.second.x - s.first.x) * t
             val sy = s.first.y + (s.second.y - s.first.y) * t
             // Out of its socket, over, and into the other.
-            val seat = if (s.stacked) Offset(sx - lift * 14 * dp, sy) else Offset(sx, sy - lift * 20 * dp)
-            val degrees = if (s.stacked) 180f else -90f
-            val disc = when (s.form) {
-                Form.BESIDE -> Offset(size.width / 2, r)
-                Form.STACKED -> Offset(StackDiscX * dp, r)
-                Form.LOW -> Offset(StackDiscX * dp, size.height / 2)
+            val seat = when {
+                hand.holds -> hand.at
+                s.stacked -> Offset(sx - lift * 14 * dp, sy)
+                else -> Offset(sx, sy - lift * 20 * dp)
             }
+            val seated = minOf((seat - s.first).getDistance(), (seat - s.second).getDistance()) < 2 * dp
+            val degrees = if (s.stacked) 180f else -90f
+            val disc = s.disc(size.width, size.height, dp)
             cord.rewind()
             cord.moveTo(disc.x, disc.y)
             // 3 units into the tail; the plug's collar covers the join.
