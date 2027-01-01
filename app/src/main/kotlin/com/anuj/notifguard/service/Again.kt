@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.AlertKind
@@ -163,11 +164,18 @@ class PingAgain : BroadcastReceiver() {
     }
 
     companion object {
-        /** Not exact: Android may be some minutes late with it, which costs no permission. */
+        /** Also true without the permission where battery use is unrestricted. */
+        fun onTime(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
+
+        /** On the minute where that is allowed; otherwise Android may be some minutes late with it. */
         fun setFor(context: Context, at: Long?) {
             val alarms = context.getSystemService(AlarmManager::class.java) ?: return
             val intent = PendingIntent.getBroadcast(context, 0, Intent(context, PingAgain::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            if (at == null) alarms.cancel(intent) else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
+            if (at == null) return alarms.cancel(intent)
+            // It can be taken away between asking and setting.
+            if (onTime(context) && runCatching { alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent) }.isSuccess) return
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent)
         }
     }
 }

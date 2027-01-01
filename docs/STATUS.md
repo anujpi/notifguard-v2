@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.23 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.24 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,9 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.1.24: "Ping again" is on time while the phone sleeps, once Alarms & reminders is allowed (or battery use is unrestricted, which
+counts as well). Without it the ping still comes, some minutes late; the editor says so and leads to the setting.
 
 1.1.23, four additions. **Words that get through**: a chat or mail with one of his words pings from anybody, but never for whoever he
 switched off or somebody private. **Ping again**: once more after 5, 10 or 30 minutes if a picked person's message is still unread.
@@ -85,7 +88,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 ## How it was tested
 
-- 619 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 622 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
