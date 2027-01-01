@@ -5,6 +5,7 @@ import android.service.notification.StatusBarNotification
 import androidx.test.core.app.ApplicationProvider
 import com.anuj.notifguard.ChatOpener
 import com.anuj.notifguard.FakeCrypto
+import com.anuj.notifguard.Opened
 import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.DefaultGuardEngine
@@ -61,6 +62,8 @@ class Rig(
     val banners = mutableListOf<Banner>()
     val pinged = mutableListOf<String>()
     val opened = mutableListOf<String>()
+    val links = mutableListOf<String?>()
+    var opens = Opened.ACTION
     var locked = false
     var firstFrame: Deferred<Long>? = null
 
@@ -93,8 +96,10 @@ class Rig(
     }
 
     private val opener = object : ChatOpener {
-        override fun open(notificationKey: String, packageName: String) {
+        override fun open(notificationKey: String, packageName: String, link: String?): Opened {
             opened += notificationKey
+            links += link
+            return opens
         }
     }
 
