@@ -11,6 +11,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 private const val SECONDS = 1.5f
 private const val POINTS = 97
@@ -23,12 +24,10 @@ private const val LINE = 46f
 private const val FIRST = 0.27f
 private const val SECOND = 0.52f
 
-/** Where the cord comes to rest: half its span, its ends and its sag, in dp from the camera. */
-private const val REST_HALF = 37f
-private const val REST_TOP = 31f
-private const val REST_SAG = 9f
-/** How much lower the right end hangs than the left, so it never reads as a face. */
-private const val REST_LEAN = 10f
+/** Where it comes to rest: hung over the camera, with one end longer than the other. In dp. */
+private const val REST_SPREAD = 15f
+private const val REST_SHORT = 40f
+private const val REST_LONG = 62f
 
 internal class PluckScene(s: Stage) {
     val strand = Strand(POINTS)
@@ -38,7 +37,7 @@ internal class PluckScene(s: Stage) {
     val far = s.width / (2 * s.dp) + 24f
 }
 
-/** A cord pulled tight across the top, plucked twice, then let go to hang. */
+/** A cord pulled tight across the top, plucked twice, then hung over the camera. */
 internal fun DrawScope.drawPluck(progress: Float, s: Stage, colors: CordColors) {
     val scene = s.pluck
     val strand = scene.strand
@@ -49,23 +48,22 @@ internal fun DrawScope.drawPluck(progress: Float, s: Stage, colors: CordColors) 
     val quiver = (progress - 0.15f) * SECONDS
     val slack = if (progress < 0.15f) 92f * (1 - pull) else -7f * exp(-quiver / 0.07f) * sin(quiver * 38f)
 
-    val gather = progress.span(0.72f, 0.93f, easeInOut)
-    val half = mix(far, REST_HALF, gather)
-    val since = (progress - 0.84f).coerceAtLeast(0f) * SECONDS
-    // Let go, the middle drops, comes back and settles.
-    val drop = if (progress < 0.72f) 0f else gather * REST_SAG + 13f * sin(progress.span(0.74f, 1f) * 3 * PI.toFloat()) * exp(-since / 0.12f) * (1 - progress.span(0.95f, 1f))
-    val top = mix(LINE, REST_TOP, gather)
+    // Caught in the middle by the camera; the ends come in from both edges and swing to a stop.
+    val gather = progress.span(0.72f, 0.92f, easeInOut)
+    val since = (progress - 0.86f).coerceAtLeast(0f) * SECONDS
+    val swing = gather * 9f * sin(since * 26f) * exp(-since / 0.1f) * (1 - progress.span(0.95f, 1f))
 
     for (i in 0 until POINTS) {
         val u = i * 2f / (POINTS - 1) - 1f
-        val x = u * half
+        val along = u * far
         val hang = 1 - u * u
-        // The low point sits off centre towards the lower end.
-        val belly = hang * (1 + 0.4f * u * gather)
-        var y = top + slack * hang + drop * belly
-        // A real piece of cord never hangs quite level.
-        y += REST_LEAN * u * gather
-        y += pluck(x, progress, FIRST, 52f) + pluck(x, progress, SECOND, -40f)
+        val flat = LINE + slack * hang + pluck(along, progress, FIRST, 52f) + pluck(along, progress, SECOND, -40f)
+        val reach = abs(u)
+        // Round over the top, then straight down.
+        val restX = REST_SPREAD * u / sqrt(u * u + 0.05f) + swing * reach * reach
+        val restY = (if (u < 0) REST_SHORT else REST_LONG) * (sqrt(reach * reach + 0.02f) - 0.14f)
+        val x = mix(along, restX, gather)
+        val y = mix(flat, restY, gather)
         strand.x[i] = s.px(x)
         strand.y[i] = s.py(y)
     }
