@@ -223,6 +223,20 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
 /** Off every night, and between which hours. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun PingsAgain(draft: Contact, change: (Contact) -> Unit) {
+    val after = draft.againAfter
+    ToggleRow("Ping again if I miss it", if (after == null) "Once more, if it is still unread" else "Once, about $after minutes later", after != null) {
+        change(draft.copy(againAfter = if (it) 10 else null))
+    }
+    if (after != null) FlowRow(Modifier.padding(horizontal = Side).padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(5, 10, 30).forEach { m ->
+            Chip("$m min", m == after, Modifier.semantics { contentDescription = "After $m minutes" }) { change(draft.copy(againAfter = m)) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun Nights(draft: Contact, change: (Contact) -> Unit) {
     val from = draft.nightFrom
     ToggleRow("Off at night", if (from == null) "Silent while you sleep, back by themselves" else "${hour(from)} to ${hour(draft.nightTo)}", from != null) {
@@ -441,7 +455,10 @@ private fun Form(
                     } else if (draft.kind == ContactKind.PERSON) {
                         ToggleRow("Ping me when they write in groups too", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     }
-                    if (!private) Nights(draft, change)
+                    if (!private) {
+                        PingsAgain(draft, change)
+                        Nights(draft, change)
+                    }
                     if (original.id != 0L) {
                         ToggleRow(
                             if (private) "Keep them hidden" else "Can reach you",

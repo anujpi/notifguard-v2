@@ -50,6 +50,9 @@ interface ShadeControl {
 
     /** Whether exactly this post is still showing, and not one that has replaced it. */
     fun shows(key: String, postTime: Long): Boolean
+
+    /** Whether a notification of this key is still there: not read, not swiped away. */
+    fun has(key: String): Boolean
 }
 
 /**
@@ -76,6 +79,7 @@ class GuardProcessor(
     /** When to look whether something private has really gone, in milliseconds after one another. */
     private val looks: List<Long> = listOf(300, 1_000, 3_000),
     private val lockNote: LockNote? = null,
+    againAlarm: (Long?) -> Unit = {},
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -88,6 +92,8 @@ class GuardProcessor(
     /** Whether the lock screen took the last note, or null when none was tried. */
     private var noted: Boolean? = null
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, reading, againAlarm)
 
     init {
         io.launch {
@@ -196,6 +202,7 @@ class GuardProcessor(
         store(decision)
         remember(decision)
         learn(decision)
+        again.posted(decision, shade, arrived, replay)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
@@ -222,6 +229,11 @@ class GuardProcessor(
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
             log(shown + unseen + gone + played)
         }
+    }
+
+    private fun logAgain(raw: RawNotification, reason: String) {
+        val contacts = repository.contacts.value
+        writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), reason) }
     }
 
     /** Who an answer to this notification would reach. Filed just as its messages are, in [store]. */

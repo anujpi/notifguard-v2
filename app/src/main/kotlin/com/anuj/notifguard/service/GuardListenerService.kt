@@ -38,6 +38,9 @@ class GuardListenerService : NotificationListenerService() {
 
         override fun shows(key: String, postTime: Long): Boolean =
             runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
+
+        override fun has(key: String): Boolean =
+            runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.key == key }
     }
 
     private val screen = object : BroadcastReceiver() {
