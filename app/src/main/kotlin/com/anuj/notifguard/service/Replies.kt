@@ -32,7 +32,12 @@ class Replies {
 
     @Synchronized
     fun offer(key: String, postTime: Long, action: Notification.Action?) {
-        offers[key] = Offer(postTime, action)
+        // The ones not filed yet too: only the last to be posted may use it. After a reconnect they come in any order.
+        val same = offers.entries.filter { it.key != key && action != null && it.value.action?.actionIntent == action.actionIntent }
+        val late = same.any { it.value.postTime > postTime }
+        offers[key] = Offer(postTime, action.takeIf { !late })
+        if (late) return
+        same.forEach { it.setValue(Offer(it.value.postTime, null)) }
         // To Android two actions that differ only in what they carry are one, which then carries what was put in last.
         // Whoever else holds this one would write to the chat it came from now.
         if (action != null) drop { it.actionIntent == action.actionIntent }

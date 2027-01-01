@@ -39,6 +39,7 @@
         </activity>
 
         <receiver android:name=".service.BackOn" android:exported="false" />
+        <receiver android:name=".service.PingAgain" android:exported="false" />
 
         <receiver android:name=".service.WatchdogReceiver" android:exported="false">
             <intent-filter>

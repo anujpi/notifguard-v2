@@ -136,8 +136,14 @@ data class Contact(
     val nightTo: Int = 7,
     /** Plugged in by hand during a night, whose rest then doesn't count. */
     val upUntil: Long? = null,
+    /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
+    val againAfter: Int? = null,
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
+
+    /** The same by his own hand at [now], which counts for the whole night it falls in, or that [backAt] falls in. */
+    fun turned(on: Boolean, now: Long, backAt: Long? = null, zone: ZoneId = ZoneId.systemDefault()): Contact =
+        switched(on, backAt).copy(upUntil = (if (on) now else backAt)?.let { nightEnds(it, zone) })
 
     /** When the night [now] falls in is over, or null by day. */
     fun nightEnds(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
@@ -192,6 +198,10 @@ data class GuardSettings(
     val pulledRest: Boolean = false,
     /** The guard is off only until then. */
     val guardBackAt: Long? = null,
+    /** A message with one of these gets through, whoever wrote it. */
+    val words: List<String> = emptyList(),
+    /** His own short answers, a tap away over every reply field. */
+    val answers: List<String> = listOf("On my way", "In class, will call later", "Ok"),
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

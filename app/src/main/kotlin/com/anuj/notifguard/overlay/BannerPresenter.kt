@@ -2,12 +2,18 @@ package com.anuj.notifguard.overlay
 
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PrivateReveal
+import com.anuj.notifguard.ui.theme.CordColors
+import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.Deferred
 
 /** What to show at the top of the screen. [onOpen] opens the original chat. */
 sealed interface Banner {
     val contact: Contact
     val onOpen: () -> Unit
+
+    /** The cord it hangs on. Somebody he didn't pick, who has an id below zero, has no colour: white, as the Inbox draws them. */
+    val cord: CordColors get() = if (contact.id < 0) WhiteCord else contact.aura.cord
 
     /** Asked for from the editor: plays its whole animation every time, over the sample before it. */
     val sample: Boolean get() = false

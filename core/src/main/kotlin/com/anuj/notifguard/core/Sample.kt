@@ -45,8 +45,8 @@ data class Expect(
             shade = decision.shade.name,
             alert = decision.alert.name,
             presentation = when {
-                !decision.showBanner || decision.contact == null -> "none"
-                decision.contact.tier == Tier.PRIVATE -> "private"
+                !decision.showBanner || decision.contact == null && decision.hit == null -> "none"
+                decision.contact?.tier == Tier.PRIVATE -> "private"
                 decision.parsed.kind == ConversationKind.GROUP -> "group"
                 else -> "person"
             },

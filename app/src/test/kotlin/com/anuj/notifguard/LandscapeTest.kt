@@ -13,6 +13,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.data.Chat
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -62,14 +65,13 @@ class LandscapeTest {
         assertTrue("$it at $bounds", bounds.left >= (cutout - 0.5f).dp && bounds.right <= (832 - buttons + 0.5f).dp)
     }
 
-    private fun open(text: Float = 1f) {
-        val graph = Demo.graph()
+    private fun open(text: Float = 1f, graph: FakeGraph = Demo.graph(), vault: FakeVault = FakeVault()) {
         // On its side the hole isn't at the top, so cords come from the middle of that edge.
         compose.show {
             CompositionLocalProvider(
                 LocalCamera provides Camera(416.dp, 0.dp, false),
                 LocalDensity provides Density(LocalDensity.current.density, text),
-            ) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
+            ) { NotifGuardApp(graph, vault) { _, _, _, _ -> } }
         }
         turn()
     }
@@ -100,4 +102,31 @@ class LandscapeTest {
         shot("land-settings-large")
         assertClear("Leave in the shade", "Move to the Quiet box")
     }
+
+    private fun answerable() = Demo.graph().also {
+        it.answerable.value = setOf(Chat(1, AppNames.WHATSAPP, null, "key-1"), Chat(4, AppNames.WHATSAPP, null, "key-22"))
+    }
+
+    private fun assertInView(vararg texts: String) = texts.forEach {
+        val bounds = compose.onNodeWithText(it).getUnclippedBoundsInRoot()
+        assertTrue("$it at $bounds", bounds.top >= 24.dp && bounds.bottom <= 384.dp && bounds.bottom - bounds.top >= 20.dp)
+        assertClear(it)
+    }
+
+    private fun answering(text: Float, suffix: String) {
+        open(text, answerable(), FakeVault(succeeds = true))
+        compose.onNodeWithContentDescription("Reply to Rahul").performScrollTo().performClick()
+        shot("land-replies-sheet$suffix")
+        assertInView("Send", "Your reply")
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithContentDescription("Open private messages").performScrollTo().performClick()
+        shot("land-replies-vault$suffix")
+        assertInView("Send", "Your reply")
+        // No room for the row here: what he is answering matters more.
+        compose.onNodeWithContentDescription("Use On my way").assertDoesNotExist()
+    }
+
+    @Test fun `quick replies leave the field in view`() = answering(1f, "")
+
+    @Test fun `quick replies leave the field in view with large text`() = answering(1.5f, "-large")
 }

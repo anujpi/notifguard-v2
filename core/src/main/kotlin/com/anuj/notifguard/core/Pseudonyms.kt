@@ -179,6 +179,9 @@ class Pseudonyms(private val hash: (String) -> String) {
                     settings = settings.copy(
                         allowedPackages = settings.allowedPackages.filter { it == raw.packageName }.toSet(),
                         appModes = settings.appModes.filterKeys { it == raw.packageName },
+                        // His own words can be a name, and nothing made up would stand in for them.
+                        words = emptyList(),
+                        answers = emptyList(),
                     ),
                     replay = replay,
                     active = active.map(::raw),

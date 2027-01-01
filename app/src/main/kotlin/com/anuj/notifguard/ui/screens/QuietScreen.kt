@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
+import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.ContactKind
+import com.anuj.notifguard.ui.standing
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.ui.Routes
@@ -175,7 +178,8 @@ private fun OnPaper(content: @Composable () -> Unit) = CompositionLocalProvider(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
-    val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
+    val saved by graph.repository.contacts.collectAsStateWithLifecycle()
+    val contacts = standing(saved)
     val stored by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
     val cleared = viewModel { ClearedQuiet() }
     val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(emptyList())
@@ -263,10 +267,13 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         val sender = if (all) seen.of(key, chat) else null
                         if (sender != null) item(key = "$id/let") {
                             OnPaper {
-                                val owner = contacts.firstOrNull { c -> sender.handles.any { it in c.handles } }
+                                val owner = contacts.firstOrNull { c ->
+                                    // Never somebody private: this box is open to anyone who holds the phone.
+                                    c.tier == Tier.PICKED && (c.kind == ContactKind.GROUP) == sender.isGroup && sender.handles.any { it in c.handles }
+                                }
                                 LetThrough(sender, owner, moved().lifted()) {
                                     if (owner == null) go(Routes.editorWith(sender.id))
-                                    else scope.launch(NonCancellable) { graph.repository.saveContact(owner.switched(true)) }
+                                    else scope.launch(NonCancellable) { saved.firstOrNull { it.id == owner.id }?.let { graph.repository.saveContact(it.turned(true, System.currentTimeMillis())) } }
                                 }
                             }
                         }
