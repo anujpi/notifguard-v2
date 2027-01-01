@@ -38,6 +38,8 @@ data class RawNotification(
     val shortcutId: String? = null,
     /** Remaining extras as text, for debugging. The engine reads only [instagramSender] from them. */
     val extras: Map<String, String> = emptyMap(),
+    /** Android 15 held the words back, as it does with one-time codes: this is a copy without them. */
+    val hidden: Boolean = false,
 )
 
 /**
@@ -202,6 +204,9 @@ data class GuardSettings(
     val words: List<String> = emptyList(),
     /** His own short answers, a tap away over every reply field. */
     val answers: List<String> = listOf("On my way", "In class, will call later", "Ok"),
+    /** Getting through for whoever wasn't picked: several tries close together, and one-time codes. */
+    val urgentThrough: Boolean = false,
+    val codesThrough: Boolean = false,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

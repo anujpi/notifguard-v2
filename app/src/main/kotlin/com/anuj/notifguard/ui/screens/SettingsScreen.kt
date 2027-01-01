@@ -64,6 +64,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         LinkRow("Words that get through", "From anyone, even a silent group", value = settings.words.size.takeIf { it > 0 }?.toString()) {
             go(Routes.WORDS)
         }
+        GettingThrough(settings, ::update)
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }

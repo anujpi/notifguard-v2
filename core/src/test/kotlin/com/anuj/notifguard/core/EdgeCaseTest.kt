@@ -1,5 +1,6 @@
 package com.anuj.notifguard.core
 
+import com.anuj.notifguard.core.Samples.mom
 import com.anuj.notifguard.core.Samples.DIALER
 import com.anuj.notifguard.core.Samples.IG
 import com.anuj.notifguard.core.Samples.WA
@@ -91,6 +92,39 @@ class EdgeCaseTest {
             RawNotification("t", AppNames.TRUECALLER, title = "Missed call from Priya", text = "Airtel", postTime = 1),
         )
         assertUntouched(Samples.missedCall("Priya Sharma", title = "Missed call"))
+    }
+
+    private fun hindi(text: String, title: String = "मिस्ड कॉल") = Samples.missedCall(text, title = title)
+
+    @Test
+    fun `missed calls in hindi name the caller, not the label`() {
+        assertHidden(hindi("Priya"))
+        assertHidden(hindi("Priya (2)", "2 मिस्ड कॉल"))
+        assertHidden(hindi("Priya, मोबाइल", "छूटी हुई वीडियो कॉल"))
+        assertHidden(hindi("Mom और Priya", "2 मिस्ड वॉइस कॉल"))
+        val picked = decide(hindi("Mom, मोबाइल"))
+        assertEquals(AlertKind.PICKED, picked.alert)
+        assertEquals("Mom", picked.parsed.conversationName)
+        assertEquals("Mom", picked.parsed.sender?.name)
+        assertUntouched(hindi("Priya Sharma"))
+    }
+
+    @Test
+    fun `missed calls in a language it can't read still find them on either line`() {
+        val label = "தவறிய அழைப்பு"
+        assertHidden(Samples.missedCall("Priya", title = label))
+        assertHidden(Samples.missedCall(label, title = "Priya"))
+        assertHidden(Samples.missedCall("Priya (2), கைபேசி", title = label))
+        assertEquals(mom, decide(Samples.missedCall("Mom", title = label)).contact)
+        // Private wins when both lines name somebody.
+        assertHidden(Samples.missedCall("Priya", title = "Mom"))
+    }
+
+    @Test
+    fun `english missed calls don't try the other line as a caller`() {
+        val airtel = Contact(9, "Airtel")
+        val raw = RawNotification("t", AppNames.TRUECALLER, title = "Missed call from Zed", text = "Airtel", postTime = 1)
+        assertNull(decide(raw, listOf(airtel)).contact)
     }
 
     @Test

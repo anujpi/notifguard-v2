@@ -14,6 +14,16 @@ class AppNamesTest {
     }
 
     @Test
+    fun `signal is a chat app under its own name`() {
+        assertEquals("Signal", AppNames.label("org.thoughtcrime.securesms"))
+        assertTrue(AppNames.SIGNAL in AppNames.chat)
+        val raw = RawNotification("s", AppNames.SIGNAL, title = "Rahul", text = "hi")
+        assertEquals(ConversationKind.DIRECT, DefaultNotificationParser().parse(raw).kind)
+        val waiting = raw.copy(title = "Signal", text = "You may have new messages")
+        assertEquals(ConversationKind.OTHER, DefaultNotificationParser().parse(waiting).kind)
+    }
+
+    @Test
     fun `phone packages are one app`() {
         assertTrue(AppNames.samePackage(AppNames.SAMSUNG_DIALER, AppNames.TELECOM))
         assertFalse(AppNames.samePackage(AppNames.WHATSAPP, AppNames.WHATSAPP_BUSINESS))

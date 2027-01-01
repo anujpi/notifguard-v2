@@ -172,8 +172,8 @@ class GuardProcessor(
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
     private fun byNumber(contact: Contact) =
         // Somebody picked has to be known while switched off too, or their app would sound for them. With words to look
-        // for, so does anybody private, or a word of theirs would reach a banner.
-        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.words.isNotEmpty()) && (contact.handles.any { it.type == HandleType.PHONE } ||
+        // for, so does anybody private, or a word of theirs would reach a banner; likewise with anything else that gets through.
+        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.let { it.words.isNotEmpty() || it.urgentThrough || it.codesThrough }) && (contact.handles.any { it.type == HandleType.PHONE } ||
             (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
@@ -195,15 +195,18 @@ class GuardProcessor(
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
         noted = null
         announce(decision)
+        decision.aside?.let(::announce)
         val onLock = when (noted) {
             true -> ". The lock screen says so"
             false -> ". The lock screen can't say so: notifications are off"
             null -> ""
         }
         val announced = clock()
-        chatOf(decision)?.let { chats.heard(raw.key, raw.postTime, it) }
-        store(decision)
-        remember(decision)
+        listOfNotNull(decision, decision.aside).forEach { part ->
+            chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
+            store(part)
+            remember(part)
+        }
         learn(decision)
         again.posted(decision, shade, arrived, replay)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
@@ -455,7 +458,8 @@ class GuardProcessor(
         val parsed = decision.parsed
         val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||
             parsed.kind == ConversationKind.MISSED_CALL
-        if (!chat || decision.contact?.tier == Tier.PRIVATE) return
+        // Words held back leave only the app's name, which is nobody to link.
+        if (!chat || decision.contact?.tier == Tier.PRIVATE || parsed.raw.hidden) return
         val raw = parsed.raw
         val handles = matcher.handlesFor(parsed)
         fun seen(name: String?, isGroup: Boolean, own: (String) -> Boolean) {

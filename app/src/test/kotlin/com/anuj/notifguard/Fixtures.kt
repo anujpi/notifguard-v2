@@ -135,6 +135,20 @@ object Fake {
         id = group.hashCode(),
     )
 
+    /** A group's unread messages, as the app posts them all again with each new one. */
+    fun whatsAppGroupLines(group: String, vararg lines: Line, postTime: Long = 1_000_000) = sbn(
+        AppNames.WHATSAPP,
+        builder("group_chat_defaults")
+            .setContentTitle("$group: ${lines.last().sender}").setContentText(lines.last().text)
+            .setStyle(style(lines.toList(), group))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setShortcutId("919800000000-${digits(group)}@g.us")
+            .setGroup("group_key_messages")
+            .build(),
+        id = group.hashCode(),
+        postTime = postTime,
+    )
+
     fun telegram(name: String, text: String, group: String? = null) = sbn(
         AppNames.TELEGRAM,
         builder("private")
