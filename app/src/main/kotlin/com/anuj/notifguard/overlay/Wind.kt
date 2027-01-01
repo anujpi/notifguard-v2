@@ -14,6 +14,7 @@ import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.sin
 
 internal const val WIND_MILLIS = 1600
@@ -195,7 +196,8 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
     val second = caught && head > STEP_TO
     val last = points - 1f
     // The last stub of the standing part would be only its tip, stuck out of the coil.
-    val drawnIn = freed > 0.92f
+    val drawnIn = freed > 0.92f ||
+        freed > 0.5f && hypot(strand.x[0] - strand.x[STANDING - 1], strand.y[0] - strand.y[STANDING - 1]) < 4.5f * w
     if (freed < 1f || caught) {
         val start = if (drawnIn) STANDING.toFloat() else 0f
         drawCord(strand.path(start, if (second) at(STEP_TO) else last), colors, scene.stroke, lift = 0f, halo = Color.White)

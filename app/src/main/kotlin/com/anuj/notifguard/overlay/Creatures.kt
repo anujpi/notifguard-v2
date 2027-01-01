@@ -116,13 +116,15 @@ internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Fl
         scale(d, d, Offset.Zero)
     }) { draw() }
     if (reach > 0.02f) {
-        // One bend, from behind the plate over to the face.
+        // One bend, from behind the plate over to the face. The body is behind the plate, so the arm is too: only the paw lies on it.
         arm.rewind()
-        arm.moveTo(cat - 12, 5f)
+        arm.moveTo(cat - 11, 6f)
         arm.quadraticTo(mix(cat - 14, (cat - 12 + paw) / 2, reach), mix(3f, -11f, reach), paw, y)
-        outside { drawPath(arm, Color.White, style = armEdge) }
-        drawPath(arm, k.shade, style = armOuter)
-        drawPath(arm, k.base, style = armInner)
+        outside {
+            drawPath(arm, Color.White, style = armEdge)
+            drawPath(arm, k.shade, style = armOuter)
+            drawPath(arm, k.base, style = armInner)
+        }
     }
     val other = cat + 14 + swat * 12
     val high = 3 - swat * 15
@@ -130,9 +132,11 @@ internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Fl
         arm.rewind()
         arm.moveTo(cat + 11, 6f)
         arm.quadraticTo(cat + 22, mix(6f, -3f, swat), other, high)
-        outside { drawPath(arm, Color.White, style = armEdge) }
-        drawPath(arm, k.shade, style = armOuter)
-        drawPath(arm, k.base, style = armInner)
+        outside {
+            drawPath(arm, Color.White, style = armEdge)
+            drawPath(arm, k.shade, style = armOuter)
+            drawPath(arm, k.base, style = armInner)
+        }
     }
     for ((x, top) in listOf(paw to y, other to high)) withTransform({ translate(x, top) }) {
         withTransform({ translate(-x, -top) }) { outside { oval(Color.White, x, top, 7.9f, 6.5f) } }

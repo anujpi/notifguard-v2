@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -94,8 +95,17 @@ private const val StackDiscX = 52f
 private const val StackSocketX = 24f
 private const val StackSocketY = 44f
 
+/** In a low window: the people on the left, and the two places in words only on their right. */
+private const val LowLane = 148f
+private const val LowSocketY = 38f
+
+private enum class Form { BESIDE, STACKED, LOW }
+
 /** Where the sockets are, in pixels, as the layout last placed them. */
-private class Sockets(val first: Offset, val second: Offset, val stacked: Boolean)
+private class Sockets(val first: Offset, val second: Offset, val form: Form) {
+    /** The plug goes in from the left instead of from above. */
+    val stacked = form != Form.BESIDE
+}
 
 /**
  * What happens to everyone else, shown as it is wired: one dark cord out of the people who weren't picked, plugged into
@@ -111,11 +121,13 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
     )
     val scale = LocalDensity.current.fontScale
     val haptic = LocalHapticFeedback.current
+    // A phone on its side hasn't the height for the drawings, and the choice mustn't be below the fold.
+    val low = LocalConfiguration.current.screenHeightDp < 480
     Layout(
         content = {
             Ways.forEach { way ->
                 val on = way.mode == selected
-                Plate(way, on, stacked = { sockets.value?.stacked == true }, large = scale > 1.15f) {
+                Plate(way, on, stacked = { sockets.value?.stacked == true }, large = low || scale > 1.15f, art = !low) {
                     if (!on) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onSelect(way.mode)
                 }
@@ -126,6 +138,19 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
         val width = constraints.maxWidth
         // Large text, or a narrow window, needs the whole width for its words.
         val stacked = scale > 1.15f || width < 300.dp.toPx()
+        if (low) {
+            val left = LowLane.dp.roundToPx()
+            val gap = 8.dp.roundToPx()
+            val placed = plates.map { it.measure(Constraints.fixedWidth((width - left).coerceAtLeast(0))) }
+            val second = placed[0].height + gap
+            val x = left + StackSocketX.dp.toPx()
+            val y = LowSocketY.dp.toPx()
+            sockets.value = Sockets(Offset(x, y), Offset(x, second + y), Form.LOW)
+            return@Layout layout(width, second + placed[1].height) {
+                placed[0].place(left, 0)
+                placed[1].place(left, second)
+            }
+        }
         val top = (DiscRadius * 2 + if (stacked) StackGap else CordGap).dp.roundToPx()
         val gap = PlateGap.dp.roundToPx()
         if (stacked) {
@@ -134,7 +159,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
             val second = top + placed[0].height + gap
             val x = left + StackSocketX.dp.toPx()
             val y = StackSocketY.dp.toPx()
-            sockets.value = Sockets(Offset(x, top + y), Offset(x, second + y), true)
+            sockets.value = Sockets(Offset(x, top + y), Offset(x, second + y), Form.STACKED)
             layout(width, second + placed[1].height) {
                 placed[0].place(left, top)
                 placed[1].place(left, second)
@@ -144,7 +169,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
             val height = plates.maxOf { it.maxIntrinsicHeight(each) }
             val placed = plates.map { it.measure(Constraints.fixed(each, height)) }
             val y = top + SocketDrop.dp.toPx()
-            sockets.value = Sockets(Offset(each / 2f, y), Offset(width - each / 2f, y), false)
+            sockets.value = Sockets(Offset(each / 2f, y), Offset(width - each / 2f, y), Form.BESIDE)
             layout(width, top + height) {
                 placed[0].place(0, top)
                 placed[1].place(width - each, top)
@@ -155,7 +180,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
 
 /** One square-cut plate: room for a socket, a small drawing, and the choice in words. The whole of it is the target. */
 @Composable
-private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean, onClick: () -> Unit) {
+private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean, art: Boolean, onClick: () -> Unit) {
     val board = LocalBoard.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -171,17 +196,17 @@ private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean,
                 start = if (wide) (StackSocketX + SocketRadius + 12).dp else 8.dp,
                 end = if (wide) 12.dp else 8.dp,
                 top = if (wide) 12.dp else (SocketDrop + SocketRadius + 12).dp,
-                bottom = 16.dp,
+                bottom = if (art) 16.dp else 12.dp,
             ),
             horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
         ) {
-            Canvas(Modifier.size(80.dp, 80.dp)) { way.art(this) }
+            if (art) Canvas(Modifier.size(80.dp, 80.dp)) { way.art(this) }
             val align = if (wide) TextAlign.Start else TextAlign.Center
             val title = MaterialTheme.typography.titleMedium
             Text(
                 way.title,
                 // Narrow enough that both break in two, so the plates read as a pair.
-                Modifier.padding(top = 12.dp).then(if (wide) Modifier else Modifier.widthIn(max = 132.dp)),
+                Modifier.padding(top = if (art) 12.dp else 0.dp).then(if (wide) Modifier else Modifier.widthIn(max = 132.dp)),
                 style = title.copy(fontWeight = if (on) FontWeight.Bold else FontWeight(450), lineBreak = LineBreak.Heading, textAlign = align),
                 color = board.ink,
             )
@@ -221,12 +246,20 @@ private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>): Modifie
             // Out of its socket, over, and into the other.
             val seat = if (s.stacked) Offset(sx - lift * 14 * dp, sy) else Offset(sx, sy - lift * 20 * dp)
             val degrees = if (s.stacked) 180f else -90f
-            val disc = Offset(if (s.stacked) StackDiscX * dp else size.width / 2, r)
+            val disc = when (s.form) {
+                Form.BESIDE -> Offset(size.width / 2, r)
+                Form.STACKED -> Offset(StackDiscX * dp, r)
+                Form.LOW -> Offset(StackDiscX * dp, size.height / 2)
+            }
             cord.rewind()
             cord.moveTo(disc.x, disc.y)
             // 3 units into the tail; the plug's collar covers the join.
             val tail = (TAIL - 3) * unit
-            if (s.stacked) {
+            if (s.form == Form.LOW) {
+                val end = seat.x - tail
+                val run = end - disc.x
+                cord.cubicTo(disc.x + run * 0.75f, disc.y, end - run * 0.5f, seat.y, end, seat.y)
+            } else if (s.stacked) {
                 val end = seat.x - tail
                 val lane = LaneX * dp
                 val bend = 36 * dp
@@ -297,15 +330,37 @@ private fun DrawScope.shadeArt() {
     round(Steel, 33f, 50f, 14f, 3f, 1.5f)
 }
 
-/** A steel box with messages put away in it. */
-private fun DrawScope.quietBoxArt() {
+/** A steel box with messages put away in it, or open and [empty]. */
+internal fun DrawScope.quietBoxArt(empty: Boolean = false) {
     val u = size.width / 80f
     fun rect(color: Color, x: Float, y: Float, w: Float, h: Float, corner: Float = 0f) =
         drawRoundRect(color, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(corner * u))
     // The inside, seen over the front edge.
     rect(SteelDark, 8f, 30f, 64f, 20f, 5f)
     rect(Rubber, 12f, 34f, 56f, 14f, 2f)
-    // Two messages standing in it, the back one leaning.
+    if (empty) {
+        // Open, its lid up behind it, with the light falling on the floor.
+        rect(Quiet, 10f, 6f, 60f, 27f, 5f)
+        rect(Steel, 10f, 6f, 60f, 24f, 5f)
+        rect(SteelDark, 15f, 11f, 50f, 15f, 2f)
+        rect(Quiet, 20f, 28f, 8f, 5f, 1f)
+        rect(Quiet, 52f, 28f, 8f, 5f, 1f)
+        rect(Color(0xFF2B3133), 16f, 39f, 48f, 9f, 1f)
+    } else twoMessages(u)
+    // The front, with a lit lip, a card holder and the shadow under it.
+    rect(Quiet, 8f, 45f, 64f, 35f, 5f)
+    rect(Steel, 8f, 45f, 64f, 31f, 5f)
+    rect(Paint, 8f, 45f, 64f, 3f, 1.5f)
+    rect(Rubber, 28f, 55f, 24f, 10f, 3f)
+    rect(Steel, 31f, 61f, 18f, 4f, 1f)
+    rect(SteelDark, 14f, 69f, 3f, 3f, 1.5f)
+    rect(SteelDark, 63f, 69f, 3f, 3f, 1.5f)
+}
+
+/** Standing in the box, the back one leaning. */
+private fun DrawScope.twoMessages(u: Float) {
+    fun rect(color: Color, x: Float, y: Float, w: Float, h: Float, corner: Float = 0f) =
+        drawRoundRect(color, Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(corner * u))
     rotate(-9f, Offset(30f * u, 44f * u)) {
         rect(SteelDark, 17f, 14f, 30f, 36f, 3f)
         rect(Steel, 17f, 12.5f, 30f, 36f, 3f)
@@ -317,12 +372,4 @@ private fun DrawScope.quietBoxArt() {
         rect(Quiet, 37f, 26f, 22f, 3f, 1.5f)
         rect(SteelDark, 37f, 33f, 15f, 3f, 1.5f)
     }
-    // The front, with a lit lip, a card holder and the shadow under it.
-    rect(Quiet, 8f, 45f, 64f, 35f, 5f)
-    rect(Steel, 8f, 45f, 64f, 31f, 5f)
-    rect(Paint, 8f, 45f, 64f, 3f, 1.5f)
-    rect(Rubber, 28f, 55f, 24f, 10f, 3f)
-    rect(Steel, 31f, 61f, 18f, 4f, 1f)
-    rect(SteelDark, 14f, 69f, 3f, 3f, 1.5f)
-    rect(SteelDark, 63f, 69f, 3f, 3f, 1.5f)
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
@@ -180,7 +182,11 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
                         color = board.ink,
                         minLines = if (apps.isEmpty()) 1 else 2,
                     )
-                    if (apps.isEmpty()) Note("When someone else writes, it waits here without a sound.", Modifier.padding(top = 28.dp))
+                    if (apps.isEmpty()) {
+                        // The drawing is a tenth in from its own edge; this lines the box up with the words.
+                        Canvas(Modifier.padding(top = 20.dp).offset((-20).dp).size(200.dp)) { quietBoxArt(empty = true) }
+                        Note("When someone else writes, it waits here without a sound.", Modifier.padding(top = 20.dp))
+                    }
                 }
             }
             apps.forEachIndexed { at, app ->

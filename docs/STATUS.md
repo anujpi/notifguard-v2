@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.14 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.15 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -32,6 +32,10 @@ private person still the newest, the vault says there may be another. A banner t
 
 1.1.14: while the phone is locked, the lock screen says "Private message" and how many, without a name, letter, words or app. It goes
 when the phone is unlocked, and the animation plays then (Settings, "Show on the lock screen").
+
+1.1.15, design round 5: the Cat's arms come from behind the plate like the rest of it, Draw's steel end no longer hangs off corners
+or lies across its own line, Settings shows its choice on a phone on its side, allowed apps are plugged in, and the empty Quiet box is
+drawn.
 
 ## What works
 

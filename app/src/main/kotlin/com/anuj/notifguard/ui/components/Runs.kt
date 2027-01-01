@@ -199,8 +199,8 @@ fun Modifier.patch(
 
 private const val LOOSE_DEGREES = -38f
 private const val LOOSE = LOOSE_DEGREES / 180f * 3.1415927f
-private const val LooseX = 13f
-private const val LooseY = 11f
+private const val LooseX = 18f
+private const val LooseY = 15f
 
 /**
  * Cords running down the left of a page, one per person, with messages as stops on them.

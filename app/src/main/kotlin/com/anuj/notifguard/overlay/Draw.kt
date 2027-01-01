@@ -148,6 +148,37 @@ internal class DrawScene(s: Stage) {
     }
 
     /**
+     * How far the steel end stands out of the cord, 0..1. It draws in round a sharp corner and over line already laid,
+     * where it would lie across the cord like something dropped there.
+     */
+    fun tipOut(head: Float, width: Float): Float {
+        val hx = strand.at(strand.x, head)
+        val hy = strand.at(strand.y, head)
+        var i = head.toInt()
+        var px = hx
+        var py = hy
+        var long = 0f
+        while (i > 0 && long < width * 1.8f) {
+            long += hypot(px - strand.x[i], py - strand.y[i])
+            px = strand.x[i]
+            py = strand.y[i]
+            i--
+        }
+        val straight = if (long > 0f) hypot(hx - px, hy - py) / long else 1f
+        // Past the line it has just come along, whatever is near is line it is crossing or closing on.
+        while (i > 0 && long < width * 4f) {
+            long += hypot(strand.x[i + 1] - strand.x[i], strand.y[i + 1] - strand.y[i])
+            i--
+        }
+        var near = Float.MAX_VALUE
+        while (i >= 0) {
+            near = minOf(near, hypot(hx - strand.x[i], hy - strand.y[i]))
+            i--
+        }
+        return straight.span(0.86f, 0.97f) * (near / width).span(1.3f, 2.2f)
+    }
+
+    /**
      * Puts the first [head] points where they are at [progress]: what was just laid still swings,
      * and at the end the whole drawing is pulled up small and swings from the camera.
      */
@@ -203,7 +234,7 @@ internal fun DrawScope.drawDraw(progress: Float, s: Stage, colors: CordColors) {
             long += hypot(strand.at(strand.x, back) - strand.at(strand.x, next), strand.at(strand.y, back) - strand.at(strand.y, next))
             back = next
         }
-        drawTip(hx, hy, hx - strand.at(strand.x, back), hy - strand.at(strand.y, back), stroke.width)
+        drawTip(hx, hy, hx - strand.at(strand.x, back), hy - strand.at(strand.y, back), stroke.width, scene.tipOut(head, stroke.width))
     }
     drawHole(s)
 }
