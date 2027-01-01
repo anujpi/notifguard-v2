@@ -238,10 +238,12 @@ cord, which goes into a socket on the plate's left.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.
-- In: the plate is there on the first frame, already hung on its cord; it falls the last 10 dp and swings once around the camera, 1.5° at
-  most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
-- The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge tapers off in the
-  first few dp on the plate.
+- In: the plate is there on the first frame, already hung on its cord; it falls the last 5 dp and swings once around the camera, 0.3°
+  at most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
+- It stays 5 s (9 s pulled open, 2.5 s with others waiting), longer if the phone's accessibility timeout asks for it. TalkBack is
+  offered "Open chat" and "Dismiss".
+- The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge stops where the
+  plate's rim begins.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
   2 to 4 dp between name and message.
 - How it arrives is chosen per person or group. Name and message are there from the plate's first frame in all three; only the face takes its time.
@@ -249,11 +251,12 @@ cord, which goes into a socket on the plate's left.
 | Called | What happens | A group | Again within 3 minutes |
 |---|---|---|---|
 | Marble (everyone, until changed) | The face rolls out of the camera along the plate's edge pulling its cord, drops into the socket by 0.6 s and rattles to rest. The plate leans 1° at most | Two faces, one after the other | Only the drop |
-| Cat | A cat in their colour looks over the plate, pushes the face, looks at you, and pushes it off the edge into its socket by 0.9 s. It stays, pleased, and ducks when the banner leaves. The cord is its tail, along the edge from the camera to the cat | Each push gets rid of one face | It is done already and just comes up |
-| Sloth | The plate comes down as always with a sloth holding on below. It waves once, slowly, and climbs up behind the plate by 1.7 s, claws last | Three of them | Only the claws, for a moment |
+| Cat | A cat in their colour looks over the plate. Its tail is the cord, joined to the camera and to the cat from the first frame. It bats the cord and the cord answers; then the face goes into its socket on the cord and the cat stays, pleased | A face for each push | It is done already and just comes up |
+| Sloth | The sloth hangs by its claws from the cord itself, between camera and plate. The cord sags where it holds on; it waves once, slowly, goes back along the cord into the camera by 1.7 s, and the cord springs back. The plate hangs 30 dp lower to give it room, and stays there, so the words never move | Three of them, one to a cord | Only the claws on the cord, for about 400 ms |
 
-- Nothing may pass over the clock. Whoever is drawn outside the plate has a white edge, so they hold on any app.
-- The sloth hangs over the app in use, so it has its own window that takes no touches, at the strength the system allows for that. The window goes when it has climbed up.
+- Nothing may pass over the clock: everything keeps 4 dp clear of it while a banner arrives and rests. Whoever is drawn outside the
+  plate has a white edge, so they hold on any app.
+- Every banner is one window; nothing of it hangs over the app outside that.
 - Reduced motion: the finished picture at once.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
@@ -276,7 +279,8 @@ The symbols the app offers are drawn by hand as one line each; `Symbols.kt` hold
 and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
 and only kept if the outline bends in enough to be recognised (a bolt, a guitar, a key). Most animals and round things are
 lumps in outline, and get the loop.
-Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. The system holds the animation at 80% opacity but not the resting
+A cord bends and never folds: no kink at a plug's boot, where a turn begins or where a tail leaves it, on any frame. The steel tip
+points along the last cord width of line. Nothing in a drawing bends tighter than the cord is wide, and no two lines of it run closer than a cord apart, or they close up when it is small. The system holds the animation at 80% opacity but not the resting
 piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
 so that over black it lands near the real one.
 

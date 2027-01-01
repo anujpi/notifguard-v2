@@ -116,7 +116,8 @@ internal fun DrawScope.drawLoneSloth(t: Float, s: Stage, k: CordColors) {
         cord.rewind()
         cord.moveTo(0f, 0f)
         cord.cubicTo(-2f, long * 0.5f, -hand - 5, long - 8 * size, -hand, long)
-        cord.quadraticTo(0f, long + 5 * size, hand, long)
+        // Through each hand without a corner, as one of them lets go to wave and shows what it held.
+        cord.cubicTo(-hand + 5, long + 8 * size, hand - 5, long + 8 * size, hand, long)
         cord.cubicTo(hand + 5, long - 8 * size, 2f, long * 0.5f, 0f, 0f)
         drawCord(cord, k, thin, lift = 0f, halo = Color.White)
         withTransform({
@@ -127,14 +128,13 @@ internal fun DrawScope.drawLoneSloth(t: Float, s: Stage, k: CordColors) {
             drawSloth(
                 k,
                 stretch = (7 * kick(t - 90, 0.16f, 210f) * calm).coerceAtLeast(-8f),
-                climb = 0f,
                 lean = lean,
                 wave = wave,
                 swing = sin(t.span(600f, 1_200f) * 2 * PI.toFloat()),
                 lids = mix(0.25f, 1f, smooth(t.span(1_500f, 1_850f))),
                 turn = -7 * wave + 9 * smooth(t.span(1_500f, 1_850f)),
             )
-            for (side in -1..1 step 2) if (side == -1 || wave <= 0f) withTransform({ translate(side * 13f, 0f) }) { drawClaws(edge = false) }
+            for (side in -1..1 step 2) if (side == -1 || wave <= 0f) withTransform({ translate(side * 13f, 0f) }) { drawClaws(k) }
         }
     }
 }

@@ -11,6 +11,7 @@ import com.anuj.notifguard.ui.components.drawCordShine
 import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.theme.CordColors
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
@@ -82,7 +83,6 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
 
     val head = head(t)
     val innerX = loose * 0.3f
-    val innerY = loose * 0.85f + drop
     var x = 0f
     var y = 0f
 
@@ -107,7 +107,8 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
 
     // The standing part, from off the edge to the bottom of the first turn.
     val joinX = innerX
-    val joinY = maxOf(innerY, scene.inner + loose - scene.room + drop) + scene.inner + loose
+    // The same sum as [turn] makes at its start, also while a snap has pulled the turn past tight.
+    val joinY = maxOf(loose * 0.85f, (scene.inner + loose - scene.room).coerceAtLeast(0f)) + drop + scene.inner + loose
     val reach = if (t < CAUGHT) t.span(0f, CAUGHT, easeIn) else 1f
     val freed = t.span(FREED, GONE, easeIn)
     // Taut at each snap, and sagging under its own weight between them.
@@ -129,6 +130,9 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
         val arch = sin(u * PI.toFloat())
         val thrown = 11f * sin(u * 7.5f - t * 44f) * arch * (1 - t.span(0.08f, 0.2f))
         y += thrown + shiver * arch * sin(u * 2 * PI.toFloat())
+        // The turn begins level, so the last stretch into it levels out too, whatever the cord is doing.
+        val near = u * u * u
+        y = joinY + (y - joinY) * (1 - near * near)
         set(i)
     }
 
@@ -146,10 +150,16 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
         points += WOUND
 
         // The loose end: flung out while it flies round, dropping when it stops, and swinging to rest.
+        turn(head - 1f)
+        val wasX = x
+        val wasY = y
         turn(head)
         var px = x
         var py = y
-        val tangent = (head + 90f) * PI.toFloat() / 180
+        // The way the turn is really going: while it is still wide it spirals, and that is not square to the radius.
+        val round = (head + 90f) * PI.toFloat() / 180
+        val off = atan2(py - wasY, px - wasX) - round
+        val tangent = round + off - 2 * PI.toFloat() * kotlin.math.round(off / (2 * PI.toFloat()))
         // Down, the nearest way round from the way the turn is going.
         val down = PI.toFloat() / 2 + 2 * PI.toFloat() * kotlin.math.round((tangent - PI.toFloat() / 2) / (2 * PI.toFloat()))
         val grown = t.span(CAUGHT, SNAP)
@@ -163,7 +173,8 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
             val flung = tangent - 0.5f * u + 0.5f * length / (scene.outer + wide) * u
             // How it lies at rest: a slow S, so it hangs like flex and not like a rod.
             val lies = down + 0.2f * sin(u * 2 * PI.toFloat()) * rests
-            val a = mix(flung, lies, hanging * (0.25f + 0.75f * u.coerceAtMost(0.5f) * 2)) - swing * u
+            // It leaves the turn the way the turn was going, and bends down from there: anything else is a kink.
+            val a = mix(flung, lies, hanging * smooth((u * 2).coerceAtMost(1f))) - swing * u
             px += cos(a) * step
             py += sin(a) * step
             x = px
@@ -183,13 +194,15 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
     fun at(angle: Float) = STANDING + (angle - FIRST) / (head - FIRST).coerceAtLeast(1f) * (WOUND - 1)
     val second = caught && head > STEP_TO
     val last = points - 1f
+    // The last stub of the standing part would be only its tip, stuck out of the coil.
+    val drawnIn = freed > 0.92f
     if (freed < 1f || caught) {
-        val start = if (freed >= 1f) STANDING.toFloat() else 0f
+        val start = if (drawnIn) STANDING.toFloat() else 0f
         drawCord(strand.path(start, if (second) at(STEP_TO) else last), colors, scene.stroke, lift = 0f, halo = Color.White)
     }
     if (second) {
-        // The second turn lies over the first. Its edge starts past the join, so none shows across it.
-        drawPath(strand.path(minOf(at(STEP_TO + 40f * t.span(0.78f, SNAP_AGAIN)), last), last), Color.White, style = scene.over.halo)
+        // The second turn lies over the first. Its edge starts where the first's leaves off, or the ring would look cut.
+        drawPath(strand.path(minOf(at(STEP_TO), last), last), Color.White, style = scene.over.halo)
         // It begins lying exactly on the first. Cut square, its dark edge would show there as a line, so that starts later
         // and its shine a little before.
         drawPath(strand.path(minOf(at(STEP_FROM + 20f), last), last), colors.shade, style = scene.over.outer)
@@ -202,7 +215,7 @@ internal fun DrawScope.drawWind(progress: Float, s: Stage, colors: CordColors) {
         val i = STANDING - 1
         drawTip(endX, endY, strand.x[i] - strand.x[i - 2], strand.y[i] - strand.y[i - 2], w)
     }
-    if (freed > 0f && freed < 1f) drawTip(strand.x[0], strand.y[0], strand.x[0] - strand.x[2], strand.y[0] - strand.y[2], w)
+    if (freed > 0f && !drawnIn) drawTip(strand.x[0], strand.y[0], strand.x[0] - strand.x[2], strand.y[0] - strand.y[2], w)
     hole(s, scene)
 }
 

@@ -17,7 +17,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
@@ -62,9 +62,8 @@ private val Gap = 10.dp
 
 /** The widest it swings, about the camera. */
 private const val SWING = 1.5f
-
-/** The clear edge meant for other apps runs this far onto the plate, thinning away. */
-private val Taper = 7.dp
+/** How much of that it lands with. */
+private const val SWAY = 0.2f
 
 /** The socket's centre from the plate's top left corner. */
 internal val SocketX = 36.dp
@@ -74,8 +73,8 @@ private val SocketRadius = 25.dp
 /** Where the text starts. */
 internal val TextStart = 74.dp
 
-/** No further than the gap, or the plate would start over the camera and its cord over the words. */
-private val Fall = Gap
+/** No further than this, or the plate would start up against the clock. */
+private val Fall = 5.dp
 
 /** Room under the plate for a lower corner to swing down into, and no more: it depends on the width. */
 private fun Modifier.swingRoom() = layout { measurable, constraints ->
@@ -98,8 +97,7 @@ internal class Hang(reduced: Boolean) {
     /** How many falls take the whole plate past the top of the screen. */
     var exit = 12f
 
-    /** [sway] = how much of the swing it lands with. */
-    suspend fun enter(reduced: Boolean, sway: Float = 1f) = coroutineScope {
+    suspend fun enter(reduced: Boolean) = coroutineScope {
         if (reduced) {
             fade.animateTo(1f, tween(220))
             return@coroutineScope
@@ -107,7 +105,8 @@ internal class Hang(reduced: Boolean) {
         // The plate comes already hung on its cord: nothing is waited for, so the message is there on the first frame.
         launch { lift.animateTo(0f, spring(0.62f, 520f)) }
         delay(60)
-        swing.snapTo(sway)
+        // A little, and the clock's side of it down first.
+        swing.snapTo(-SWAY)
         swing.animateTo(0f, spring(0.3f, 130f))
     }
 
@@ -153,7 +152,7 @@ internal fun HungPlate(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val board = LocalBoard.current
-    val top = with(LocalDensity.current) { plateTop(stage).toDp() }
+    val top = with(LocalDensity.current) { plateTop(stage).toDp() } + (act?.drop ?: 0f).dp
     Box(modifier.fillMaxWidth().padding(start = Edge, end = Edge, top = top).swingRoom()) {
         Box(
             Modifier
@@ -178,7 +177,8 @@ internal fun HungPlate(
                     val radius = CornerRadius(10 * d)
                     val plate = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius)) }
                     val rim = Stroke(2 * d)
-                    val taper = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), startY = -d, endY = Taper.toPx())
+                    // The plate and the half of its rim that stands outside it.
+                    val edged = Path().apply { addRoundRect(RoundRect(-d, -d, size.width + d, size.height + d, CornerRadius(11 * d))) }
                     val cords = Path()
                     val stroke = CordStroke((if (group) 4.6f else 9f) * d)
                     val socket = Offset(SocketX.toPx(), SocketY.toPx())
@@ -198,12 +198,11 @@ internal fun HungPlate(
                         } else {
                             cords.hangingCord(cx, cy, socket.x, socket.y, 0f, reach, d)
                         }
-                        props?.run { behind(cx, cy, reach) }
                         drawPath(plate, board.ground)
                         drawPath(plate, board.line, style = rim)
                         clipPath(plate) { drawCordShadow(cords, stroke) }
-                        // One cord over rim and plate alike; only its clear edge, meant for other apps, thins away.
-                        drawPath(cords, taper, style = stroke.halo)
+                        // One cord over rim and plate alike; its clear edge is meant for other apps and stops where the rim begins.
+                        clipPath(edged, ClipOp.Difference) { drawPath(cords, Color.White, style = stroke.halo) }
                         drawSocket(socket, SocketRadius.toPx(), board.line)
                         drawCord(cords, colors, stroke, lift = 0f)
                         props?.run { front() }

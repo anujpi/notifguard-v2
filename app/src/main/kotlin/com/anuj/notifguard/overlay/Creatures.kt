@@ -105,10 +105,10 @@ private val armInner = round(7.6f)
 private val armEdge = round(12.5f)
 
 /**
- * Both front paws on the plate's top edge, the left one out at [paw] as far as [reach] says. [cat] is its middle. The
- * outline [plate] is in pixels, [d] to the dp. [up] = how far they have come over the edge.
+ * Both front paws on the plate's top edge, the left one out at [paw] as far as [reach] says, the right one up at the
+ * tail as far as [swat] says. [cat] is its middle. The outline [plate] is in pixels, [d] to the dp.
  */
-internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Float, reach: Float, paw: Float, up: Float) {
+internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Float, reach: Float, paw: Float, swat: Float) {
     val y = mix(3f, -8f, reach)
     fun outside(draw: DrawScope.() -> Unit) = withTransform({
         scale(1 / d, 1 / d, Offset.Zero)
@@ -124,10 +124,17 @@ internal fun DrawScope.drawCatPaws(k: CordColors, plate: Path, d: Float, cat: Fl
         drawPath(arm, k.shade, style = armOuter)
         drawPath(arm, k.base, style = armInner)
     }
-    for ((x, top) in listOf(paw to y, cat + 14 to 3f)) withTransform({
-        translate(x, top + (1 - up) * 6)
-        scale(up, up, Offset.Zero)
-    }) {
+    val other = cat + 14 + swat * 12
+    val high = 3 - swat * 15
+    if (swat > 0.02f) {
+        arm.rewind()
+        arm.moveTo(cat + 11, 6f)
+        arm.quadraticTo(cat + 22, mix(6f, -3f, swat), other, high)
+        outside { drawPath(arm, Color.White, style = armEdge) }
+        drawPath(arm, k.shade, style = armOuter)
+        drawPath(arm, k.base, style = armInner)
+    }
+    for ((x, top) in listOf(paw to y, other to high)) withTransform({ translate(x, top) }) {
         withTransform({ translate(-x, -top) }) { outside { oval(Color.White, x, top, 7.9f, 6.5f) } }
         drawPaw(k)
     }
@@ -141,12 +148,23 @@ internal fun DrawScope.drawPaw(k: CordColors) {
     stroke(k.shade, 1.7f, 1.4f, 1.7f, 3.9f, 1.1f)
 }
 
-/** Three claws over the plate's lower edge; off it ([edge] false) they have a white edge all round. */
-internal fun DrawScope.drawClaws(edge: Boolean) {
-    for (x in -3..3 step 3) {
-        if (edge) stroke(Color.White, x.toFloat(), 1f, x.toFloat(), 2.5f, 4.4f) else stroke(Color.White, x.toFloat(), 1.5f, x.toFloat(), -4f, 4.4f)
+private val claws = Path().apply {
+    for (x in -1..1) {
+        // Up in front of the cord and hooked over the back of it.
+        moveTo(x * 3.6f, 3f)
+        cubicTo(x * 3.6f - 0.5f, -5f, x * 3.6f + 1.5f, -8.5f, x * 3.6f + 3f, -5f)
     }
-    for (x in -3..3 step 3) stroke(Rubber, x.toFloat(), 1.5f, x.toFloat(), -4f, 2.3f)
+}
+private val clawEdge = round(3.8f)
+private val clawLine = round(2f)
+
+/** A hand on a cord that runs through y = 0: a paw below it and three claws hooked over it, in the person's colour. */
+internal fun DrawScope.drawClaws(k: CordColors) {
+    oval(Color.White, 0f, 3.8f, 7f, 5.2f)
+    drawPath(claws, Color.White, style = clawEdge)
+    drawPath(claws, k.shade, style = clawLine)
+    oval(k.shade, 0f, 3.8f, 5.6f, 3.8f)
+    oval(k.base, -0.3f, 3.3f, 5f, 3.1f)
 }
 
 private val left = Path()
@@ -157,11 +175,11 @@ private val slothArmInner = round(6.4f)
 private val slothHead = Path().apply { addOval(oval(0f, 0f, 17f, 14.5f)) }
 
 /**
- * A sloth hanging from y = 0 by both hands, 13 either side of the middle. [stretch] dp longer than at ease, [climb] 1 =
- * up past its hands, [wave] 1 = the right hand is off and swinging [swing] either way, [lids] 1 = eyes shut.
+ * A sloth hanging from y = 0 by both hands, 13 either side of the middle. [stretch] dp longer than at ease, [wave] 1 = the right hand
+ * is off and swinging [swing] either way, [lids] 1 = eyes shut.
  */
-internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, climb: Float, lean: Float, wave: Float, swing: Float, lids: Float, turn: Float) {
-    val head = 27 + stretch - 88 * climb
+internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, lean: Float, wave: Float, swing: Float, lids: Float, turn: Float) {
+    val head = 27 + stretch
     val body = head + 17
     val tip = Offset(mix(13f, 27f, wave) + swing * 8 * wave, mix(0f, head - 13 + kotlin.math.abs(swing) * 4, wave))
     fun Path.arm(s: Float, hand: Offset, free: Float) {
@@ -171,7 +189,7 @@ internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, climb: Float, le
     }
     left.arm(-1f, Offset(-13f, 0f), 0f)
     right.arm(1f, tip, wave)
-    rotate(lean * (1 - climb), Offset.Zero) {
+    rotate(lean, Offset.Zero) {
         val rx = 14.5f - stretch * 0.05f
         val ry = 13.5f + stretch * 0.08f
         // The white edge of all of it first.
@@ -189,7 +207,7 @@ internal fun DrawScope.drawSloth(k: CordColors, stretch: Float, climb: Float, le
         if (wave > 0) withTransform({
             translate(tip.x, tip.y)
             rotate(24 * wave + 14 * swing * wave, Offset.Zero)
-        }) { drawClaws(edge = false) }
+        }) { drawClaws(k) }
         withTransform({
             translate(0f, head)
             rotate(turn, Offset.Zero)
