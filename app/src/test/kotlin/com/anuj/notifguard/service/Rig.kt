@@ -81,8 +81,15 @@ class Rig(
         }
     }
 
+    /** What the overlay calls when the screen goes off on a private banner. */
+    var handBack: (Banner.Private) -> Unit = {}
+
     private val presenter = object : BannerPresenter {
         override val canDraw = true
+        override fun handBack(back: (Banner.Private) -> Unit) {
+            handBack = back
+        }
+
         override fun show(banner: Banner) {
             banners += banner
         }

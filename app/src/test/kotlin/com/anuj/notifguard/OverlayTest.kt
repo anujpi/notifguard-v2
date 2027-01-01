@@ -717,4 +717,66 @@ class OverlayWindowTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
         assertEquals(0, views().size)
     }
+
+    private val back = mutableListOf<Banner.Private>()
+
+    private fun screenOff() {
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+    }
+
+    private fun hers(id: Long, reveal: PrivateReveal = PrivateReveal.TAP_TO_PEEK, count: Int = 1) =
+        secret(reveal, count = count).copy(contact = Contact(id, "S$id", tier = Tier.PRIVATE))
+
+    private fun handingBack() {
+        ShadowSettings.setCanDrawOverlays(true)
+        presenter.handBack { back += it }
+    }
+
+    @Test
+    fun theScreenGoingOffHandsBackWhatWasNeverOpened() {
+        handingBack()
+        presenter.show(hers(99, count = 2))
+        presenter.show(hers(99))
+        presenter.show(hers(98, PrivateReveal.SHOW_MESSAGE))
+        presenter.show(person(1))
+        frames(200)
+        screenOff()
+        assertEquals(listOf(99L to 3, 98L to 1), back.map { it.contact.id to it.count })
+        assertEquals(0, views().size)
+        screenOff()
+        assertEquals("once", 2, back.size)
+    }
+
+    @Test
+    fun oneThatWasOpenedOrHadFinishedIsNotHandedBack() {
+        handingBack()
+        presenter.show(hers(99))
+        frames(500)
+        touch(MotionEvent.ACTION_DOWN, handle().width / 2f)
+        frames(16)
+        touch(MotionEvent.ACTION_UP, handle().width / 2f)
+        frames(500)
+        screenOff()
+        assertTrue("peeked at", back.isEmpty())
+
+        presenter.show(hers(99, PrivateReveal.SHOW_MESSAGE))
+        frames(200)
+        screenOff()
+        assertTrue("the words were up", back.isEmpty())
+
+        presenter.show(hers(99))
+        assertTrue(goesWithin(12_000))
+        screenOff()
+        assertTrue("finished", back.isEmpty())
+    }
+
+    @Test
+    fun aSampleIsNotHandedBack() {
+        handingBack()
+        presenter.show(hers(99).copy(sample = true))
+        frames(200)
+        screenOff()
+        assertTrue(back.isEmpty())
+    }
 }
