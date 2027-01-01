@@ -27,6 +27,7 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
         unrestrictedBattery = context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName),
         contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
+        notifications = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
     )
 
     override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)

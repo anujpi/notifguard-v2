@@ -94,6 +94,7 @@ import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.moving
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 
 /** Implemented by the Application so the activity can reach the shared objects. */
@@ -130,7 +131,7 @@ fun appLabel(packageName: String): String =
     LocalAppLabels.current[packageName]?.takeIf { packageName !in AppNames.social } ?: AppNames.label(packageName)
 
 @Composable
-fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePreview) {
+fun NotifGuardApp(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<Long?> = remember { MutableStateFlow(null) }, privatePreview: PrivatePreview) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(graph) {
         graph.repository.awaitReady()
@@ -143,13 +144,13 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePrev
             }
             val labels = remember(apps) { apps.associate { it.packageName to it.label } }
             val icons = remember(graph) { AppIcons(graph.access::appIcon) }
-            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, privatePreview) }
+            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, privatePreview) }
         }
     }
 }
 
 @Composable
-private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) {
+private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<Long?>, preview: PrivatePreview) {
     val nav = rememberNavController()
     val start = rememberSaveable { if (graph.repository.settings.value.setupDone) Routes.HOME else Routes.SETUP }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -166,6 +167,16 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    val wanted by vaultOf.collectAsStateWithLifecycle()
+    var opened by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Only for the visit it was asked for.
+    LaunchedEffect(route) { if (route == Routes.HOME) opened = null }
+    LaunchedEffect(wanted, route != null) {
+        if (wanted == null || route == null) return@LaunchedEffect
+        opened = wanted
+        vaultOf.value = null
+        if (graph.repository.settings.value.setupDone) nav.navigate(Routes.VAULT) { popUpTo(Routes.HOME) }
+    }
     val reduced = LocalReducedMotion.current
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     // Only Home shows the board's state, so only Home is ever yellow.
@@ -213,7 +224,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, preview: PrivatePreview) 
             screen(Routes.QUIET) { QuietScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.APPS) { AppsScreen(graph, back) }
-            screen(Routes.VAULT) { VaultScreen(graph, vault, back, nav::navigate) }
+            screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
             screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.toLongOrNull() ?: 0, preview, back) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }

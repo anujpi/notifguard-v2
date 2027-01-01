@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
+import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Camera
@@ -249,12 +250,13 @@ private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float)
 }
 
 /** What the most important step still open costs him, or null when none is. */
-internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true): String? = when {
+internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true, shade: Boolean = true): String? = when {
     !listening -> "The guard can't work until notification access is allowed."
     !overlay -> "Banners won't show until Show over other apps is allowed."
     !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
     !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."
+    !shade -> "Private messages leave nothing in the shade until notifications are allowed."
     else -> null
 }
 
@@ -286,9 +288,13 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val byNumber = contacts.any { it.linkedByNumber }
     val numbers = status.contacts || !byNumber
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val counts = settings.privateInShade && contacts.any { it.enabled && it.tier == Tier.PRIVATE }
     val ready = listening && status.overlay && status.unrestrictedBattery && numbers
     var refused by rememberSaveable { mutableStateOf(false) }
     var tried by rememberSaveable { mutableStateOf(false) }
+    var quiet by rememberSaveable { mutableStateOf(false) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { quiet = !it }
     val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refused = !it }
 
     val steps = buildList {
@@ -317,6 +323,16 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
             StepSpec("Show over other apps", status.overlay) { next ->
                 Note("For the banner that names who wrote.")
                 PlateButton("Allow", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.overlayIntent()) }
+            },
+        )
+        if (counts) add(
+            StepSpec("Notifications", status.notifications, optional = true) { next ->
+                Note("For the first letter and count left in the shade after a private message. Never a sound.")
+                PlateButton("Allow notifications", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
+                    // Once refused, Android asks no more; its own page still works.
+                    if (Build.VERSION.SDK_INT >= 33 && !quiet) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    else open(graph.access.notificationSettingsIntent(context.packageName))
+                }
             },
         )
         add(
@@ -365,7 +381,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         .let { if (it < 0) steps.lastIndex else it }
     val scroll = rememberScrollState()
     val cord = remember { SetupCord() }
-    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps, numbers)
+    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps, numbers, status.notifications || !counts)
 
     Column(Modifier.fillMaxSize()) {
         Column(

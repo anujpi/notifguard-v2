@@ -264,17 +264,17 @@ private fun Modifier.cordTo(to: () -> Offset): Modifier = composed {
 }
 
 @Composable
-fun VaultScreen(graph: AppGraph, vault: VaultLock, back: () -> Unit, go: (String) -> Unit) {
-    Gate(vault, back) { Opened(graph, back, go) }
+fun VaultScreen(graph: AppGraph, vault: VaultLock, back: () -> Unit, go: (String) -> Unit, start: Long? = null) {
+    Gate(vault, back) { Opened(graph, back, go, start) }
 }
 
 /** One private person opens straight on their messages. With several, the list of them comes first. */
 @Composable
-private fun Opened(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
+private fun Opened(graph: AppGraph, back: () -> Unit, go: (String) -> Unit, start: Long?) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val messages by remember(graph) { graph.repository.messages(MessageBox.VAULT) }.collectAsStateWithLifecycle(null)
     val people = contacts.filter { it.tier == Tier.PRIVATE }
-    var chosen by rememberSaveable { mutableStateOf<Long?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(start) }
     val contact = people.singleOrNull() ?: people.firstOrNull { it.id == chosen }
     when {
         contact != null -> {

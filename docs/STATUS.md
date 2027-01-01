@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.9 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.10 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Three design rounds were reviewed (65.5,
@@ -15,6 +15,9 @@ lets a picked person's or group's banner arrive in one of three ways. Three desi
 1.1.9: a private animation plays again for each new message, is not lost when the phone stalls or has animations off, and
 does not wait behind another banner. WhatsApp's "7 messages from 4 chats" line, all it may post when several chats are
 unread, counts as a message from whoever wrote last. Exported samples say what was done and how long each step took.
+
+1.1.10: unread private messages leave a first letter and a count in the shade, which opens the vault and goes once they are
+read (Settings, "Keep a count in the shade"). The editor's empty name is a box to type in, and the words above Save say what's missing.
 
 ## What works
 

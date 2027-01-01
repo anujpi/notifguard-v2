@@ -279,7 +279,11 @@ class GuardProcessor(
 
     private fun showPrivate(contact: Contact, text: String, count: Int, key: String, packageName: String) {
         val reveal = repository.settings.value.privateReveal
-        banners.show(Banner.Private(contact, text, count, reveal) { chats.open(key, packageName) })
+        banners.show(Banner.Private(contact, text, count, reveal) {
+            chats.open(key, packageName)
+            // He is reading them in the chat now.
+            writes.trySend { repository.markRead(Box.VAULT, contact.id) }
+        })
     }
 
     private fun senderName(decision: Decision, message: ParsedMessage): String {

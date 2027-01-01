@@ -60,6 +60,7 @@ class GuardListenerService : NotificationListenerService() {
         scope.launch {
             repository.settings.map { it.guardOn }.distinctUntilChanged().collect(::silence)
         }
+        scope.launch { PrivateNotes(applicationContext, repository).follow() }
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.

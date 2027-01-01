@@ -142,6 +142,8 @@ data class GuardSettings(
     /** Skip our banner when the app's own popup is already showing. */
     val skipBannerWhenAppPopsUp: Boolean = false,
     val privateReveal: PrivateReveal = PrivateReveal.TAP_TO_PEEK,
+    /** Leave a first letter and a count in the shade for unread private messages. */
+    val privateInShade: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
 )

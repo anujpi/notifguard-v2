@@ -23,6 +23,8 @@ data class AccessStatus(
     val unrestrictedBattery: Boolean,
     /** Needed only to match people linked by phone number. */
     val contacts: Boolean = true,
+    /** Needed only for what is left in the shade for private messages. */
+    val notifications: Boolean = true,
 ) {
     /** False means nobody is being kept quiet, whatever the guard switch says. */
     val guards: Boolean get() = notificationAccess && listenerConnected
