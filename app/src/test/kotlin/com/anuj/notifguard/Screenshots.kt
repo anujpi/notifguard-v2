@@ -14,9 +14,10 @@ import java.io.File
 fun SemanticsNodeInteraction.saveScreenshot(name: String): Bitmap =
     (fetchSemanticsNode().root as ViewRootForTest).view.saveScreenshot(name)
 
-fun View.saveScreenshot(name: String): Bitmap {
+fun View.saveScreenshot(name: String, after: View.(Bitmap) -> Unit = {}): Bitmap {
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     draw(Canvas(bitmap))
+    after(bitmap)
     val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }
     File(dir, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     return bitmap

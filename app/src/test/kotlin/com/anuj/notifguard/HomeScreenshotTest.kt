@@ -1,0 +1,126 @@
+package com.anuj.notifguard
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import com.anuj.notifguard.core.GuardSettings
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Home, setup and the Quiet box. See AppHarness for the phone these are drawn on. */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = PHONE)
+class HomeScreenshotTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun scrollTo(text: String) {
+        compose.onNodeWithText(text).performScrollTo()
+    }
+
+    @Test fun home() {
+        compose.launch(Demo.graph())
+        compose.shot("home-1-on")
+        scrollTo("5 other messages kept quiet")
+        compose.shot("home-2-scrolled")
+    }
+
+    @Test fun homeOff() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = GuardSettings(setupDone = true, guardOn = false)
+        compose.launch(graph)
+        compose.shot("home-3-off")
+    }
+
+    @Test fun homeEmpty() {
+        compose.launch(FakeGraph())
+        compose.shot("home-4-empty")
+    }
+
+    @Test fun homeWarning() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, false, true, true)
+        compose.launch(graph)
+        compose.shot("home-5-warning")
+    }
+
+    @Test fun homeLargeText() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.shot("home-6-large-text")
+    }
+
+    @Test fun setup() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = GuardSettings()
+        graph.access.current = AccessStatus(false, false, false, false)
+        compose.launch(graph)
+        compose.shot("setup-1-welcome")
+        compose.tap("Set it up", scroll = true)
+        compose.shot("setup-2-steps")
+        scrollTo("Instagram")
+        compose.shot("setup-3-steps-bottom")
+    }
+
+    @Test fun setupDone() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = GuardSettings()
+        compose.launch(graph)
+        compose.tap("Set it up", scroll = true)
+        compose.shot("setup-4-granted")
+    }
+
+    @Test fun quiet() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Inbox tab")
+        compose.tap("Quiet box")
+        compose.shot("quiet-1")
+        compose.tap("Hostel B Wing")
+        compose.shot("quiet-2-open")
+        compose.tap("Clear all")
+        compose.shot("quiet-3-confirm")
+        compose.tap("Clear")
+        compose.shot("quiet-4-empty")
+    }
+
+    @Test fun homeWarningBanners() {
+        val graph = Demo.graph()
+        graph.access.current = AccessStatus(true, true, false, true)
+        compose.launch(graph)
+        compose.shot("home-5-warning-banners")
+    }
+
+    @Test fun homeFull() {
+        compose.launch(Demo.full())
+        compose.shot("home-7-six")
+    }
+
+    @Test fun homeFullOffLarge() {
+        val graph = Demo.full()
+        graph.repository.settings.value = GuardSettings(setupDone = true, guardOn = false)
+        compose.launch(graph, fontScale = 1.5f)
+        compose.shot("home-8-six-off-large")
+    }
+
+    @Test fun setupLarge() {
+        val graph = Demo.graph()
+        graph.repository.settings.value = GuardSettings()
+        graph.access.current = AccessStatus(true, true, false, false)
+        compose.launch(graph, fontScale = 1.5f)
+        compose.shot("setup-5-welcome-large")
+        compose.tap("Set it up", scroll = true)
+        compose.shot("setup-6-steps-large")
+    }
+
+    @Test fun quietLarge() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.tapLabel("Inbox tab")
+        compose.tap("Quiet box")
+        compose.shot("quiet-5-large")
+    }
+}

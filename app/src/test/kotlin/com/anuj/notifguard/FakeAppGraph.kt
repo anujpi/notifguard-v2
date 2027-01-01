@@ -178,4 +178,24 @@ object Demo {
         repository.seen.value = seen
         repository.log.value = log
     }
+
+    /** Six to stress the layout: ordinary, long, a phone number, an Indian script, a group that won't stop. */
+    val names = listOf("Rahul", "CSE Third Year 2027 (Section B, official, no spam)", "Aman", "+91 98123 45210", "अनुष्का शर्मा", "Venkatanarasimharajuvaripeta Subramaniam")
+
+    fun full(privateContact: Boolean = true): FakeGraph = graph(privateContact).apply {
+        val six = names.mapIndexed { i, name ->
+            Contact(
+                i + 1L + (if (i > 2) 10 else 0), name, if (i == 1) ContactKind.GROUP else ContactKind.PERSON,
+                aura = Aura.entries[(i * 3) % 8], symbol = if (i == 2) "🏏" else null, enabled = i != 3, handles = listOf(wa(name)),
+            )
+        }
+        repository.contacts.value = six + listOfNotNull(private.takeIf { privateContact })
+        repository.stored.value = six.mapIndexedNotNull { i, c ->
+            if (i == 4) null else msg(
+                100L + i, Box.INBOX, c.id, if (i == 1) "Venkata Subramaniam" else c.name,
+                if (i % 2 == 0) "ok" else "the hall ticket PDF is on the portal now, download it before the site goes down again and send me yours also",
+                7 + i * 190, group = names[1].takeIf { i == 1 }, read = i > 1,
+            )
+        } + messages.filter { it.box != Box.INBOX }
+    }
 }
