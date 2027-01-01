@@ -57,7 +57,7 @@ name sits beside an English one without a second font. It is Anek Devanagari cut
 75 to 100, with Anek Latin's line metrics. The width axis does the work: headlines and names are narrow so they
 can be large, reading text is normal width. Other scripts fall back to the phone's font.
 
-Four sizes, and one small one. These six styles are all there are; don't set a size anywhere else.
+Four sizes, and one small one for what comes second. These six styles are all there are; don't set a size anywhere else.
 
 | Style | Size / line | For |
 |---|---|---|
@@ -65,10 +65,13 @@ Four sizes, and one small one. These six styles are all there are; don't set a s
 | headlineLarge | 31 / 36 narrow bold | Names on Home |
 | titleLarge | 22 / 28 narrow bold | Section and sheet titles, a step's title, sender in a list, name on a banner |
 | titleMedium | 18 / 24 semibold | Row titles, buttons, chips, tabs, an unread message |
-| bodyLarge | 18 / 24 | Messages, notes, details (`Note`) |
-| bodySmall | 15 / 20 medium, tabular | Times and app names (`Time`), nothing else |
+| bodyLarge | 18 / 24 | Messages, and notes under a title or a control (`Note`) |
+| bodySmall | 16 / 21 medium, tabular | The second line of a row (`Detail`), times and app names (`Time`) |
 
 The vault sets messages in 22 / 30 regular, because it is the one page only for reading.
+
+A row is a semibold title and, if it needs one, a `Detail` of a few words under it: a step down in size, weight and colour.
+No full stop, and nothing the title already says.
 
 Names go through `NameText`: narrower first, then two lines broken between words, then dots. Times sit at the right edge
 through `Time`, on the name's first line however long the name is; above text scale 1.15 they move to the line under it.
@@ -84,19 +87,20 @@ different kinds, never between rows.
 | `GuardLever` | The guard switch, 96x54, with its own words | on, off |
 | `SmallLever`, `ToggleRow` | On/off for a setting | off loses its white cap |
 | `PickOne` | Pick one of several | chosen is bold with a tick at the right edge, the rest are regular with an empty socket |
+| `RowText` | Title and `Detail` of any row, so every list has the same two steps | `strong` false when it is a choice not taken |
 | `SocketCheck` | Checkbox | empty socket, or filled with a tick |
 | `Segmented` | Two or three options side by side, white key inside the frame on the chosen one | disabled option shows a lock |
 | `Chip` | Filters, and small sets that wrap | selected is a white plate; `dot` adds a person's colour |
 | `PlateButton` | SOLID, LINE, DANGER | pressed goes down 3 dp; disabled is the words alone, and something near it says what is missing. On yellow DANGER is the light plate, since SOLID is black there |
 | `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub` |
-| `LinkRow` | Goes somewhere | optional value at the right |
+| `LinkRow` | Goes somewhere; the arrow itself ends on the 24 dp edge, not its box | optional value at the right |
+| `dissolve`, `fadeIntoBoard` | The one 16 dp fade (`BarFade`). `fadeIntoBoard` above a fixed bar on a plain board; `dissolve` where cords or a sheet are behind | |
 | `Alert` | Yellow plate: what is wrong, and one button | has an ink edge on a yellow board |
 | `Empty` | What will fill this page, and the button that gets there | words only |
 | `Sheet`, `Confirm` | Panel from the bottom edge | |
 | `Face(contact, size)` | A plug end on, with symbol or initial | groups have a second plug behind. A phone number shows its last two digits. 28 dp is the smallest with a letter |
 | `SocketMark` | Socket alone; `covered` adds the steel shutter, `open` slides it up | |
 | `rememberPatch`, `patch`, `patchSocket` | Home's cords in one layer: one path per person, camera to socket | `plugged` false leaves the plug hanging beside its socket; `group` is a three-strand ribbon; `crowded` 0..1 lets `Strangers` out |
-| `strangers` | The crowd alone, on Welcome | |
 | `rememberLanes`, `singleLane`, `lanePage`, `LaneRow` | Cords down the left of a page, each one path from the camera to the bottom; faces sit on them as stops | five at most |
 
 Targets are at least 48 dp. `pressable` is for rows, `PlateButton` has its own press.
@@ -110,7 +114,7 @@ read animated values there, not in composition.
 
 `drawPlug(at, colors, unit, degrees, seated)`: `at` is the socket's centre, one unit is usually 1 dp, tip
 points left at 0°, up at 90°, right at 180°. The cord starts `TAIL` units behind and is `TAIL_WIDTH` units
-thick. For cords over other apps pass `halo = Color.White`, and draw a plug once with it, then the cord, then the plug without; it is a thin clear edge, and there is no
+thick. Run it 3 units into the tail and draw the plug last: its collar covers the join. For cords over other apps pass `halo = Color.White`, and draw a plug once with it, then the cord, then the plug without; it is a thin clear edge, and there is no
 other backing: nothing may tint or dim the app behind.
 
 ## 4. Frame
@@ -159,7 +163,7 @@ Quiet box line, which are a size down because they aren't people.
   "Pick who can reach you" and "Add someone". Private and the Quiet box line stay.
 
 **Inbox.** `lanePage`; title, Quiet box link and filters start at 100 dp, filters scroll off the right edge.
-Each message is a `LaneRow` with the sender's `Face` on their own lane, 30 dp, other lanes passing behind it with a gap. No line
+Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp, other lanes passing behind it with a gap. No line
 runs from the face to the text: it would cut across other people's cords and look like a join. Whoever wrote last has the
 lane nearest the words. Up to five people have a lane each; from six, four do and everyone else shares one grey lane,
 where the face still has its own colour. Filtering to one person leaves only their lane. Every day has a heading, "Today" too.
@@ -176,18 +180,23 @@ Long messages: up to 4 lines. Nothing yet: the lanes run down the page with no s
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch, on/off switch, Delete.
 Private people get "On your screen" (the animations, the preview, "Play it at the top") as a third closed line after 3. Opening one line
-closes the others. Save stays at the bottom edge: filled when it can save, otherwise words that say what is missing.
+closes the others. The bar at the bottom is there only when it has something to say: Save once something has
+changed, or the words for what is missing. Opened and not touched, there is no bar.
 
-**Vault.** Locked: a white cord from the camera in one wide curve to a plug under a big closed cover. Title "Private", one line,
-Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
-camera down the page, name at the top with the face on the lane, messages beside it as plain text with their time, newest at the
+**Vault.** Locked: a white cord from the camera in one wide curve to a plug under a big closed cover. The cover is 240 dp wide, a little above the middle of the
+page, because it is all there is. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
+camera down the page, coming round below Back, name under that with the face on the lane, messages beside it as plain text with their time, newest at the
 bottom, day headings between. No bubbles. A few messages start under the name; more than a screenful opens at the newest.
 
 **Setup.** One white cord from the camera down through a socket per step, one path however far it is scrolled. Steps done are short
 and the cord runs through them; it ends plugged into the first step still open, and the later sockets are empty. Notification access
 is one step that explains Android's first refusal in the order he will meet it. The line at the end names what is still open and
-what won't work without it. Welcome: yellow, the strangers pouring in, "Everyone can reach you", and a working lever. Switched on it turns green,
-the strangers go back in, and it says "Only your people can reach you".
+what won't work without it.
+
+**Welcome.** The idea in one picture, and it fills everything the words leave: three cords from the camera, each straight down into
+its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, and "Set it up". It opens yellow, with ten dark
+cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
+haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
 
 **Quiet box.** A plain list: who, when, the message. The header says once what this is. Empty: one line.
 
@@ -225,7 +234,10 @@ ties a plain loop. He may choose any symbol himself.
 | HEARTBEAT | Pluck | A cord shoots from the camera to the right edge and is pulled tight. It is plucked twice, both ends held, and the wave dies between them. The far end lets go and it whips back into the camera. 1.5 s, sharp | A short live end hanging out of the camera, still swinging once |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
 
-The symbols the app offers are drawn by hand as one line each; only an emoji he types himself is traced from its picture.
+The symbols the app offers are drawn by hand as one line each; `Symbols.kt` holds both the list
+and the drawings, so one can't be offered without the other. An emoji he types himself is traced from its picture, off the main thread,
+and only kept if the outline bends in enough to be recognised (a bolt, a guitar, a key). Most animals and round things are
+lumps in outline, and get the loop.
 Nothing in a drawing bends tighter than the cord is wide. The system holds the animation at 80% opacity but not the resting
 piece, so the resting piece starts at the same strength and rises over 300 ms. In the animation the colour is a little lighter,
 so that over black it lands near the real one.
@@ -252,7 +264,7 @@ a comma, or put it elsewhere.
 
 | One word for | Say | Not |
 |---|---|---|
-| The people he picked | the name, or "chats that can reach you" | your people, picked people, let through |
+| The people he picked | the name, or "chats that can reach you" | your people, picked people, let through. Before there are any, on Welcome: "people you pick" |
 | Everyone else | everyone else | others, strangers |
 | Where their messages are | Quiet box | quiet inbox, tucked away, kept quiet |
 | The switch | Guard on, Guard off | quiet mode |

@@ -18,7 +18,7 @@ How it looks and why: DESIGN.md.
 
 ## How it was tested
 
-- 265 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 284 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
