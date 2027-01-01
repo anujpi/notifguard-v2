@@ -33,7 +33,8 @@ read (Settings, "Keep a count in the shade"). The editor's empty name is a box t
 
 ## How it was tested
 
-- 375 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 384 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+  then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.

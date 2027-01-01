@@ -506,6 +506,26 @@ class OverlayWindowTest {
         assertEquals(0, views().single().second.flags and WindowManager.LayoutParams.FLAG_SECURE)
     }
 
+    /** Anyone, in any order, at any moment of whatever is up: hers always plays at once, and nothing is left behind. */
+    @Test
+    fun hersPlaysWhateverIsUp() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val random = java.util.Random(7)
+        repeat(14) { i ->
+            val hers = random.nextInt(3) > 0
+            if (hers) {
+                presenter.show(secret(PrivateReveal.TAP_TO_PEEK).copy(contact = Contact(90L + random.nextInt(2), "S", tier = Tier.PRIVATE, privateStyle = PrivateStyle.entries[i % PrivateStyle.entries.size])))
+            } else {
+                presenter.show(person(random.nextInt(3).toLong()))
+            }
+            frames(40)
+            assertTrue("nothing up at $i", views().isNotEmpty())
+            if (hers) assertTrue("not hers at $i", views().all { it.second.flags and WindowManager.LayoutParams.FLAG_SECURE != 0 })
+            frames(random.nextInt(2_600).toLong())
+        }
+        assertTrue(goesWithin(45_000))
+    }
+
     @Test
     fun hersLeavesByItself() {
         play(PrivateReveal.TAP_TO_PEEK)

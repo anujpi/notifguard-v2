@@ -112,8 +112,10 @@ class Rig(
     val processor = newProcessor()
 
     /** Returns whether the notification was taken out of the shade. */
-    fun post(sbn: StatusBarNotification, replay: Boolean = false, through: GuardProcessor = processor): Boolean {
-        val raw = RawExtractor.extract(sbn)
+    fun post(sbn: StatusBarNotification, replay: Boolean = false, through: GuardProcessor = processor) =
+        post(RawExtractor.extract(sbn), replay, through)
+
+    fun post(raw: RawNotification, replay: Boolean = false, through: GuardProcessor = processor): Boolean {
         shade.shown[raw.key] = raw
         val before = shade.cancelled.size
         through.process(raw, shade, replay)
