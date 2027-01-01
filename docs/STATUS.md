@@ -6,8 +6,9 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.2 is the redesigned app, plus two fixes from the first phone test: matching by phone number
-through the phone's contacts, and Instagram chats when several accounts are signed in. Design work is paused after two reviewed rounds (scored 65.5, then
+Version 1.1.3 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
+stayed on screen when touched on their way out. Design work is paused after two reviewed rounds (scored 65.5, then
 76 out of 100, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
@@ -22,7 +23,7 @@ through the phone's contacts, and Instagram chats when several accounts are sign
 
 ## How it was tested
 
-- 305 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 309 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
