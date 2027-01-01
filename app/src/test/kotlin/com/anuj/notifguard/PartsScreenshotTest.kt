@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +35,7 @@ import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.PlugAndCord
+import com.anuj.notifguard.ui.components.PlugState
 import com.anuj.notifguard.ui.components.PlugChoice
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Segmented
@@ -45,6 +48,7 @@ import com.anuj.notifguard.ui.components.rememberLanes
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.cord
 import org.junit.Rule
@@ -53,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalLayoutApi::class)
 /** Every shared part in every state, to look at after changing one. */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = PHONE)
@@ -76,7 +81,7 @@ class PartsScreenshotTest {
             colors.forEachIndexed { i, c ->
                 Row(Modifier.padding(start = 24.dp).height(82.dp), verticalAlignment = Alignment.CenterVertically) {
                     NameText(Demo.names[i], Modifier.weight(1f), maxLines = 2)
-                    PlugAndCord(c, inserted = i != 1)
+                    PlugAndCord(c, if (i == 1) PlugState.OUT else PlugState.IN, group = i == 2)
                 }
             }
         }
@@ -114,7 +119,7 @@ class PartsScreenshotTest {
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 GuardLever(true, {})
             }
-            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateButton("Save") {}
                 PlateButton("Type it in", tone = ButtonTone.LINE) {}
                 PlateButton("Delete", tone = ButtonTone.DANGER) {}
@@ -130,7 +135,21 @@ class PartsScreenshotTest {
             ToggleRow("Show banners", "A plate at the top with who wrote, and where.", true) {}
             ToggleRow("Alarms and reminders", null, false) {}
             PlugChoice(listOf(Choice(0, "Leave them in the shade", "No sound."), Choice(1, "Move them out", "Only in the Quiet box.")), 1, {})
-            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        }
+    }
+
+    private fun marks(name: String, board: Board) = page(name, board) {
+        Column(Modifier.padding(top = 44.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            ScreenTitle("Marks")
+            Row(Modifier.height(96.dp).padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                NameText("Spare cord", Modifier.weight(1f))
+                PlugAndCord(WhiteCord, PlugState.OUT, scale = 1.6f)
+            }
+            Row(Modifier.padding(start = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                NameText("Nothing in it", Modifier.weight(1f))
+                PlugAndCord(WhiteCord, PlugState.NONE)
+            }
+            FlowRow(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SocketCheck(false)
                 SocketCheck(true)
                 SocketMark(44.dp, covered = true)
@@ -141,10 +160,12 @@ class PartsScreenshotTest {
                 Face(Demo.rahul, 28.dp)
             }
             Alert("Banners can't show", "Drawing over other apps is off.", "Fix", Modifier.padding(horizontal = 24.dp))
-            if (fontScale == null) Empty("Nothing here yet", "The next message from Aman stops here.", action = "Add someone")
+            Empty("Nothing here yet", "The next message from Aman stops here.", action = "Add someone")
         }
     }
 
+    @Test fun marksGreen() = marks("parts-marks", GreenBoard)
+    @Test fun marksYellow() = marks("parts-marks-yellow", YellowBoard)
     @Test fun controlsGreen() = controls("parts-controls", GreenBoard)
     @Test fun controlsYellow() = controls("parts-controls-yellow", YellowBoard)
     @Test fun controlsLarge() = controls("parts-controls-large", GreenBoard, 1.5f)

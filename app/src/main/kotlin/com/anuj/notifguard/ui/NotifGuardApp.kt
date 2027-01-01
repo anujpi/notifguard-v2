@@ -66,8 +66,8 @@ import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
+import androidx.compose.ui.graphics.drawscope.clipRect
 import com.anuj.notifguard.ui.components.CameraSocket
-import com.anuj.notifguard.ui.components.Orb
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
@@ -101,10 +101,6 @@ interface GraphOwner {
 /** Draws the private contact's chosen animation inside the editor. */
 typealias PrivatePreview = @Composable (PrivateStyle, Aura, String?, Modifier) -> Unit
 
-val OrbPreview: PrivatePreview = { _, aura, symbol, modifier ->
-    Box(modifier, contentAlignment = Alignment.Center) { Orb(aura, 96.dp, symbol = symbol, energy = 0.9f) }
-}
-
 object Routes {
     const val HOME = "home"
     const val INBOX = "inbox"
@@ -120,10 +116,6 @@ object Routes {
     fun entry(id: Long) = "debug/$id"
 }
 
-/** From the first design, where a person's orb flew between screens. Does nothing; remove the calls. */
-@Suppress("UnusedReceiverParameter", "UNUSED_PARAMETER")
-fun Modifier.sharedOrb(id: Long): Modifier = this
-
 private val LocalAppLabels = compositionLocalOf { emptyMap<String, String>() }
 
 /** The known apps keep our short names; anything else uses what the phone calls it. */
@@ -132,7 +124,7 @@ fun appLabel(packageName: String): String =
     LocalAppLabels.current[packageName]?.takeIf { packageName !in AppNames.social } ?: AppNames.label(packageName)
 
 @Composable
-fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePreview = OrbPreview) {
+fun NotifGuardApp(graph: AppGraph, vault: VaultLock, privatePreview: PrivatePreview) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(graph) {
         graph.repository.awaitReady()
@@ -252,7 +244,7 @@ private fun NavHostController.tab(route: String) = navigate(route) {
     restoreState = true
 }
 
-/** Three words and one white plug, which is stuck into the bar above the place you are. */
+/** Three words and one white plug, pushed into the bar from above at the place you are. */
 @Composable
 private fun TabBar(current: String?, onSelect: (String) -> Unit) {
     val board = LocalBoard.current
@@ -268,8 +260,9 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
                 val w = 34 * dp
                 val body = if (board.isLight) Rubber else WhiteCord.base
                 val rib = if (board.isLight) SteelDark else WhiteCord.shade
-                drawRoundRect(body, Offset(x - w / 2, -9 * dp), Size(w, 17 * dp), CornerRadius(4 * dp))
-                for (i in 0..3) drawRect(rib, Offset(x - 10 * dp + i * 6 * dp, -4.5f * dp), Size(2 * dp, 8 * dp))
+                // Inside the bar: sticking out, it would cover whatever scrolls past.
+                clipRect { drawRoundRect(body, Offset(x - w / 2, -6 * dp), Size(w, 17 * dp), CornerRadius(4 * dp)) }
+                for (i in 0..3) drawRect(rib, Offset(x - 10 * dp + i * 6 * dp, 2 * dp), Size(2 * dp, 6 * dp))
             }
             .navigationBarsPadding(),
     ) {
@@ -284,7 +277,7 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
                         contentDescription = "$label tab"
                     }
                     .height(TabBarHeight)
-                    .padding(top = 6.dp),
+                    .padding(top = 12.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) board.ink else board.sub, maxLines = 1) }
         }
@@ -292,7 +285,7 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
 }
 
 /** Paints the board. A new colour spreads from the camera, the way the cords come. */
-private fun Modifier.flood(board: Board): Modifier = composed {
+internal fun Modifier.flood(board: Board): Modifier = composed {
     val camera = LocalCamera.current
     val reduced = LocalReducedMotion.current
     var under by remember { mutableStateOf(board) }

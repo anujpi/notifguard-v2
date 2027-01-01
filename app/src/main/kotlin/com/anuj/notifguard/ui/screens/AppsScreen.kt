@@ -34,7 +34,10 @@ import com.anuj.notifguard.ui.components.Field
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.SocketCheck
+import androidx.compose.ui.text.font.FontWeight
+import com.anuj.notifguard.ui.components.PlugAndCord
+import com.anuj.notifguard.ui.components.PlugState
+import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
@@ -52,7 +55,7 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
         LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 ScreenTitle("Allowed apps")
-                Note("These make their usual sound while the guard is on.", Modifier.padding(horizontal = Side, vertical = 8.dp))
+                Note(allowedLine(settings.allowedPackages.size), Modifier.padding(horizontal = Side, vertical = 8.dp))
                 Field(query, { query = it }, "Search apps", Modifier.padding(horizontal = Side, vertical = 8.dp))
                 if (shown.isEmpty()) Note("No app by that name.", Modifier.padding(Side))
             }
@@ -70,7 +73,13 @@ fun AppsScreen(graph: AppGraph, back: () -> Unit) {
     }
 }
 
-/** A white plug in the socket for an app that gets through, an empty one for the rest. */
+private fun allowedLine(count: Int) = when (count) {
+    0 -> "No app gets through yet. Tap the ones that may make their usual sound while the guard is on."
+    1 -> "1 app makes its usual sound while the guard is on. The rest stay quiet."
+    else -> "$count apps make their usual sound while the guard is on. The rest stay quiet."
+}
+
+/** An app that gets through has a cord in from the edge, like a person. The rest are small and step back. */
 @Composable
 private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -82,10 +91,15 @@ private fun AppRow(name: String, allowed: Boolean, toggle: () -> Unit) {
                 toggle()
             }
             .heightIn(min = 56.dp)
-            .padding(horizontal = Side, vertical = 8.dp),
+            .padding(start = Side),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, Modifier.weight(1f).padding(end = 16.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-        SocketCheck(allowed)
+        Text(
+            name,
+            Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 16.dp),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = if (allowed) FontWeight.Bold else FontWeight.Medium),
+            color = if (allowed) LocalBoard.current.ink else LocalBoard.current.sub,
+        )
+        PlugAndCord(WhiteCord, if (allowed) PlugState.IN else PlugState.NONE)
     }
 }

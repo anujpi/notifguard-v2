@@ -3,8 +3,6 @@ package com.anuj.notifguard.ui.components
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,6 +30,3 @@ fun Modifier.pressable(
     }
 }
 
-/** From the first design, where lists faded in. Now it only shows its content; remove the calls. */
-@Composable
-fun Appear(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) = Box(modifier) { content() }

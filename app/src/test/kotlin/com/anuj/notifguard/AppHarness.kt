@@ -28,7 +28,7 @@ import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.theme.GuardTheme
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 
-const val PHONE = "w411dp-h891dp-420dpi"
+const val PHONE = "w384dp-h832dp-450dpi"
 
 // A phone like his: a centred punch hole in a 34 dp status bar, and the gesture bar below.
 private const val STATUS = 34
@@ -41,7 +41,7 @@ fun ComposeContentTestRule.launch(graph: FakeGraph, vault: FakeVault = FakeVault
     }
 
 /** Any content on the phone above: theme, camera, insets. Animations jump to their end. */
-fun ComposeContentTestRule.show(fontScale: Float? = null, width: Float = 411f, content: @Composable () -> Unit) {
+fun ComposeContentTestRule.show(fontScale: Float? = null, width: Float = 384f, content: @Composable () -> Unit) {
     setContent {
         GuardTheme {
             val density = LocalDensity.current

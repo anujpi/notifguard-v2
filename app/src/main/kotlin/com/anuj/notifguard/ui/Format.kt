@@ -32,8 +32,16 @@ fun dayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String {
 /** Time today, otherwise the day. */
 fun stamp(time: Long): String = dayOf(time).let { if (it == LocalDate.now()) clock(time) else dayLabel(it) }
 
+/** What a plug shows without a symbol: the first letter, or the last two digits of a number, since they all start alike. */
 val Contact.initial: String
-    get() = name.trim().takeIf { it.isNotEmpty() }?.let { String(Character.toChars(it.codePointAt(0))).uppercase() } ?: ""
+    get() = mark(name)
+
+fun mark(name: String): String {
+    val first = name.trim().ifEmpty { return "" }.codePointAt(0)
+    val digits = name.filter(Char::isDigit)
+    if (!Character.isLetter(first) && digits.length >= 2) return digits.takeLast(2)
+    return String(Character.toChars(first)).uppercase()
+}
 
 /** Words that would give the private contact away. */
 private fun secrets(contacts: List<Contact>): List<String> = contacts.filter { it.tier == Tier.PRIVATE }.flatMap { c ->

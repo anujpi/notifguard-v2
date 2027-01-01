@@ -72,12 +72,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.Aura
-import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.ui.theme.AnekTight
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.Paint
@@ -89,10 +87,6 @@ import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.moving
 
 val Side = 24.dp
-
-/** A contact's plug, end on. */
-@Composable
-fun Avatar(contact: Contact, size: Dp, modifier: Modifier = Modifier, energy: Float = 1f) = Face(contact, size, modifier)
 
 /** Separates things of different kinds. Between rows of the same kind, leave space instead. */
 @Composable
@@ -118,7 +112,7 @@ fun Time(text: String, modifier: Modifier = Modifier, strong: Boolean = false) =
     style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (strong) FontWeight.Bold else FontWeight.Medium),
     color = if (strong) LocalBoard.current.ink else LocalBoard.current.sub,
     maxLines = 1,
-    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
 )
 
 /** A name. Long ones get narrower before they wrap, and wrap before they are cut. */
@@ -229,17 +223,6 @@ fun PlateButton(
     }
 }
 
-/** The old name for [PlateButton]. */
-@Composable
-fun PillButton(
-    text: String,
-    modifier: Modifier = Modifier,
-    tone: ButtonTone = ButtonTone.SOLID,
-    enabled: Boolean = true,
-    glyph: Glyph? = null,
-    onClick: () -> Unit,
-) = PlateButton(text, modifier, tone, enabled, glyph, onClick)
-
 /** One of several filters or small choices on a row that scrolls or wraps. */
 @Composable
 fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Aura? = null, role: Role = Role.RadioButton, onClick: () -> Unit) {
@@ -269,7 +252,8 @@ fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> 
         modifier.fillMaxWidth().height(IntrinsicSize.Min).background(board.low, PlateShape).border(2.dp, board.line, PlateShape).selectableGroup()
             .drawBehind {
                 val w = size.width / options.size
-                drawRoundRect(board.ink, Offset(w * at, 0f), Size(w, size.height), CornerRadius(8.dp.toPx()))
+                val gap = 4.dp.toPx()
+                drawRoundRect(board.ink, Offset(w * at + gap, gap), Size(w - gap * 2, size.height - gap * 2), CornerRadius(5.dp.toPx()))
             },
     ) {
         options.forEach { (value, label) ->
@@ -339,19 +323,6 @@ fun LinkRow(title: String, detail: String?, modifier: Modifier = Modifier, value
         RowText(title, detail, Modifier.weight(1f))
         if (value != null) Text(value, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
         GlyphIcon(Glyph.NEXT, Modifier.padding(start = 6.dp), LocalBoard.current.sub, 20.dp)
-    }
-}
-
-/** A single radio row. For a list of them use [PlugChoice], which moves one plug between sockets. */
-@Composable
-fun RadioRow(title: String, detail: String, selected: Boolean, onSelect: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onSelect).padding(horizontal = Side, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RowText(title, detail, Modifier.weight(1f))
-        Spacer(Modifier.width(16.dp))
-        SocketCheck(selected)
     }
 }
 
@@ -453,7 +424,7 @@ fun Confirm(visible: Boolean, title: String, detail: String, confirm: String, on
 
 /** Nothing here yet: an empty socket, what will fill it, and the way to make that happen. */
 @Composable
-fun Empty(title: String, detail: String, modifier: Modifier = Modifier, aura: Aura = Aura.ICE, action: String? = null, onAction: () -> Unit = {}) {
+fun Empty(title: String, detail: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
     Column(modifier.fillMaxWidth().padding(horizontal = Side, vertical = 32.dp)) {
         SocketMark(72.dp)
         Heading(title, Modifier.padding(top = 20.dp))

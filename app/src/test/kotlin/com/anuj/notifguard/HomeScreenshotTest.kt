@@ -1,12 +1,8 @@
 package com.anuj.notifguard
 
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.performClick
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.ui.NotifGuardApp
 import org.junit.Rule
@@ -174,7 +170,7 @@ class HomeScreenshotTest {
     @Config(qualifiers = "w340dp-h740dp-420dpi")
     @Test fun homeNarrow() {
         val graph = Demo.graph()
-        compose.show(width = 340f) { NotifGuardApp(graph, FakeVault()) }
+        compose.show(width = 340f) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
         compose.shot("home-11-narrow")
     }
 

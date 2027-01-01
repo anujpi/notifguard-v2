@@ -14,13 +14,13 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.anuj.notifguard.ui.theme.GuardColors
+import com.anuj.notifguard.ui.theme.LocalBoard
 
 enum class Glyph { BACK, NEXT, PLUS, CLOSE, CHECK, LOCK, HOME, INBOX, SETTINGS, SEARCH, TRASH }
 
 /** Square-cut icons on a 24 unit grid, as heavy as the type beside them. */
 @Composable
-fun GlyphIcon(glyph: Glyph, modifier: Modifier = Modifier, tint: Color = GuardColors.Text, size: Dp = 22.dp) {
+fun GlyphIcon(glyph: Glyph, modifier: Modifier = Modifier, tint: Color = LocalBoard.current.ink, size: Dp = 22.dp) {
     Canvas(modifier.size(size)) {
         val u = this.size.width / 24f
         val stroke = Stroke(2.5f * u, cap = StrokeCap.Butt, join = StrokeJoin.Miter)

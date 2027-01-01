@@ -87,6 +87,8 @@ const val TAIL_WIDTH = 12f
  * @param unit pixels per plug unit; density gives a 72 dp plug, tip included
  * @param degrees 0 points the tip left, 90 up, 180 right, -90 down
  * @param seated true hides the tip, which is then inside the socket
+ * @param halo clear edge over other apps. Draw the plug with it, then the cord, then the plug again without, so the
+ *   edge doesn't cut across where they join.
  */
 fun DrawScope.drawPlug(at: Offset, colors: CordColors, unit: Float, degrees: Float = 0f, seated: Boolean = false, halo: Color = Color.Unspecified) {
     withTransform({
@@ -96,8 +98,11 @@ fun DrawScope.drawPlug(at: Offset, colors: CordColors, unit: Float, degrees: Flo
     }) {
         if (halo != Color.Unspecified) {
             drawPath(Plug.grip, halo, style = PlugHalo)
-            drawRect(halo, Offset(-9f, -7f), Size(21f, 14f))
-            if (!seated) drawPath(Plug.tip, halo, style = PlugHalo)
+            // A seated plug has no edge towards its socket.
+            if (!seated) {
+                drawRect(halo, Offset(-9f, -7f), Size(21f, 14f))
+                drawPath(Plug.tip, halo, style = PlugHalo)
+            }
         }
         if (!seated) drawPath(Plug.tip, SteelDark)
         val sleeve = if (seated) -3f else -7f
@@ -122,9 +127,12 @@ fun DrawScope.drawSocket(at: Offset, radius: Float, rim: Color) {
 /** Reused by [drawShutter]; drawing is single threaded. */
 private val shutterClip = Path()
 
-/** A steel cover with a keyhole. [open] 0..1 slides it up out of the way, leaving the socket. */
-fun DrawScope.drawShutter(at: Offset, radius: Float, rim: Color, open: Float = 0f) {
-    drawSocket(at, radius, rim)
+/**
+ * A steel cover with a keyhole. [open] 0..1 slides it up out of the way, leaving the socket.
+ * @param socket false when it is drawn already, with something in it
+ */
+fun DrawScope.drawShutter(at: Offset, radius: Float, rim: Color, open: Float = 0f, socket: Boolean = true) {
+    if (socket) drawSocket(at, radius, rim)
     if (open >= 1f) return
     val r = radius * 0.94f
     shutterClip.rewind()

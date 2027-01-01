@@ -65,7 +65,7 @@ class HomeBehaviourTest {
         graph.access.current = AccessStatus(true, false, true, true)
         compose.launch(graph)
         compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
-        compose.onNodeWithText("Android stopped listening").assertIsDisplayed()
+        compose.onNodeWithText("The guard stopped").assertIsDisplayed()
         compose.onNodeWithContentDescription("Guard").assertDoesNotExist()
         compose.onNodeWithText("Fix").assertIsDisplayed()
     }
@@ -129,7 +129,7 @@ class HomeBehaviourTest {
         compose.onNodeWithContentDescription("Never put it to sleep: done").assertExists()
         compose.tap("Skip for now")
         assertTrue(graph.repository.settings.value.setupDone)
-        compose.onNodeWithText("Nothing is guarded yet").assertIsDisplayed()
+        compose.onNodeWithText("The guard can't work").assertIsDisplayed()
     }
 
     @Test fun `filters for the private contact`() {

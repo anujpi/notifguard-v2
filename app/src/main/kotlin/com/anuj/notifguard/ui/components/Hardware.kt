@@ -132,7 +132,7 @@ fun Face(colors: CordColors, mark: String?, size: Dp, modifier: Modifier = Modif
             style = TextStyle(
                 fontFamily = AnekNarrow,
                 fontWeight = FontWeight.Bold,
-                fontSize = with(LocalDensity.current) { (front * if (emoji) 0.5f else 0.56f).toSp() },
+                fontSize = with(LocalDensity.current) { (front * if (emoji) 0.5f else if (mark.length > 1) 0.5f else 0.56f).toSp() },
                 lineHeight = with(LocalDensity.current) { (front * 0.7f).toSp() },
                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -154,36 +154,52 @@ fun SocketMark(size: Dp, modifier: Modifier = Modifier, covered: Boolean = false
 
 /** How far a plugged-in cord needs, from its socket's left edge to the right edge of the screen. */
 val PlugSpace = 112.dp
+
+/** Far enough out that the plug is past the edge of the screen. */
+private const val ABSENT = -3.2f
 private val PlugSocket = 21.dp
+
+enum class PlugState {
+    IN,
+    /** Pulled out, resting beside the socket. */
+    OUT,
+    /** No plug at all, and the socket is small: most of a long list is like this. */
+    NONE,
+}
 
 /**
  * A socket at the left of [PlugSpace] with a cord coming in from the right edge of the screen.
- * @param inserted false pulls the plug out and lets it rest beside the socket
+ * @param group three thinner cords, as a group's banner has
+ * @param scale of the plug and socket; takes [PlugSpace] times this much width
  */
 @Composable
-fun PlugAndCord(colors: CordColors, inserted: Boolean, modifier: Modifier = Modifier) {
+fun PlugAndCord(colors: CordColors, state: PlugState, modifier: Modifier = Modifier, group: Boolean = false, scale: Float = 1f) {
     val rim = LocalBoard.current.line
     val seat by animateFloatAsState(
-        if (inserted) 1f else 0f,
+        when (state) { PlugState.IN -> 1f; PlugState.OUT -> 0f; PlugState.NONE -> ABSENT },
         if (LocalReducedMotion.current) tween(0) else spring(0.55f, 420f),
         label = "plug",
     )
     Spacer(
-        modifier.width(PlugSpace).heightIn(min = 48.dp).drawWithCache {
+        modifier.width(PlugSpace * scale).heightIn(min = 48.dp * scale).drawWithCache {
             val path = Path()
-            val stroke = CordStroke(TAIL_WIDTH * 1.dp.toPx())
+            val dp = scale.dp.toPx()
+            val stroke = CordStroke(TAIL_WIDTH * dp * if (group) 0.55f else 1f)
             onDrawBehind {
-                val dp = 1.dp.toPx()
-                val at = Offset((PlugSocket + 1.dp).toPx(), size.height / 2)
-                drawSocket(at, PlugSocket.toPx(), rim)
+                val near = ((seat - ABSENT) / -ABSENT).coerceIn(0f, 1f)
+                val at = Offset((PlugSocket.value + 1) * dp, size.height / 2)
+                drawSocket(at, (11 + (PlugSocket.value - 11) * near) * dp, rim)
+                if (near <= 0f) return@onDrawBehind
                 val out = (1f - seat) * 30 * dp
                 val drop = (1f - seat).coerceIn(0f, 1f) * 9 * dp
                 val x = at.x + out
                 val y = at.y + drop
-                path.rewind()
-                path.moveTo(x + (TAIL - 3) * dp, y)
-                path.cubicTo(x + 64 * dp, y, size.width - 12 * dp, y - 5 * dp, size.width + 16 * dp, y - 8 * dp)
-                drawCord(path, colors, stroke)
+                for (i in if (group) -1..1 else 0..0) {
+                    path.rewind()
+                    path.moveTo(x + (TAIL - 4) * dp, y + i * 2.5f * dp)
+                    path.cubicTo(x + 64 * dp, y + i * 4 * dp, size.width - 12 * dp, y + (i * 11 - 5) * dp, size.width + 16 * dp, y + (i * 14 - 8) * dp)
+                    drawCord(path, colors, stroke)
+                }
                 drawPlug(Offset(x, y), colors, dp, seated = seat > 0.6f)
             }
         },
@@ -270,7 +286,7 @@ fun <T> PlugChoice(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit,
             val stroke = CordStroke(TAIL_WIDTH * 0.8f * dp)
             onDrawBehind {
                 val x = size.width - (PlugSpace - PlugSocket).toPx()
-                centres.forEach { (i, cy) -> if (i < options.size) drawSocket(Offset(x, cy), 17 * dp, rim) }
+                centres.forEach { (i, cy) -> if (i < options.size) drawSocket(Offset(x, cy), (if (i == shown) 17 else 11) * dp, rim) }
                 if (y.value.isNaN()) return@onDrawBehind
                 val px = x + out.value * 24 * dp
                 path.rewind()
@@ -295,7 +311,13 @@ fun <T> PlugChoice(options: List<Choice<T>>, selected: T, onSelect: (T) -> Unit,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text(option.title, style = MaterialTheme.typography.titleMedium, color = if (option.enabled) board.ink else board.sub)
+                    // What isn't chosen steps back, so the list reads as one answer.
+                    val on = option.value == selected
+                    Text(
+                        option.title,
+                        style = if (on) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
+                        color = if (on && option.enabled) board.ink else board.sub,
+                    )
                     if (option.detail != null) Note(option.detail)
                 }
             }

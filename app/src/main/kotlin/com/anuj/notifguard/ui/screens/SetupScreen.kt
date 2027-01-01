@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -35,7 +34,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,8 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -82,15 +78,13 @@ import com.anuj.notifguard.ui.components.drawCord
 import com.anuj.notifguard.ui.components.drawLane
 import com.anuj.notifguard.ui.components.drawPlug
 import com.anuj.notifguard.ui.coverStatusBar
-import com.anuj.notifguard.ui.theme.Board
+import com.anuj.notifguard.ui.flood
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
-import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.moving
-import kotlin.math.hypot
 import kotlinx.coroutines.launch
 
 /** [first] = the very first run: greet, then walk through. */
@@ -169,28 +163,6 @@ private fun Welcome(start: () -> Unit) {
                 }
             }
         }
-    }
-}
-
-/** A new board colour spreads from the camera, as it does on Home. */
-private fun Modifier.flood(board: Board): Modifier = composed {
-    val camera = LocalCamera.current
-    val reduced = LocalReducedMotion.current
-    var under by remember { mutableStateOf(board) }
-    val reach = remember { Animatable(1f) }
-    LaunchedEffect(board) {
-        if (under === board) return@LaunchedEffect
-        if (!reduced) {
-            reach.snapTo(0f)
-            reach.animateTo(1f, tween(420))
-        }
-        under = board
-    }
-    drawBehind {
-        drawRect(under.ground)
-        // Until the effect has run there is a frame where the new colour has reached nowhere yet.
-        val r = if (under === board || (reach.value == 1f && !reduced)) 0f else reach.value
-        if (r > 0f) drawCircle(board.ground, hypot(size.width, size.height) * r, Offset(camera.x.toPx(), camera.y.toPx()))
     }
 }
 

@@ -58,7 +58,7 @@ import com.anuj.notifguard.ui.components.rememberLanes
 import com.anuj.notifguard.ui.dayLabel
 import com.anuj.notifguard.ui.dayOf
 import com.anuj.notifguard.ui.discreet
-import com.anuj.notifguard.ui.initial
+import com.anuj.notifguard.ui.mark
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.WhiteCord
 import kotlinx.coroutines.launch
@@ -174,7 +174,7 @@ private fun InboxRow(lanes: Lanes, only: Int?, m: StoredMessage, contact: Contac
         only = only,
         face = {
             if (contact != null) Face(contact, 32.dp)
-            else Face(WhiteCord, m.senderName.trim().take(1).uppercase(), 32.dp)
+            else Face(WhiteCord, mark(m.senderName), 32.dp)
         },
     ) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {

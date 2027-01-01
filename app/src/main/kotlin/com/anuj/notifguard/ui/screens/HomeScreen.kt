@@ -4,7 +4,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +34,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -51,17 +49,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AccessStatus
 import com.anuj.notifguard.AppGraph
-import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
-import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.components.Alert
-import com.anuj.notifguard.ui.components.Avatar
-import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Glyph
 import com.anuj.notifguard.ui.components.GlyphIcon
 import com.anuj.notifguard.ui.components.GuardLever
@@ -69,10 +64,10 @@ import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
-import com.anuj.notifguard.ui.components.Orb
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.PlugAndCord
 import com.anuj.notifguard.ui.components.PlugSpace
+import com.anuj.notifguard.ui.components.PlugState
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.Time
@@ -81,10 +76,9 @@ import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.discreet
 import com.anuj.notifguard.ui.stamp
-import com.anuj.notifguard.ui.theme.GuardColors
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
-import com.anuj.notifguard.ui.theme.colors
+import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.delay
@@ -108,8 +102,8 @@ fun rememberAccess(graph: AppGraph): AccessStatus {
 }
 
 private fun warningFor(status: AccessStatus): Pair<String, String>? = when {
-    !status.notificationAccess -> "Nothing is guarded yet" to "Notification access is off."
-    !status.listenerConnected -> "Android stopped listening" to "Turn notification access off and on again."
+    !status.notificationAccess -> "The guard can't work" to "Notification access is off, so nothing is held back."
+    !status.listenerConnected -> "The guard stopped" to "Android cut it off. Turn notification access off and on again."
     !status.overlay -> "Banners can't show" to "Draw over other apps is off."
     else -> null
 }
@@ -179,12 +173,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             }
         }
         if (people.isEmpty()) {
-            Empty(
-                "Pick who can reach you",
-                "A person or a group. Everyone else goes quiet.",
-                action = "Add someone",
-                onAction = { go(Routes.editor(0)) },
-            )
+            FirstSocket { go(Routes.editor(0)) }
         }
         if (private) {
             SocketRow("Private", "Open private messages", { go(Routes.VAULT) }) {
@@ -245,7 +234,8 @@ private fun Header(
     var height by remember { mutableStateOf(0) }
     val from = if (band) 40.dp else 74.dp
     val to = if (band) 110.dp else maxOf(with(density) { height.toDp() } - HeaderFoot - 4.dp, from + 40.dp)
-    val cords = people.map { it.aura.cord }
+    // With nobody picked there is one spare cord. Its plug hangs by the empty socket further down.
+    val cords = if (people.isEmpty() && guarding) listOf(WhiteCord) else people.map { it.aura.cord }
     Box(
         Modifier
             .fillMaxWidth()
@@ -258,7 +248,7 @@ private fun Header(
             Text(
                 sentence(guarding, people.size),
                 // Stops short of the camera, so the cords that drop from it never touch a word.
-                (if (band || people.isEmpty() && guarding) Modifier else Modifier.widthIn(max = minOf(190.dp, camera.x - Side - 8.dp)))
+                (if (band) Modifier else Modifier.widthIn(max = minOf(190.dp, camera.x - Side - 8.dp)))
                     .semantics { heading() },
                 style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
                 color = LocalBoard.current.ink,
@@ -280,6 +270,23 @@ private fun Header(
 }
 
 private val HeaderFoot = 20.dp
+
+/** Nobody picked yet: one big socket and a loose plug beside it. */
+@Composable
+private fun FirstSocket(onAdd: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = Side, end = 12.dp)) {
+                Text("Pick who can reach you", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, color = LocalBoard.current.ink)
+                Note("A person or a group. Everyone else goes quiet.", Modifier.padding(top = 6.dp))
+            }
+            PlugAndCord(WhiteCord, PlugState.OUT, scale = 1.6f)
+        }
+        PlateButton("Add someone", Modifier.fillMaxWidth().padding(horizontal = Side).padding(top = 24.dp), onClick = onAdd)
+    }
+}
 
 /** The socket that sits where a person's plug goes in, for the rows that have no cord. */
 private val PlugHole = 42.dp
@@ -317,7 +324,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, onEdi
         Modifier
             .fillMaxWidth()
             .then(if (open == null) Modifier.pressable(onClick = onEdit).then(edit) else Modifier)
-            .padding(bottom = 8.dp),
+            .padding(bottom = if (large) 14.dp else 10.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Row(
@@ -348,7 +355,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, onEdi
                         .padding(start = Side, end = 12.dp),
                 ) {
                     val body = if (open.groupName != null) "${open.senderName}: ${open.text}" else open.text
-                    if (timeBelow && time != null) Time(time, Modifier.padding(bottom = 2.dp), strong = unread)
+                    if (timeBelow && time != null) Time(time, Modifier.padding(top = 2.dp, bottom = 2.dp), strong = unread)
                     Text(
                         body,
                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (unread) FontWeight.SemiBold else FontWeight(450)),
@@ -359,43 +366,12 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, onEdi
                 }
             }
         }
-        PlugAndCord(c.aura.cord, c.enabled, Modifier.height(48.dp))
+        PlugAndCord(
+            c.aura.cord,
+            if (c.enabled) PlugState.IN else PlugState.OUT,
+            Modifier.height(48.dp),
+            group = c.kind == ContactKind.GROUP,
+        )
     }
 }
 
-/** One message from a picked person or group. Groups lead with the group's name. */
-@Composable
-fun MessageRow(m: StoredMessage, contact: Contact?, unread: Boolean = !m.read, time: String = stamp(m.time), onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onClick).padding(start = 16.dp, end = Side, top = 9.dp, bottom = 9.dp),
-    ) {
-        if (contact != null) Avatar(contact, 48.dp, energy = if (unread) 1f else 0.5f)
-        else Orb(Aura.ICE, 48.dp, energy = 0.2f)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f).padding(top = 3.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        m.groupName ?: contact?.name ?: m.senderName,
-                        Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = GuardColors.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (unread) {
-                        Box(
-                            Modifier.padding(start = 8.dp).size(7.dp).clip(CircleShape)
-                                .background(contact?.aura?.colors?.edge ?: GuardColors.Ember)
-                                .semantics { contentDescription = "Unread" },
-                        )
-                    }
-                }
-                Text(time, style = MaterialTheme.typography.bodySmall, color = GuardColors.Muted, modifier = Modifier.padding(start = 12.dp))
-            }
-            val body = if (m.groupName != null) "${m.senderName}: ${m.text}" else m.text
-            Text(body, style = MaterialTheme.typography.bodyMedium, color = if (unread) GuardColors.Text else GuardColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(appLabel(m.packageName), style = MaterialTheme.typography.bodySmall, color = GuardColors.Muted.copy(alpha = 0.75f))
-        }
-    }
-}

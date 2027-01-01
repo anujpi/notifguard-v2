@@ -127,10 +127,10 @@ private val type = Typography(
     headlineLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 31.sp, lineHeight = 34.sp, letterSpacing = (-0.2).sp),
     headlineMedium = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 27.sp),
     titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 26.sp),
-    titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 23.sp),
-    bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 17.sp, lineHeight = 23.sp),
-    bodyMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 14.5.sp, lineHeight = 19.sp, fontFeatureSettings = TABULAR),
+    titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.5.sp, lineHeight = 24.sp),
+    bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 18.5.sp, lineHeight = 25.sp),
+    bodyMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 16.5.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.5.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR),
     labelLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp),
     labelMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, lineHeight = 20.sp),
 )
@@ -175,20 +175,3 @@ fun GuardTheme(content: @Composable () -> Unit) {
 /** Plates and keys are square-ish. Only sockets, plugs and faces are round. */
 val PlateShape = RoundedCornerShape(8.dp)
 
-// ---- Names from the first design. Gone once every screen has moved over. ----
-
-object GuardColors {
-    val Ink = GreenBoard.ground
-    val Raised = GreenBoard.low
-    val Raised2 = GreenBoard.low
-    val Hairline = Color(0xFF2B6E5C)
-    val Text = GreenBoard.ink
-    val Muted = GreenBoard.sub
-    val Ember = GreenBoard.ink
-    val Danger = GreenBoard.ink
-}
-
-data class AuraColors(val core: Color, val edge: Color)
-
-private val auraColors = Aura.entries.associateWith { AuraColors(it.cord.base, it.cord.base) }
-val Aura.colors: AuraColors get() = auraColors.getValue(this)
