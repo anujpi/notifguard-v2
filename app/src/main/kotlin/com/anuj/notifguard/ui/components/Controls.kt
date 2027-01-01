@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,6 +92,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
@@ -335,7 +339,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, dot: Au
     ) {
         if (dot != null) Face(dot.cord, null, 14.dp, Modifier.padding(end = 0.dp))
         if (dot != null) Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.titleMedium, color = if (selected) board.onInk else board.ink, maxLines = 1, softWrap = false)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = if (selected) board.onInk else board.ink, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -433,6 +437,9 @@ fun Field(
     placeholder: String,
     modifier: Modifier = Modifier,
     keyboard: KeyboardType = KeyboardType.Text,
+    lines: Int = 1,
+    /** The keyboard's own key sends it. */
+    onSend: (() -> Unit)? = null,
 ) {
     val board = LocalBoard.current
     val source = remember { MutableInteractionSource() }
@@ -441,22 +448,62 @@ fun Field(
         value,
         onChange,
         modifier.fillMaxWidth().labelled(placeholder, value),
-        singleLine = true,
+        singleLine = lines == 1,
+        maxLines = lines,
         interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard),
-        decorationBox = { inner ->
-            Box(
-                Modifier.background(board.low, PlateShape).border(2.dp, if (focused) board.ink else board.line, PlateShape)
-                    .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = board.sub)
-                inner()
-            }
-        },
+        keyboardOptions = fieldKeyboard(keyboard, onSend),
+        keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }),
+        decorationBox = { inner -> FieldPlate(value, placeholder, focused, inner) },
     ) }
+}
+
+/** The same, for words that are put in for him, with the cursor where it should be. */
+@Composable
+fun Field(
+    value: TextFieldValue,
+    onChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    lines: Int = 1,
+    onSend: (() -> Unit)? = null,
+) {
+    val board = LocalBoard.current
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Unlearned { BasicTextField(
+        value,
+        onChange,
+        modifier.fillMaxWidth().labelled(placeholder, value.text),
+        singleLine = lines == 1,
+        maxLines = lines,
+        interactionSource = source,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = board.ink),
+        cursorBrush = SolidColor(board.ink),
+        keyboardOptions = fieldKeyboard(KeyboardType.Text, onSend),
+        keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }),
+        decorationBox = { inner -> FieldPlate(value.text, placeholder, focused, inner) },
+    ) }
+}
+
+private fun fieldKeyboard(keyboard: KeyboardType, onSend: (() -> Unit)?) = KeyboardOptions(
+    capitalization = if (onSend != null) KeyboardCapitalization.Sentences else KeyboardCapitalization.Unspecified,
+    keyboardType = keyboard,
+    imeAction = if (onSend != null) ImeAction.Send else ImeAction.Unspecified,
+)
+
+@Composable
+private fun FieldPlate(value: String, placeholder: String, focused: Boolean, inner: @Composable () -> Unit) {
+    val board = LocalBoard.current
+    Box(
+        Modifier.background(board.low, PlateShape).border(2.dp, if (focused) board.ink else board.line, PlateShape)
+            .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = board.sub)
+        inner()
+    }
 }
 
 /**

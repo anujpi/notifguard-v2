@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
@@ -46,6 +47,8 @@ fun LinkSheet(
     contacts: List<Contact>,
     onClose: () -> Unit,
     onType: () -> Unit,
+    /** Only this app's chats. */
+    from: String? = null,
     onLink: (List<SeenSender>) -> Unit,
 ) {
     val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(emptyList())
@@ -55,7 +58,7 @@ fun LinkSheet(
     val picked = draft.tier == Tier.PICKED
     // A person with nothing linked yet may turn out to be a group. With chats linked, changing would strand them.
     val both = picked && !group && draft.handles.isEmpty()
-    val fitting = seen.filter { it.isGroup == group || both }
+    val fitting = seen.filter { (it.isGroup == group || both) && (from == null || AppNames.samePackage(it.packageName, from)) }
     fun named(sender: SeenSender) = sender.displayName.contains(query.trim(), ignoreCase = true)
     val shown = fitting.filter(::named)
     val hiddenGroup = picked && !group && !both && query.isNotBlank() && seen.any { it.isGroup && named(it) }
@@ -63,7 +66,8 @@ fun LinkSheet(
     Sheet(visible, if (group) "Recent groups" else "Recent chats", onClose) {
         if (fitting.isEmpty()) {
             Note(
-                if (group) "No groups seen yet. When one sends a message, it will be listed here."
+                if (from != null && seen.isNotEmpty()) "No one from ${appLabel(from)} yet. When they send you a message, they will be listed here."
+                else if (group) "No groups seen yet. When one sends a message, it will be listed here."
                 else "No one seen yet. Ask them to send you a message, then come back.",
                 Modifier.padding(horizontal = Side, vertical = 16.dp),
             )

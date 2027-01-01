@@ -1,5 +1,7 @@
 package com.anuj.notifguard.core
 
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.serialization.Serializable
 
 /** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
@@ -127,9 +129,50 @@ data class Contact(
     val vibration: PingVibration = PingVibration.DOUBLE,
     val privateStyle: PrivateStyle = PrivateStyle.AFTERGLOW,
     val bannerStyle: BannerStyle = BannerStyle.MARBLE,
-)
+    /** Switched off only until then. */
+    val backAt: Long? = null,
+    /** Off every night from this hour to [nightTo]. Only for PICKED: hiding somebody has no hours. */
+    val nightFrom: Int? = null,
+    val nightTo: Int = 7,
+    /** Plugged in by hand during a night, whose rest then doesn't count. */
+    val upUntil: Long? = null,
+    /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
+    val againAfter: Int? = null,
+) {
+    fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
+
+    /** The same by his own hand at [now], which counts for the whole night it falls in, or that [backAt] falls in. */
+    fun turned(on: Boolean, now: Long, backAt: Long? = null, zone: ZoneId = ZoneId.systemDefault()): Contact =
+        switched(on, backAt).copy(upUntil = (if (on) now else backAt)?.let { nightEnds(it, zone) })
+
+    /** When the night [now] falls in is over, or null by day. */
+    fun nightEnds(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
+        val from = nightFrom?.takeIf { it != nightTo && tier == Tier.PICKED } ?: return null
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        // The night that began yesterday, or the one that begins today.
+        return listOf(today.minusDays(1), today).firstNotNullOfOrNull { day ->
+            val start = day.atTime(from, 0).atZone(zone).toInstant().toEpochMilli()
+            val end = (if (nightTo > from) day else day.plusDays(1)).atTime(nightTo, 0).atZone(zone).toInstant().toEpochMilli()
+            end.takeIf { now in start until end }
+        }
+    }
+
+    /** What holds at [now], clock and night included. Only to look at: what is saved is the contact itself. */
+    fun standing(now: Long, zone: ZoneId = ZoneId.systemDefault()): Contact {
+        val here = at(now)
+        val end = here.nightEnds(now, zone)?.takeIf { here.enabled && (upUntil == null || now >= upUntil) } ?: return here
+        return here.switched(false, end)
+    }
+
+    /** As it stands at [now]: back on once its time has come. */
+    fun at(now: Long): Contact = if (!enabled && backAt != null && now >= backAt) switched(true) else this
+}
 
 @Serializable enum class OthersMode { SILENCE, TUCK_AWAY }
+
+/** Where what one app shows goes, from whoever wasn't picked. */
+enum class AppWay { SOUND, SHADE, QUIET }
+
 @Serializable enum class PrivateReveal { ANIMATION_ONLY, TAP_TO_PEEK, SHOW_MESSAGE }
 
 @Serializable
@@ -137,6 +180,8 @@ data class GuardSettings(
     val guardOn: Boolean = true,
     val othersMode: OthersMode = OthersMode.SILENCE,
     val allowedPackages: Set<String> = emptySet(),
+    /** Apps he gave a place of their own. The rest follow [othersMode], but for SMS and email: see [way]. */
+    val appModes: Map<String, OthersMode> = emptyMap(),
     val allowReminders: Boolean = true,
     val bannersOn: Boolean = true,
     /** Skip our banner when the app's own popup is already showing. */
@@ -148,4 +193,47 @@ data class GuardSettings(
     val privateOnLock: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
-)
+    /** He has pulled a plug by hand on Home, and in Settings, so nothing there needs to tell him that he can. */
+    val pulledOne: Boolean = false,
+    val pulledRest: Boolean = false,
+    /** The guard is off only until then. */
+    val guardBackAt: Long? = null,
+    /** A message with one of these gets through, whoever wrote it. */
+    val words: List<String> = emptyList(),
+    /** His own short answers, a tap away over every reply field. */
+    val answers: List<String> = listOf("On my way", "In class, will call later", "Ok"),
+) {
+    fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
+
+    /** As they stand at [now]: see [Contact.at]. */
+    fun at(now: Long): GuardSettings = if (!guardOn && guardBackAt != null && now >= guardBackAt) guard(true) else this
+
+    fun way(packageName: String): AppWay = when {
+        packageName in allowedPackages -> AppWay.SOUND
+        mode(packageName) == OthersMode.TUCK_AWAY -> AppWay.QUIET
+        else -> AppWay.SHADE
+    }
+
+    private fun mode(packageName: String): OthersMode = appModes[packageName] ?: when (packageName) {
+        in AppNames.sms, in AppNames.mail -> OthersMode.SILENCE
+        else -> othersMode
+    }
+
+    /** He gave it a place of its own. */
+    fun moved(packageName: String): Boolean = packageName in allowedPackages || packageName in appModes
+
+    /** Back to where it goes by itself. */
+    fun without(packageName: String): GuardSettings =
+        copy(allowedPackages = allowedPackages - packageName, appModes = appModes - packageName)
+
+    /** Put where it would go anyway, it isn't pinned there: it follows along when the rest are moved. */
+    fun with(packageName: String, way: AppWay): GuardSettings {
+        val free = without(packageName)
+        return when (way) {
+            free.way(packageName) -> free
+            AppWay.SOUND -> free.copy(allowedPackages = free.allowedPackages + packageName)
+            AppWay.QUIET -> free.copy(appModes = free.appModes + (packageName to OthersMode.TUCK_AWAY))
+            AppWay.SHADE -> free.copy(appModes = free.appModes + (packageName to OthersMode.SILENCE))
+        }
+    }
+}

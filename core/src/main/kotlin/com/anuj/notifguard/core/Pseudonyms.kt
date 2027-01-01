@@ -175,8 +175,14 @@ class Pseudonyms(private val hash: (String) -> String) {
             cases = listOf(
                 Case(
                     contacts = contacts.map(::contact),
-                    // Which other apps are allowed says nothing about this one.
-                    settings = settings.copy(allowedPackages = settings.allowedPackages.filter { it == raw.packageName }.toSet()),
+                    // Where the other apps go says nothing about this one.
+                    settings = settings.copy(
+                        allowedPackages = settings.allowedPackages.filter { it == raw.packageName }.toSet(),
+                        appModes = settings.appModes.filterKeys { it == raw.packageName },
+                        // His own words can be a name, and nothing made up would stand in for them.
+                        words = emptyList(),
+                        answers = emptyList(),
+                    ),
                     replay = replay,
                     active = active.map(::raw),
                     expect = expect.copy(contact = known?.let { text(it.name) }),

@@ -1,10 +1,16 @@
 package com.anuj.notifguard
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.content.Intent
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.overlay.BannerPresenter
+import kotlinx.coroutines.flow.StateFlow
 
 /** Everything the UI and the service share. One instance, owned by GuardApp. */
 interface AppGraph {
@@ -25,6 +31,8 @@ data class AccessStatus(
     val contacts: Boolean = true,
     /** Needed only for what is left in the shade for private messages. */
     val notifications: Boolean = true,
+    /** Needed only for "Ping again if I miss it" to be on time. */
+    val onTime: Boolean = true,
 ) {
     /** False means nobody is being kept quiet, whatever the guard switch says. */
     val guards: Boolean get() = notificationAccess && listenerConnected
@@ -40,6 +48,8 @@ interface SystemAccess {
     fun appInfoIntent(): Intent
     fun overlayIntent(): Intent
     fun batteryIntent(): Intent
+    /** Android 12 and newer: "Alarms & reminders". */
+    fun alarmsIntent(): Intent
     /** Samsung's "Never sleeping apps" list; null on other phones. */
     fun neverSleepingIntent(): Intent?
     /** The other app's notification settings, to switch off its popup and lock-screen content. */
@@ -56,6 +66,27 @@ interface ChatOpener {
      * and failing that the app is opened. Returns which of these it was.
      */
     fun open(notificationKey: String, packageName: String, link: String? = null): Opened
+
+    /** The chats that can be answered from here, which needs the answer their app itself offered on its notification. */
+    val answerable: StateFlow<Set<Chat>>
+
+    /** The notification [key], as posted at [postTime], was about [chat]. */
+    fun heard(key: String, postTime: Long, chat: Chat)
+
+    /** Hands [text] to the app to send. False if it would not take it, and then it is no longer [answerable]. */
+    fun reply(chat: Chat, text: String): Boolean
+}
+
+/** Answers [to], and keeps what was said beside it. */
+suspend fun AppGraph.answer(to: StoredMessage, text: String): Boolean {
+    val chat = to.chat ?: return false
+    if (!chats.reply(chat, text)) return false
+    // It is sent, so it is kept too, even if he is leaving the page.
+    withContext(NonCancellable) {
+        repository.addMessages(listOf(to.copy(id = 0, senderName = "You", text = text, time = System.currentTimeMillis(), read = true, mine = true)))
+        repository.markRead(to.box, chat)
+    }
+    return true
 }
 
 /** [said] goes into the debug log, so it names nobody. */

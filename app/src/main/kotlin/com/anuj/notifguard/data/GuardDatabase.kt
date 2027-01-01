@@ -69,6 +69,9 @@ interface GuardDao {
     @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND (:packageName IS NULL OR packageName = :packageName)")
     suspend fun markRead(box: String, contactId: Long?, packageName: String?)
 
+    @Query("UPDATE messages SET read = 1 WHERE id IN (:ids)")
+    suspend fun markRead(ids: List<Long>)
+
     @Query("SELECT * FROM messages WHERE contactId = :contactId AND packageName = :packageName AND time >= :from")
     suspend fun messagesSince(contactId: Long, packageName: String, from: Long): List<MessageRow>
 

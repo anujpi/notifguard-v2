@@ -12,6 +12,7 @@ import com.anuj.notifguard.core.DefaultGuardEngine
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
@@ -44,6 +45,8 @@ class FakeShade : ShadeControl {
     override fun active() = shown.values.toList().also { reads++ }
 
     override fun shows(key: String, postTime: Long) = shown[key]?.postTime == postTime
+
+    override fun has(key: String) = key in shown
 }
 
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
@@ -64,6 +67,7 @@ class Rig(
     val opened = mutableListOf<String>()
     val links = mutableListOf<String?>()
     var opens = Opened.ACTION
+    val replies = Replies()
     var locked = false
     /** What the lock screen says: how many, or null. */
     var onLock: Int? = null
@@ -110,6 +114,10 @@ class Rig(
             links += link
             return opens
         }
+
+        override val answerable = replies.answerable
+        override fun heard(key: String, postTime: Long, chat: Chat) = replies.heard(key, postTime, chat)
+        override fun reply(chat: Chat, text: String) = false
     }
 
     /** A new processor and engine remember nothing, like a restarted app process. */
@@ -117,9 +125,13 @@ class Rig(
         source: GuardRepository = repository,
         phonesKnown: (String) -> List<String>? = phonesOf,
         reading: kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext,
+        main: CoroutineScope = CoroutineScope(Dispatchers.Unconfined),
+        clock: () -> Long = System::currentTimeMillis,
+        pings: PingPlayer = player,
+        alarm: (Long?) -> Unit = {},
     ) = GuardProcessor(
-        DefaultGuardEngine(), source, presenter, player, opener, { locked },
-        CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
+        DefaultGuardEngine(), source, presenter, pings, opener, { locked },
+        main, io, clock = clock, againAlarm = alarm, phonesOf = phonesOf, looks = listOf(0, 0, 0),
         phonesKnown = phonesKnown, reading = reading,
         lockNote = object : LockNote {
             override fun show(count: Int) = notesAllowed.also { if (it) onLock = count }

@@ -28,7 +28,7 @@ class GuardTileService : TileService() {
     override fun onClick() {
         // Outlives the tile, which may stop listening as soon as the panel closes.
         CoroutineScope(Job() + Dispatchers.Main.immediate).launch {
-            repository.updateSettings { it.copy(guardOn = !it.guardOn) }
+            repository.updateSettings { it.guard(!it.guardOn) }
             show(repository.settings.value.guardOn)
         }
     }

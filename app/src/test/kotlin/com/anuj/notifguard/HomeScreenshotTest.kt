@@ -1,5 +1,8 @@
 package com.anuj.notifguard
 
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -23,6 +26,12 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = PHONE)
 class HomeScreenshotTest {
     @get:Rule val compose = createComposeRule()
+
+    /** The apps that go with everyone else are one row until it is opened. */
+    private fun openRest() {
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Every other app"))
+        compose.tap("Every other app")
+    }
 
     private fun scrollTo(text: String) {
         compose.onNodeWithText(text).performScrollTo()
@@ -196,14 +205,25 @@ class HomeScreenshotTest {
         compose.tap("Leave in the shade")
         scrollTo("Debug log")
         compose.shot("settings-2-bottom")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-3-apps")
-        compose.tap("PhonePe")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Every other app"))
+        compose.shot("settings-11-apps-end")
+        compose.scrollToLabel("Search apps")
+        compose.tapLabel("Instagram: Quiet box")
+        openRest()
+        compose.scrollToLabel("PhonePe: Sound")
+        compose.tapLabel("PhonePe: Sound")
+        compose.scrollToLabel("WhatsApp: Sound")
         compose.tap("WhatsApp")
         // Back and in again: the allowed ones are sorted to the top when the page opens.
         compose.tapLabel("Back")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-6-apps-allowed")
+        compose.tap("Instagram")
+        compose.shot("settings-9-app-open")
+        compose.tap("From the recent chats in Instagram")
+        compose.shot("settings-10-app-keep")
     }
 
     @Test fun debug() {
@@ -221,7 +241,7 @@ class HomeScreenshotTest {
         compose.shot("settings-4-large")
         compose.tap("Move to the Quiet box", scroll = true)
         compose.shot("settings-8-large-quiet-box")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-5-apps-large")
     }
 

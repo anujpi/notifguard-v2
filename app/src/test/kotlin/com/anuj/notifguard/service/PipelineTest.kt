@@ -1,5 +1,7 @@
 package com.anuj.notifguard.service
 
+import kotlinx.coroutines.flow.first
+import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.RawMessage
 import com.anuj.notifguard.core.RawPerson
@@ -729,5 +731,75 @@ class PipelineTest {
         slow.countDown()
         repeat(200) { if (rig.pinged.size < 2) Thread.sleep(10) }
         assertEquals(listOf("Mum", "Roomie"), rig.pinged.toList())
+    }
+
+    @Test
+    fun `off for a while ends on time, even for the message that comes first`() {
+        val now = System.currentTimeMillis()
+        val rig = Rig(RAHUL.switched(false, now - 1_000), COLLEGE.switched(false, now + 600_000), settings = { it.guard(false, now - 1_000) })
+        rig.post(Fake.dm("Rahul", "back?"))
+        rig.post(Fake.whatsAppGroup("CSE B 2027", "Aman", "lab moved"))
+        assertEquals(listOf("Rahul"), rig.pinged)
+        runBlocking { rig.repository.plugBack(now) }
+        assertTrue(rig.repository.settings.value.guardOn)
+        assertNull(rig.repository.settings.value.guardBackAt)
+        assertEquals(listOf(true, false), rig.repository.contacts.value.map { it.enabled })
+        assertEquals(now + 600_000, runBlocking { rig.repository.nextBack().first() })
+    }
+
+    @Test
+    fun `an answer is filed under the chat its message is filed under`() {
+        val rig = rig()
+        fun post(sbn: android.service.notification.StatusBarNotification) {
+            val intent = android.app.PendingIntent.getBroadcast(rig.context, sbn.key.hashCode(), android.content.Intent("reply"), android.app.PendingIntent.FLAG_MUTABLE)
+            val action = android.app.Notification.Action.Builder(null as android.graphics.drawable.Icon?, "Reply", intent)
+                .addRemoteInput(android.app.RemoteInput.Builder("t").build()).build()
+            rig.replies.offer(sbn.key, RawExtractor.extract(sbn).postTime, action)
+            rig.post(sbn)
+        }
+        post(Fake.dm("Rahul", "coming?"))
+        post(Fake.whatsAppGroup("CSE B 2027", "Aman", "lab moved to 3pm"))
+        post(Fake.dm("Stranger", "hi"))
+        post(Fake.dm("Priya", "call me"))
+        val filed = (rig.box(Box.INBOX) + rig.box(Box.VAULT)).mapNotNull { it.chat }.toSet()
+        assertEquals(3, filed.size)
+        assertEquals(filed, rig.replies.answerable.value)
+        val rahul = filed.single { it.contactId == rig.repository.contacts.value.first { c -> c.name == "Rahul" }.id }
+        runBlocking { rig.repository.markRead(Box.INBOX, rahul) }
+        assertEquals(1, rig.box(Box.INBOX).count { !it.read })
+    }
+
+    @Test
+    fun `whoever is known by number alone is silent while off too`() {
+        val link = "content://com.android.contacts/contacts/lookup/0r7-3F2D/7"
+        val hour = java.time.LocalTime.now().hour
+        val roommate = Contact(name = "Roomie", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.PHONE, "98765 43210")))
+        fun rig(contact: Contact) = Rig(contact, phonesOf = { if (it == link) listOf("9876543210") else emptyList() }) { it.copy(allowedPackages = setOf(AppNames.WHATSAPP)) }
+        val message = RawNotification(
+            key = "k", packageName = AppNames.WHATSAPP, postTime = 1_000_000, title = "R", text = "awake?",
+            messages = listOf(com.anuj.notifguard.core.RawMessage("awake?", 1_000_000, RawPerson("R", uri = link))), people = listOf(RawPerson("R", uri = link)),
+        )
+        val night = rig(roommate.copy(nightFrom = hour, nightTo = (hour + 2) % 24))
+        night.post(message)
+        assertTrue(night.pinged.isEmpty())
+        assertEquals(listOf("awake?"), night.box(Box.INBOX).map { it.text })
+        val off = rig(roommate.copy(enabled = false))
+        off.post(message)
+        assertTrue(off.pinged.isEmpty())
+    }
+
+    @Test
+    fun `off at night is silent at night only`() {
+        val hour = java.time.LocalTime.now().hour
+        val asleep = Rig(RAHUL.copy(nightFrom = hour, nightTo = (hour + 2) % 24))
+        asleep.post(Fake.dm("Rahul", "awake?"))
+        assertTrue(asleep.pinged.isEmpty())
+        assertTrue(asleep.banners.isEmpty())
+        // It waits under their name for the morning.
+        assertEquals(listOf("awake?"), asleep.box(Box.INBOX).map { it.text })
+        assertEquals(asleep.repository.contacts.value.single().id, asleep.box(Box.INBOX).single().contactId)
+        val awake = Rig(RAHUL.copy(nightFrom = (hour + 2) % 24, nightTo = (hour + 4) % 24))
+        awake.post(Fake.dm("Rahul", "awake?"))
+        assertEquals(listOf("Rahul"), awake.pinged)
     }
 }

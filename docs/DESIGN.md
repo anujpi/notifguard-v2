@@ -184,6 +184,12 @@ last has the lane nearest the words. Up to three people have a lane each; from f
 face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
 heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
 
+**Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
+don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, no faces. Every
+word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings: title and
+time, up to three lines in `sub` with the found words semibold in ink, then the app, and "Quiet box" if it is there. A late find
+brings its part of the message into view. Searching marks nothing read.
+
 **Editor.** What the guard needs is open; the rest is two closed lines.
 1. Name, with their cord coming from the camera to a plug at the right of it, and a sign that it can be typed in.
 2. Person / Group / Private in one `Segmented`, with one line on what it means.
@@ -194,7 +200,7 @@ heading, "Today" too. Long messages: up to 4 lines. The app is named only when i
    sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
-6. Groups switch, on/off switch, Delete.
+6. Groups switch; for picked ones "Ping again if I miss it" (on: chips 5, 10 and 30 min under it, and while exact alarms are not allowed a line saying it can be late, with "Make it on time") above "Off at night"; on/off switch, Delete.
 A closed line "On your screen" comes right after 3: how they arrive, a preview that replays on a tap, "Play it at the top". Picked people and
 groups choose between Marble, Cat and Sloth; private people between Plug in, Wind and Draw as well, in two rows of three. Opening one line
 closes the others. The bar at the bottom is there only when it can save.
@@ -214,9 +220,19 @@ its own 44 dp socket, drawn half as big again as on Home. Under it the sentence,
 cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
 haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
 
-**Quiet box.** The other side of Home: everyone who isn't connected, in the same rhythm and type. It answers who, how many and what last, in one look.
-One row per app: its real icon, its name in headlineLarge, how many as a large figure at the right edge where Home has its sockets, and the newest line under it. Opening a row lists its chats.
-Emptying it is one tap, and can be undone for a few seconds.
+**Quiet box.** The other side of Home: everyone who isn't connected. The page is the box. "Quiet box", the count under it, then a
+steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It
+answers who, how many and what last, in one look: the app's real icon, its name in headlineLarge, how many as a large figure at the
+right, and the newest line under it. A tap lifts a card out, wider than the box's inside, and opens it in place to its chats. At its
+foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
+for a few seconds.
+
+**Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
+Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
+
+**Quick replies.** While a reply field is empty, a row of flat `Chip`s above it scrolls sideways: his own answers, the same whoever it is
+for. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
+where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Replies and is laid out like the words page: at most 8, 80 characters each.
 
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
@@ -226,7 +242,9 @@ picture; each whole plate is one radio button. Above text scale 1.15, or under 3
 down a lane at their left into the side of the socket. It never crosses words.
 The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
-**Allowed apps**: the allowed ones first under their own heading with a tick, then everything else. Each row: real icon at 36 dp, name, ring. The line on top counts them.
+**App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved; the rest are one row until it is opened. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
+
+**Pulling plugs**: every plug that means something comes out: a person's on Home and on their page (off and on), everyone else's in Settings, an app's in App by app. A tap or a screen reader action does the same. One line on Home and in Settings says so until the first pull. When somebody writes while Home is open, a light runs down their cord; the message doesn't wait for it.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 
 ## 6. Banners
@@ -235,6 +253,7 @@ A green plate (`GreenBoard.ground`, 2 dp `line` edge, 10 dp corners) hung from t
 cord, which goes into a socket on the plate's left.
 
 - Person: one cord, `Face` with their mark. Name, then the message.
+- Somebody not picked, heard for one of his words: the same plate on the white cord, as the Inbox draws them, with their first letter. The dark rubber was lost on the plate.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.
@@ -314,7 +333,7 @@ a comma, or put it elsewhere.
 | The thing that drops down | a banner at the top of the screen | plate |
 | A cord's end | symbol, letter | plug, loop |
 | Making a link | Link a recent chat, Type it in | Link from recent, Add by hand |
-| Apps that still ring | Allowed apps (on the row and as the page title) | may still ping, still allowed |
+| Apps that still ring | App by app (on the row and as the page title) | may still ping, still allowed |
 | Everyone else, choice 1 | Leave in the shade | Keep silently |
 | Everyone else, choice 2 | Move to the Quiet box | Tuck away |
 | Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in, and Settings says so. The editor's "Play it at the top" plays the chosen animation anyway) | Tap to peek |
@@ -325,3 +344,10 @@ Spoken labels stay as they are (tests and habits rely on them): "Guard", "Edit <
 messages", "Add someone", "Inbox tab", "Back", "Name", "Close", "Private message".
 
 His name for the private person, and anything from their messages, appears in the vault and the editor only.
+
+## Answering, and being off for a while
+
+- **Reply** is an underlined word beside a new message on Home, under the last word of a chat in the Inbox, and a field at the foot of the
+  vault. It is there only while the app's own reply is held. Above the vault's field stands whom it goes to; it never changes by itself.
+- What he sends reads "You: ..." in the quiet ink, and a light runs up the cord, from the plug to the camera.
+- **Off for a while** belongs to the plug: pulled out, it offers an hour or until 7 am. Off at night the plug hangs loose by itself.

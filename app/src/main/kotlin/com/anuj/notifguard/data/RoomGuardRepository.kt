@@ -37,7 +37,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String)
+private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String, val mine: Boolean = false)
 
 @Serializable
 private class SeenPayload(val packageName: String, val name: String, val isGroup: Boolean, val handles: List<Handle>)
@@ -162,7 +162,7 @@ class RoomGuardRepository(
             val message = open(MessagePayload.serializer(), row.data) ?: return@mapNotNull null
             StoredMessage(
                 row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
-                row.time, row.read, message.key,
+                row.time, row.read, message.key, message.mine,
             )
         }
     }.flowOn(Dispatchers.Default)
@@ -182,7 +182,7 @@ class RoomGuardRepository(
                 read = it.read,
                 data = seal(
                     MessagePayload.serializer(),
-                    MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey),
+                    MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine),
                 ),
             )
         }
@@ -199,6 +199,12 @@ class RoomGuardRepository(
     }
 
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = dao.markRead(box.name, contactId, packageName)
+
+    override suspend fun markRead(box: Box, chat: Chat) = dao.markRead(
+        dao.messagesSince(chat.contactId, chat.packageName, 0).filter { row ->
+            row.box == box.name && !row.read && open(MessagePayload.serializer(), row.data).let { it?.group == chat.group && it?.key == chat.key }
+        }.map { it.id },
+    )
 
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) =
         dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text in setOf(WORDLESS, UNSURE) }.map { it.id })

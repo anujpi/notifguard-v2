@@ -26,6 +26,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -84,6 +85,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sin
 
 private class Way(val mode: OthersMode, val title: String, val detail: String, val art: DrawScope.() -> Unit)
@@ -94,7 +96,7 @@ private val Ways = listOf(
 )
 
 /* Measures in dp, shared by the layout and the drawing. */
-private const val DiscRadius = 28f
+internal const val DiscRadius = 28f
 private const val CordGap = 64f
 /** Stacked, the first socket is lower in its plate, so the plates start nearer the disc. */
 private const val StackGap = 28f
@@ -159,26 +161,37 @@ private class Sockets(val first: Offset, val second: Offset, val form: Form) {
 private class Hand(val scope: CoroutineScope) {
     private val spot = Animatable(Offset.Zero, Offset.VectorConverter)
     private var settling: Job? = null
+    private var into = -1
     var holds by mutableStateOf(false)
         private set
     val at get() = spot.value
 
     fun take(from: Offset) {
         settling?.cancel()
+        settling = null
         move(from)
         holds = true
+    }
+
+    fun leave(chosen: Int) {
+        if (settling == null || chosen == into) return
+        settling?.cancel()
+        settling = null
+        holds = false
     }
 
     fun move(to: Offset) {
         scope.launch { spot.snapTo(to) }
     }
 
-    fun letGo(socket: Offset, still: Boolean) {
+    fun letGo(into: Int, socket: Offset, still: Boolean) {
+        this.into = into
         settling = scope.launch {
-            if (still) spot.snapTo(socket) else spot.animateTo(socket, spring(0.5f, 380f))
+            if (still) spot.snapTo(socket) else spot.animateTo(socket, spring(0.5f, 380f, Offset(0.5f, 0.5f)))
             // The plate's own slide from one to the other has to be over, or the plug would be seen to jump back into it.
-            delay(260)
+            if (!still) delay(120)
             holds = false
+            settling = null
         }
     }
 }
@@ -191,11 +204,12 @@ private fun rememberHand(): Hand {
 
 /** The plug can be pulled out and pushed into the other socket. Let go over neither, it goes back into the one it came from. */
 @Composable
-private fun Modifier.pulled(hand: Hand, sockets: State<Sockets?>, selected: OthersMode, onSelect: (OthersMode) -> Unit): Modifier {
+private fun Modifier.pulled(hand: Hand, sockets: State<Sockets?>, selected: OthersMode, onPulled: () -> Unit, onSelect: (OthersMode) -> Unit): Modifier {
     val haptic = LocalHapticFeedback.current
     val still = LocalReducedMotion.current
     val now by rememberUpdatedState(selected)
     val select by rememberUpdatedState(onSelect)
+    val pulled by rememberUpdatedState(onPulled)
     return pointerInput(hand) {
         val dp = 1.dp.toPx()
         awaitEachGesture {
@@ -223,8 +237,9 @@ private fun Modifier.pulled(hand: Hand, sockets: State<Sockets?>, selected: Othe
             currentEvent.changes.forEach { it.consume() }
             val into = (if (dropped) s.under(s.reach(raw, width, height, dp), width, dp) else null) ?: was
             haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-            hand.letGo(if (into == 0) s.first else s.second, still)
+            hand.letGo(into, if (into == 0) s.first else s.second, still)
             if (into != was) select(Ways[into].mode)
+            if (dropped) pulled()
         }
     }
 }
@@ -234,7 +249,7 @@ private fun Modifier.pulled(hand: Hand, sockets: State<Sockets?>, selected: Othe
  * one of two places. Tapping the other plate moves the plug over, and so does pulling it out and pushing it in there.
  */
 @Composable
-fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: Modifier = Modifier) {
+fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: Modifier = Modifier, onPulled: () -> Unit = {}) {
     val sockets = remember { mutableStateOf<Sockets?>(null) }
     val at = animateFloatAsState(
         if (selected == Ways[0].mode) 0f else 1f,
@@ -242,6 +257,8 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
         label = "plug",
     )
     val hand = rememberHand()
+    // Chosen some other way while the plug still swings: it goes there, not back to where he let go.
+    LaunchedEffect(selected) { hand.leave(Ways.indexOfFirst { it.mode == selected }) }
     val scale = LocalDensity.current.fontScale
     val haptic = LocalHapticFeedback.current
     // A phone on its side hasn't the height for the drawings, and the choice mustn't be below the fold.
@@ -250,13 +267,13 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
         content = {
             Ways.forEach { way ->
                 val on = way.mode == selected
-                Plate(way, on, stacked = { sockets.value?.stacked == true }, large = low || scale > 1.15f, art = !low) {
+                Plate(way, on, stacked = { sockets.value?.stacked == true }, large = low || scale > 1.15f, art = !low, ticked = { !hand.holds }) {
                     if (!on) haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
                     onSelect(way.mode)
                 }
             }
         },
-        modifier = modifier.padding(horizontal = Side).fillMaxWidth().selectableGroup().testTag("switchboard").pulled(hand, sockets, selected, onSelect).wiring(sockets, at, hand),
+        modifier = modifier.padding(horizontal = Side).fillMaxWidth().selectableGroup().testTag("switchboard").pulled(hand, sockets, selected, onPulled, onSelect).wiring(sockets, at, hand),
     ) { plates, constraints ->
         val width = constraints.maxWidth
         // Large text, or a narrow window, needs the whole width for its words.
@@ -303,7 +320,7 @@ fun Switchboard(selected: OthersMode, onSelect: (OthersMode) -> Unit, modifier: 
 
 /** One square-cut plate: room for a socket, a small drawing, and the choice in words. The whole of it is the target. */
 @Composable
-private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean, art: Boolean, onClick: () -> Unit) {
+private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean, art: Boolean, ticked: () -> Boolean, onClick: () -> Unit) {
     val board = LocalBoard.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -340,7 +357,8 @@ private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean,
                 color = board.sub,
             )
         }
-        if (on) SocketCheck(true, Modifier.align(Alignment.TopEnd).padding(8.dp), size = 26.dp)
+        // Out of its socket it isn't chosen yet, and the plug would pass over the tick.
+        if (on && ticked()) SocketCheck(true, Modifier.align(Alignment.TopEnd).padding(8.dp), size = 26.dp)
     }
 }
 
@@ -392,7 +410,9 @@ private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>, hand: Ha
             } else {
                 val end = seat.y - tail
                 val drop = end - disc.y
-                cord.cubicTo(disc.x, disc.y + drop * 0.95f, seat.x, end - drop * 0.75f, seat.x, end)
+                // The closer under the disc, the straighter: full handles there would fold it into an S.
+                val aside = (abs(seat.x - disc.x) / (70 * dp)).coerceAtMost(1f)
+                cord.cubicTo(disc.x, disc.y + drop * (0.4f + 0.55f * aside), seat.x, end - drop * (0.3f + 0.45f * aside), seat.x, end)
             }
             crowd.behind(this, disc, rim, board.ground)
             drawPlug(seat, StrangerCord, unit, degrees, seated, halo = rim)
@@ -404,7 +424,7 @@ private fun Modifier.wiring(sockets: State<Sockets?>, at: State<Float>, hand: Ha
 }
 
 /** Everyone who wasn't picked: one dark disc with more of them behind it, none with a face of their own. */
-private class Crowd(private val dp: Float) {
+internal class Crowd(private val dp: Float) {
     private val head = Path()
 
     /** The others, and the gap that keeps the front one clear of them. The cord goes over this. */
@@ -428,7 +448,8 @@ private class Crowd(private val dp: Float) {
     }
 }
 
-private val Quiet = Color(0xFF6D7573)
+/** Steel in shadow. */
+internal val Quiet = Color(0xFF6D7573)
 
 /** A phone with its shade pulled down: two rows sitting there, no colour, no sound. Drawn on an 80 by 80 field. */
 private fun DrawScope.shadeArt() {
@@ -470,14 +491,24 @@ internal fun DrawScope.quietBoxArt(empty: Boolean = false) {
         rect(Quiet, 52f, 28f, 8f, 5f, 1f)
         rect(Color(0xFF2B3133), 16f, 39f, 48f, 9f, 1f)
     } else twoMessages(u)
-    // The front, with a lit lip, a card holder and the shadow under it.
-    rect(Quiet, 8f, 45f, 64f, 35f, 5f)
-    rect(Steel, 8f, 45f, 64f, 31f, 5f)
-    rect(Paint, 8f, 45f, 64f, 3f, 1.5f)
-    rect(Rubber, 28f, 55f, 24f, 10f, 3f)
-    rect(Steel, 31f, 61f, 18f, 4f, 1f)
-    rect(SteelDark, 14f, 69f, 3f, 3f, 1.5f)
-    rect(SteelDark, 63f, 69f, 3f, 3f, 1.5f)
+    boxFront(8f * u, 45f * u, 64f * u, 35f * u, u)
+}
+
+/**
+ * The front of the box, with a lit lip, a card holder and the shadow under it. [u] is one unit of the drawing, which is 35
+ * tall; the Quiet box page stretches it as wide as its cards.
+ */
+internal fun DrawScope.boxFront(left: Float, top: Float, width: Float, height: Float, u: Float) {
+    fun rect(color: Color, x: Float, y: Float, w: Float, h: Float, corner: Float) =
+        drawRoundRect(color, Offset(left + x, top + y), Size(w, h), CornerRadius(corner * u))
+    val middle = width / 2
+    rect(Quiet, 0f, 0f, width, height, 5f)
+    rect(Steel, 0f, 0f, width, height - 4 * u, 5f)
+    rect(Paint, 0f, 0f, width, 3 * u, 1.5f)
+    rect(Rubber, middle - 12 * u, 10 * u, 24 * u, 10 * u, 3f)
+    rect(Steel, middle - 9 * u, 16 * u, 18 * u, 4 * u, 1f)
+    rect(SteelDark, 6 * u, 24 * u, 3 * u, 3 * u, 1.5f)
+    rect(SteelDark, width - 9 * u, 24 * u, 3 * u, 3 * u, 1.5f)
 }
 
 /** Standing in the box, the back one leaning. */

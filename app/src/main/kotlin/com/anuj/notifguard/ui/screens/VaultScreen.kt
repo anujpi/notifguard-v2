@@ -1,5 +1,10 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.imePadding
+import com.anuj.notifguard.ui.line
+import com.anuj.notifguard.data.chat
+import com.anuj.notifguard.ui.components.AnswerBar
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -303,7 +308,7 @@ private fun People(people: List<Contact>, messages: List<StoredMessage>, back: (
                             if (last != null) Time(stamp(last.time), Modifier.padding(start = 10.dp, top = 11.dp), strong = new > 0)
                         }
                         Text(
-                            last?.text ?: "Nothing yet",
+                            last?.line ?: "Nothing yet",
                             style = if (new > 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                             color = if (new > 0) board.ink else board.sub,
                             maxLines = 2,
@@ -322,7 +327,15 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
     val board = LocalBoard.current
     val lanes = remember(contact.aura) { singleLane(contact.aura.cord) }
     val usual = remember(messages) { usualApps(messages.orEmpty())[messages?.firstOrNull()?.contactId] }
-    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp)) {
+    val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
+    val answering = messages.orEmpty().filter { !it.mine && it.chat in answerable }.distinctBy { it.chat }
+    // The chat with just them, unless there is none. Once he has touched the field or a chat, nothing but his own tap changes it.
+    var held by remember { mutableStateOf<StoredMessage?>(null) }
+    var touched by remember { mutableStateOf(false) }
+    val alone = answering.firstOrNull { it.groupName == null }.takeIf { !touched && held?.groupName != null }
+    val here = alone ?: answering.firstOrNull { it.chat == held?.chat } ?: held ?: answering.firstOrNull { it.groupName == null } ?: answering.firstOrNull()
+    LaunchedEffect(here) { held = here }
+    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
         TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
         Who(lanes, contact)
         val list = messages ?: return@Column
@@ -334,9 +347,11 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
         }
         // Newest first from the store; reverseLayout puts the newest at the bottom.
         val scroll = rememberLazyListState()
+        // What he has just sent comes into view.
+        LaunchedEffect(list.first().id) { if (list.first().mine) scroll.scrollToItem(0) }
         LazyColumn(
             // Laid out from the bottom, so "forward" is upwards.
-            Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+            Modifier.weight(1f).fillMaxWidth().then(if (here == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
             state = scroll,
             contentPadding = PaddingValues(bottom = 20.dp),
             reverseLayout = true,
@@ -352,9 +367,18 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
                             Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
                         }
                     }
-                    Message(lanes, m, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
+                    // Straight after a group, words that were only between the two of them say so.
+                    Message(lanes, m, where = m.groupName ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                 }
             }
+        }
+        if (here != null) AnswerBar(
+            graph, answering, here, contact.name,
+            Modifier.onFocusChanged { if (it.hasFocus) touched = true }
+                .background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
+        ) {
+            held = it
+            touched = true
         }
     }
 }
@@ -378,15 +402,15 @@ private fun Who(lanes: Lanes, contact: Contact) {
 }
 
 @Composable
-private fun Message(lanes: Lanes, m: StoredMessage, app: String?, onOpen: () -> Unit) {
+private fun Message(lanes: Lanes, m: StoredMessage, where: String?, app: String?, onOpen: () -> Unit) {
     val top = 10.dp
     // The one page that is only for reading, so its words are larger than elsewhere.
     val type = MaterialTheme.typography.bodyLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
     val stopAt = top + with(LocalDensity.current) { type.lineHeight.toDp() } / 2
     LaneRow(lanes, stop = 0, stopAt = stopAt) {
         Column(Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).padding(end = Side, top = top, bottom = top)) {
-            if (m.groupName != null) Text(m.groupName, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-            Text(m.text, style = type, color = LocalBoard.current.ink)
+            if (where != null) Text(where, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
+            Text(if (m.mine) m.line else m.text, style = type, color = if (m.mine) LocalBoard.current.sub else LocalBoard.current.ink)
             Row(Modifier.padding(top = 4.dp)) {
                 Time(clock(m.time))
                 if (app != null) Time(appLabel(app), Modifier.padding(start = 12.dp))

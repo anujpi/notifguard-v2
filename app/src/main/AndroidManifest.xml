@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- To match people linked by number: WhatsApp only says which saved contact wrote. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Only for "Ping again if I miss it", to be on time while the phone sleeps. Without it that ping is some minutes late. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
@@ -37,6 +39,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <receiver android:name=".service.BackOn" android:exported="false" />
+        <receiver android:name=".service.PingAgain" android:exported="false">
+            <intent-filter>
+                <!-- Just allowed: what already waits is set again, on time now. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".service.GuardListenerService"

@@ -1,5 +1,9 @@
 package com.anuj.notifguard.ui
 
+import com.anuj.notifguard.data.keepTime
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.components.LocalAnswer
+import com.anuj.notifguard.ui.components.AnswerSheet
 import com.anuj.notifguard.ui.components.Camera
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
@@ -93,9 +97,12 @@ import com.anuj.notifguard.ui.screens.EditorScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
 import com.anuj.notifguard.ui.screens.QuietScreen
+import com.anuj.notifguard.ui.screens.RepliesScreen
+import com.anuj.notifguard.ui.screens.SearchScreen
 import com.anuj.notifguard.ui.screens.SettingsScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
+import com.anuj.notifguard.ui.screens.WordsScreen
 import com.anuj.notifguard.ui.screens.rememberAccess
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
@@ -120,14 +127,23 @@ object Routes {
     const val HOME = "home"
     const val INBOX = "inbox"
     const val QUIET = "quiet"
+    const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val SETUP = "setup"
     const val APPS = "apps"
+    const val WORDS = "words"
+    const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
+
+    /** A new person, starting from the recent chats of one app. */
+    fun editorFrom(app: String) = "editor/0@$app"
+
+    /** A new person, with somebody who has written linked already. */
+    fun editorWith(seen: Long) = "editor/0+$seen"
     fun entry(id: Long) = "debug/$id"
 }
 
@@ -206,7 +222,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             isAppearanceLightNavigationBars = board.isLight
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    var answering by remember { mutableStateOf<StoredMessage?>(null) }
+    // Whether or not the guard itself is running to do it.
+    LaunchedEffect(graph) { graph.repository.keepTime() }
+    CompositionLocalProvider(LocalAnswer provides { answering = it }) { Box(Modifier.fillMaxSize()) {
         // A page is pulled in from the right, where the cords go, and let back out the same way.
         // Tabs lie side by side in the bar's order.
         NavHost(
@@ -243,15 +262,18 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
                 }
             }
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
-            screen(Routes.QUIET) { QuietScreen(graph, back) }
+            screen(Routes.QUIET) { QuietScreen(graph, back, nav::navigate) }
+            screen(Routes.SEARCH) { SearchScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
-            screen(Routes.APPS) { AppsScreen(graph, back) }
+            screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
+            screen(Routes.WORDS) { WordsScreen(graph, back) }
+            screen(Routes.REPLIES) { RepliesScreen(graph, back) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
-            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.toLongOrNull() ?: 0, preview, back) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
         }
-    }
+    } }
 
     CompositionLocalProvider(LocalBoard provides board) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -270,6 +292,9 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         }
         val ring = animateFloatAsState(if (corded) 1f else 0f, moving(tween(200)), label = "ring")
         CameraSocket { ring.value }
+        Box(Modifier.fillMaxSize().clearOfSides()) {
+            AnswerSheet(graph, answering, people.firstOrNull { it.id == answering?.contactId }?.name.orEmpty()) { answering = null }
+        }
     }
 }
 

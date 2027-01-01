@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import com.anuj.notifguard.data.chat
 import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Bitmap
@@ -17,6 +18,7 @@ import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.DebugEntry
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.GuardRepository
@@ -53,6 +55,7 @@ class FakeRepository : GuardRepository {
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = stored.update { all ->
         all.map { if (it.box == box && (contactId == null || it.contactId == contactId) && (packageName == null || it.packageName == packageName)) it.copy(read = true) else it }
     }
+    override suspend fun markRead(box: Box, chat: Chat) = stored.update { all -> all.map { if (it.box == box && it.chat == chat) it.copy(read = true) else it } }
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) = Unit
     override suspend fun clear(box: Box, contactId: Long?) =
         stored.update { all -> all.filter { it.box != box || (contactId != null && it.contactId != contactId) } }
@@ -72,6 +75,7 @@ class FakeAccess : SystemAccess {
     override fun appInfoIntent() = Intent("fake.appinfo")
     override fun overlayIntent() = Intent("fake.overlay")
     override fun batteryIntent() = Intent("fake.battery")
+    override fun alarmsIntent() = Intent("fake.alarms")
     override fun neverSleepingIntent() = if (samsung) Intent("fake.sleep") else null
     override fun notificationSettingsIntent(packageName: String) = Intent("fake.notifications")
     override fun launchableApps() = listOf(
@@ -118,6 +122,10 @@ class FakeGraph : AppGraph {
     val shown = mutableListOf<Banner>()
     val pinged = mutableListOf<Contact>()
     val opened = mutableListOf<String>()
+    val answerable = MutableStateFlow(emptySet<Chat>())
+    val replied = mutableListOf<Pair<Chat, String>>()
+    /** Whether a chat app accepts an answer. */
+    var takes = true
     override val banners = object : BannerPresenter {
         override val canDraw = true
         override fun show(banner: Banner) {
@@ -129,6 +137,12 @@ class FakeGraph : AppGraph {
         override fun open(notificationKey: String, packageName: String, link: String?): Opened {
             opened += notificationKey
             return Opened.ACTION
+        }
+        override val answerable = this@FakeGraph.answerable
+        override fun heard(key: String, postTime: Long, chat: Chat) = Unit
+        override fun reply(chat: Chat, text: String): Boolean {
+            if (takes) replied += chat to text else answerable.value -= chat
+            return takes
         }
     }
     override val pings = object : PingPlayer {

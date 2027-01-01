@@ -24,9 +24,9 @@ import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
-import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
@@ -50,6 +50,9 @@ interface ShadeControl {
 
     /** Whether exactly this post is still showing, and not one that has replaced it. */
     fun shows(key: String, postTime: Long): Boolean
+
+    /** Whether a notification of this key is still there: not read, not swiped away. */
+    fun has(key: String): Boolean
 }
 
 /**
@@ -76,6 +79,7 @@ class GuardProcessor(
     /** When to look whether something private has really gone, in milliseconds after one another. */
     private val looks: List<Long> = listOf(300, 1_000, 3_000),
     private val lockNote: LockNote? = null,
+    againAlarm: (Long?) -> Unit = {},
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -88,6 +92,8 @@ class GuardProcessor(
     /** Whether the lock screen took the last note, or null when none was tried. */
     private var noted: Boolean? = null
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+
+    val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
 
     init {
         io.launch {
@@ -164,13 +170,17 @@ class GuardProcessor(
     ): List<RawNotification> = if (contacts.none(::byNumber)) raws else raws.map { it.withPhones(phones) }
 
     /** A number typed as a name, or a private person called by one, counts too: the matcher treats them alike. */
-    private fun byNumber(contact: Contact) = contact.linkedByNumber || contact.enabled &&
-        (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null }
+    private fun byNumber(contact: Contact) =
+        // Somebody picked has to be known while switched off too, or their app would sound for them. With words to look
+        // for, so does anybody private, or a word of theirs would reach a banner.
+        (contact.enabled || contact.tier == Tier.PICKED || repository.settings.value.words.isNotEmpty()) && (contact.handles.any { it.type == HandleType.PHONE } ||
+            (contact.handles.filter { it.type == HandleType.NAME }.map { it.value } + contact.name).any { TextCleaner.phone(it) != null })
 
     private fun handle(posted: RawNotification, shade: ShadeControl, replay: Boolean, arrived: Long) {
-        val contacts = repository.contacts.value
+        // Somebody's time to come back may have passed a moment ago.
+        val contacts = repository.contacts.value.map { it.standing(arrived) }
         val raw = known(listOf(posted), contacts).single()
-        val settings = repository.settings.value
+        val settings = repository.settings.value.at(arrived)
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {
@@ -189,9 +199,11 @@ class GuardProcessor(
             null -> ""
         }
         val announced = clock()
+        chatOf(decision)?.let { chats.heard(raw.key, raw.postTime, it) }
         store(decision)
         remember(decision)
         learn(decision)
+        again.posted(decision, shade, arrived, replay)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
@@ -217,6 +229,33 @@ class GuardProcessor(
             val gone = if (hiding) hidden(raw, shade) else ""
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
             log(shown + unseen + gone + played)
+        }
+    }
+
+    private fun hidden(decision: Decision): Boolean {
+        val parsed = decision.parsed
+        val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return false
+        val private = repository.contacts.value.filter { it.enabled && it.tier == Tier.PRIVATE }.map { it.copy(includeGroups = true) }
+        if (private.isEmpty()) return false
+        // Their number may only matter since they became private.
+        val raw = known(listOf(parsed.raw.copy(messages = parsed.raw.messages.filter { it.sender == message.sender })), private).single()
+        return matcher.match(parsed.copy(raw = raw, sender = raw.messages.lastOrNull()?.sender ?: message.sender ?: parsed.sender), private) != null
+    }
+
+    private fun logAgain(raw: RawNotification, reason: String) {
+        val contacts = repository.contacts.value
+        writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), reason) }
+    }
+
+    /** Who an answer to this notification would reach. Filed just as its messages are, in [store]. */
+    private fun chatOf(decision: Decision): Chat? {
+        val parsed = decision.parsed
+        val contact = decision.contact?.takeIf { it.id != 0L } ?: return null
+        return when (parsed.kind) {
+            ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null, parsed.raw.key)
+            // A group that doesn't say its name would pass for a chat with them alone.
+            ConversationKind.GROUP -> parsed.conversationName?.let { Chat(contact.id, parsed.raw.packageName, it, parsed.raw.key) }
+            else -> null
         }
     }
 
@@ -260,9 +299,25 @@ class GuardProcessor(
         }
     }
 
+    /** Somebody he didn't pick has no contact. This one stands in for their chat on the banner, and is never saved or filed. */
+    private fun unpicked(decision: Decision): Contact {
+        val parsed = decision.parsed
+        val raw = parsed.raw
+        val group = parsed.kind == ConversationKind.GROUP
+        val shown = parsed.conversationName ?: raw.title.takeUnless { group }
+        // Below zero, where no saved contact is, and the chat's own: two chats never take each other's banner.
+        val chat = "${raw.packageName}|${raw.shortcutId ?: shown?.let(TextCleaner::key) ?: raw.key}"
+        return Contact(
+            id = -1 - (chat.hashCode().toLong() and 0xFFFFFFFFL),
+            name = TextCleaner.display(shown).ifEmpty { if (group) "Group" else AppNames.label(raw.packageName) },
+            kind = if (group) ContactKind.GROUP else ContactKind.PERSON,
+        )
+    }
+
     private fun announce(decision: Decision) {
         val contact = decision.contact
-        if (decision.showBanner && contact != null) banner(decision, contact)
+        val shown = contact ?: decision.hit?.let { unpicked(decision) }
+        if (decision.showBanner && shown != null) banner(decision, shown)
         else if (contact != null) decision.newMessages.lastOrNull()?.text?.takeIf { it != WORDLESS && it != UNSURE }?.let { words ->
             // WhatsApp's line for all chats was first, and this is what it did not say.
             missed[contact.id]?.takeIf { it.text == WORDLESS }?.let { missed[contact.id] = Missed(it.contactId, words, it.packageName, it.count, it.open) }
@@ -278,7 +333,7 @@ class GuardProcessor(
     private fun banner(decision: Decision, contact: Contact) {
         val parsed = decision.parsed
         val raw = parsed.raw
-        val message = decision.newMessages.lastOrNull() ?: return
+        val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return
         val locked = isLocked()
         val open = opener(decision, contact)
         if (contact.tier == Tier.PRIVATE) {

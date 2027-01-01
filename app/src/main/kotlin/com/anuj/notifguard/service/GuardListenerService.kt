@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.RealAppGraph
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.data.keepTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
@@ -37,6 +38,9 @@ class GuardListenerService : NotificationListenerService() {
 
         override fun shows(key: String, postTime: Long): Boolean =
             runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
+
+        override fun has(key: String): Boolean =
+            runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.key == key }
     }
 
     private val screen = object : BroadcastReceiver() {
@@ -59,6 +63,11 @@ class GuardListenerService : NotificationListenerService() {
         val repository = graph.repository
         scope.launch {
             repository.settings.map { it.guardOn }.distinctUntilChanged().collect(::silence)
+        }
+        scope.launch { repository.keepTime() }
+        scope.launch {
+            repository.awaitReady()
+            repository.nextBack().collect { runCatching { BackOn.setFor(applicationContext, it) } }
         }
         scope.launch { PrivateNotes(applicationContext, repository).follow() }
         scope.launch {
@@ -144,6 +153,7 @@ class GuardListenerService : NotificationListenerService() {
         // A crash here would unbind the listener and let everything through.
         runCatching {
             graph.actions.remember(sbn.key, sbn.notification.contentIntent)
+            graph.actions.offer(sbn.key, sbn.postTime, sbn.notification)
             graph.processor.process(extract(sbn), shade, replay)
         }.onFailure { android.util.Log.e("NotifGuard", "Could not handle a notification", it) }
     }

@@ -32,6 +32,16 @@ fun dayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String {
 /** Time today, otherwise the day. */
 fun stamp(time: Long): String = dayOf(time).let { if (it == LocalDate.now()) clock(time) else dayLabel(it) }
 
+/** The next 7 in the morning that is at least an hour away. */
+fun morning(now: Long): Long {
+    val seven = at(now).truncatedTo(ChronoUnit.DAYS).withHour(7).toInstant().toEpochMilli()
+    return if (seven - now >= 3_600_000) seven else at(now).plusDays(1).truncatedTo(ChronoUnit.DAYS).withHour(7).toInstant().toEpochMilli()
+}
+
+/** As one line: who said it, where that isn't plain. */
+val StoredMessage.line: String
+    get() = if (mine) "You: $text" else if (groupName != null) "$senderName: $text" else text
+
 /** What a plug shows without a symbol: the first letter, or the last two digits of a number, since they all start alike. */
 val Contact.initial: String
     get() = mark(name)
