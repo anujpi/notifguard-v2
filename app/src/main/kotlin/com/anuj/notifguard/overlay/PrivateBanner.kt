@@ -35,6 +35,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,6 +118,8 @@ internal fun PrivateHandle(
     val hang = remember { act?.hang ?: Hang(reduced) }
     val drag = remember { act?.drag ?: Drag() }
     val style = banner.contact.privateStyle
+    val enough = rememberEnough()
+    Announce(entry)
     val prepared by produceState(false, stage) {
         withContext(Dispatchers.Default) { stage.prepare(style) }
         value = true
@@ -161,12 +164,12 @@ internal fun PrivateHandle(
     }
     LaunchedEffect(unfolded, pressed, entry) {
         if (pressed || leaving) return@LaunchedEffect
-        delay(if (unfolded) PEEK_MILLIS else WAITING_MILLIS)
+        delay(enough(if (unfolded) PEEK_MILLIS else WAITING_MILLIS))
         scope.launch { retract() }
     }
     LaunchedEffect(hurried, settled, unfolded, pressed) {
         if (!hurried || !settled || pressed || leaving) return@LaunchedEffect
-        delay(if (unfolded) HURRIED_PEEK_MILLIS else HURRIED_MILLIS)
+        delay(enough(if (unfolded) HURRIED_PEEK_MILLIS else HURRIED_MILLIS))
         scope.launch { retract() }
     }
 
@@ -196,6 +199,10 @@ internal fun PrivateHandle(
             contentDescription = "Private message"
             onClick("Open") {
                 tap()
+                true
+            }
+            dismiss("Dismiss") {
+                scope.launch { retract() }
                 true
             }
         }

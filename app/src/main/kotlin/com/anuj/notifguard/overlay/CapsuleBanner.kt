@@ -1,6 +1,5 @@
 package com.anuj.notifguard.overlay
 
-import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.dismiss
@@ -82,12 +80,8 @@ fun CapsuleBanner(
     var pressed by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    val accessibility = LocalContext.current.getSystemService(AccessibilityManager::class.java)
-
-    /** Never shorter than [millis]; longer for someone who has told the phone they need longer to read or reach things. */
-    fun enough(millis: Long): Long = accessibility.getRecommendedTimeoutMillis(
-        millis.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
-    ).toLong()
+    val enough = rememberEnough()
+    Announce(entry)
 
     LaunchedEffect(Unit) { act.enter() }
 
