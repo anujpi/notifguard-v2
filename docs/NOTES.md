@@ -219,6 +219,8 @@ routes between them.
 ./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk
 ```
 
+- `ContactPhones` turns the contact link WhatsApp sends into phone numbers; its chat id, `...@lid`, holds none.
+  `ContactLinkTest` and `ContactPhonesTest` replay that shape.
 - `core` tests feed in notifications shaped like WhatsApp, Instagram and phone ones and check the
   decision.
 - `app` tests build real Android notifications and check what happened: cancelled? pinged? stored where?

@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1 is the redesigned app. Design work is paused after two reviewed rounds (scored 65.5, then
+Version 1.1.1 is the redesigned app, plus matching by phone number through the phone's contacts. Design work is paused after two reviewed rounds (scored 65.5, then
 76 out of 100, against 40 for the first look). Testing on the phone comes first.
 
 ## What works
@@ -21,7 +21,7 @@ Version 1.1 is the redesigned app. Design work is paused after two reviewed roun
 
 ## How it was tested
 
-- 285 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 300 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -35,9 +35,11 @@ Version 1.1 is the redesigned app. Design work is paused after two reviewed roun
 2. Open NotifGuard and follow the setup steps. If Android refuses notification access, open App
    info > ⋮ > **Allow restricted settings**, then try again. The menu entry only appears after the
    first refusal.
-3. In WhatsApp's and Instagram's notification settings, turn off **Pop-up**. Otherwise her message
+3. If anyone is linked by phone number, allow **Contacts** in the setup steps, and keep that number saved
+   in the phone's contacts.
+4. In WhatsApp's and Instagram's notification settings, turn off **Pop-up**. Otherwise her message
    can flash by before the app removes it, and picked people show two cards.
-4. Turn on Settings > **Debug log** in NotifGuard for the first day.
+5. Turn on Settings > **Debug log** in NotifGuard for the first day.
 
 ## Check on the phone
 
@@ -49,16 +51,20 @@ In order of importance. If one fails, export that entry from the debug log; it b
 3. **The private person**, phone unlocked: nothing in the shade, vibration, animation. Tap the cord
    to read. Then the same locked: only a vibration, and the animation after unlock.
 4. **Vault** opens with fingerprint, locks when you leave, and is blank in recent apps and screenshots.
-5. **A group** shows its real name and who wrote.
-6. **Instagram**: DM from a picked and from the private person. Its notification shape is the one
+5. **Someone linked by number** on WhatsApp pings. In the debug log their entry shows `phones` with the last
+   two digits; if `phones` is empty the lookup failed.
+6. **A group** shows its real name and who wrote.
+7. **Instagram**: DM from a picked and from the private person. Its notification shape is the one
    we could check least.
-7. **Calls** from anyone still ring. A missed call from the private person disappears.
-8. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
-9. **Next morning** it still works: strangers silent, home screen shows no warning.
-10. Restart the phone, then repeat 1 to 3.
+8. **Calls** from anyone still ring. A missed call from the private person disappears.
+9. Animation starts at the **camera hole**, looks smooth, and the app under it still takes touches.
+10. **Next morning** it still works: strangers silent, home screen shows no warning.
+11. Restart the phone, then repeat 1 to 3.
 
 ## Known limits
 
+- WhatsApp hides phone numbers. A number matches only if it is saved in the phone's contacts and Contacts
+  is allowed. Otherwise link them by name or from a recent chat.
 - Android can't draw over the lock screen or hide a ringing call.
 - A group's row in the shade stays as WhatsApp wrote it. Our banner carries the proper name.
 - With the guard off she is still hidden, but the phone's own sound may play first.
@@ -69,6 +75,8 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## Defaults chosen
 
+- Contacts are read only when someone is linked by a number, and only the contact that wrote. The looked-up
+  number is used for matching, never stored, and only its last two digits reach the debug log.
 - Private: never a sound, only vibration. Text shows after a tap on the animation. One private person at most.
 - If she writes in a picked group, the banner says "Someone" wrote it. She is hidden there too only
   if "groups too" is on for her.
