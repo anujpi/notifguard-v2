@@ -66,6 +66,13 @@ class PeopleScreenshotTest {
         compose.shot("editor-15-hindi")
     }
 
+    @Test fun editorNewLarge() {
+        compose.launch(Demo.graph(), fontScale = 1.5f)
+        compose.tapLabel("Add someone", scroll = true)
+        compose.onNodeWithText("Type it in").performScrollTo()
+        compose.shot("editor-16-new-large")
+    }
+
     @Test fun editorNewAndSheets() {
         compose.launch(Demo.graph())
         compose.tapLabel("Add someone", scroll = true)

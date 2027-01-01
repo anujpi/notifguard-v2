@@ -110,7 +110,7 @@ private fun allowedLine(count: Int) = when (count) {
     else -> "$count apps make their usual sound while the guard is on."
 }
 
-private val PluggedWidth = 76.dp
+private val PluggedWidth = 51.dp
 
 /** An allowed app has its cord in from the edge of the page; the others have an empty socket. */
 @Composable

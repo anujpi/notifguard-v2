@@ -129,13 +129,15 @@ internal fun DrawScope.drawHole(s: Stage) {
 /** The steel end of a bare cord, pointing along ([dx], [dy]). */
 internal fun DrawScope.drawTip(x: Float, y: Float, dx: Float, dy: Float, width: Float, out: Float = 1f) {
     if (out <= 0f) return
+    // Narrower too as it draws in, so that the last of it is inside the cord.
+    val thick = width * mix(0.6f, 1f, out)
     val len = kotlin.math.hypot(dx, dy).coerceAtLeast(0.001f)
     val ux = dx / len
     val uy = dy / len
     val end = Offset(x + ux * width * 0.85f * out, y + uy * width * 0.85f * out)
-    drawLine(Color.White, Offset(x, y), end, width * 0.95f)
-    drawCircle(Color.White, width * 0.475f, end)
-    drawLine(SteelDark, Offset(x, y), end, width * 0.62f)
-    drawCircle(SteelDark, width * 0.31f, end)
-    drawLine(Steel, Offset(x, y), end, width * 0.3f)
+    drawLine(Color.White, Offset(x, y), end, thick * 0.95f)
+    drawCircle(Color.White, thick * 0.475f, end)
+    drawLine(SteelDark, Offset(x, y), end, thick * 0.62f)
+    drawCircle(SteelDark, thick * 0.31f, end)
+    drawLine(Steel, Offset(x, y), end, thick * 0.3f)
 }
