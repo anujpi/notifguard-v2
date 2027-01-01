@@ -50,7 +50,7 @@ listener reconnect, existing notifications are swept (private hidden, stored) wi
 DND, silent and vibrate modes are respected.
 
 **Private person.** Her name appears nowhere outside the vault: the People screen shows a neutral
-"Private" orb until unlocked with fingerprint/PIN. The vault and its editor are `FLAG_SECURE`.
+"Private" row until unlocked with fingerprint/PIN. The vault and its editor are `FLAG_SECURE`.
 Overlay reveal setting: *animation only*, *tap to peek* (default) or *show message*. The debug log
 masks her text and name while keeping its shape.
 
@@ -73,28 +73,10 @@ becomes a test with no conversion.
 Contracts, fixed first so the parts can be built in parallel: `core/.../Model.kt`,
 `core/.../Engine.kt` and `app/.../data/GuardRepository.kt`.
 
-## 4. UI design and animation (own workstream)
+## 4. UI design and animation
 
-**Direction: "Afterglow".** The app is the dark room after the noise stops; the people you picked
-are the only light in it. Nothing glows unless a person is behind it.
-
-- Colour: ink `#0C0A0B`, raised `#161214`, raised 2 `#211B1E`, hairline white 8%, text
-  champagne `#F5ECE4`, muted `#A3979A`. Each contact owns an *aura*, a pair of colours (Ember,
-  Rose, Gold, Jade, Ocean, Orchid, Ice, Lime). Accent = Ember `#FF6A3D`. Dark only.
-- Type: Instrument Serif (large, italic for names and state) against Instrument Sans (everything
-  functional). Big size jumps; no all-caps labels.
-- Signature: **the orb**, a soft light in the contact's aura, slowly turning, brighter when
-  they've written. It is the avatar, the guard switch and the source of her animation.
-- Motion: springs, never linear. Press scales to 0.97 with a haptic tick. Lists arrive staggered
-  (30 ms). Orb expands into the person editor. System "remove animations" is honoured.
-- Banner: a dark glass capsule drops from the camera cut-out, squashes, settles. Swipe up to
-  dismiss, tap to open the chat.
-- **Her animation** (top of screen, 3 styles, live preview in her editor):
-  1. *Afterglow* (default): light seeps out of the camera hole along the top edge, two ribbons run
-     out and fold back, meet in a heart, condense to an orb that breathes. Tap unfolds the message.
-  2. *Heartbeat*: a pulse line crosses the top edge, spikes twice, collapses into the orb.
-  3. *Stardust*: particles fall from the edge and gather into her chosen symbol.
-  Never shows a name by itself.
+See DESIGN.md. In short: the app is a switchboard, the camera hole is its socket, and everyone you picked has
+a cord plugged in. Green board while the guard works, yellow when everyone gets through.
 
 ## 5. Work split
 
