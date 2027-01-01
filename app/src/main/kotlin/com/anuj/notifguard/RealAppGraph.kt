@@ -11,6 +11,7 @@ import com.anuj.notifguard.overlay.BannerPresenter
 import com.anuj.notifguard.overlay.OverlayBannerPresenter
 import com.anuj.notifguard.service.ActionStore
 import com.anuj.notifguard.service.Alerter
+import com.anuj.notifguard.service.AndroidLockNote
 import com.anuj.notifguard.service.AndroidSystemAccess
 import com.anuj.notifguard.service.ContactPhones
 import com.anuj.notifguard.service.GuardProcessor
@@ -36,7 +37,7 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     val processor = GuardProcessor(
         DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
-        phonesKnown = contactPhones::known, reading = Dispatchers.Default,
+        phonesKnown = contactPhones::known, reading = Dispatchers.Default, lockNote = AndroidLockNote(app),
     )
 
     fun isLocked(): Boolean {

@@ -137,6 +137,7 @@ fun Modifier.patchSocket(patch: Patch, id: Long): Modifier {
 /**
  * @param crowded 0..1: how much of everyone else's cords has come out of the camera too
  * @param sway moves the slack sideways by this many dp, for a nudge after something changed
+ * @param grip the plug being pulled about, which is drawn where the finger has it
  */
 fun Modifier.patch(
     patch: Patch,
@@ -145,6 +146,7 @@ fun Modifier.patch(
     onYellow: Boolean,
     crowded: () -> Float = { 0f },
     sway: () -> Float = { 0f },
+    grip: Grip? = null,
 ): Modifier = onGloballyPositioned(patch::root).drawWithCache {
     val dp = 1.dp.toPx()
     val n = patch.n
@@ -156,6 +158,8 @@ fun Modifier.patch(
     val unit = 0.62f * dp
     val socket = size.width - Patch.SocketX.toPx()
     val edge = size.width - (Patch.Margin.value + patch.thick / 2) * dp
+    val loose = Offset(LooseX * dp, LooseY * dp)
+    val seats = List(n) { Seat() }
     onDrawBehind {
         // Only so that a row that moves redraws this.
         if (patch.placed < 0) return@onDrawBehind
@@ -169,38 +173,61 @@ fun Modifier.patch(
             val back = n - 1 - i
             val x = edge - back * patch.pitch * dp
             val low = back * patch.pitch * dp
-            val turn = minOf(112 * dp + low, y - 54 * dp)
+            val seated = patch.cords[i].plugged
+            val held = grip != null && grip.id == patch.cords[i].id
+            val seat = seats[i]
+            seat.put(socket, y, if (held) grip!!.at else if (seated) Offset.Zero else loose, loose.getDistance())
+            val turn = minOf(112 * dp + low, seat.y - 54 * dp)
             path.moveTo(from.x, from.y)
             // The first person's cord takes the lowest road and the inside of the bundle, so none ever cross.
             path.cubicTo(from.x + 2 * dp + s, from.y + 66 * dp + low * 1.25f, x + s, from.y + 18 * dp + low * 1.1f, x, turn)
-            val seated = patch.cords[i].plugged
-            val leave = y - (if (seated) 30 else 52) * dp
+            // Loose, the slack leaves the bundle higher up.
+            val leave = seat.y - (30 + 37 * seat.out) * dp
             path.lineTo(x, leave)
-            val a = if (seated) 0f else LOOSE
-            val tx = socket + (if (seated) 0f else LooseX * dp) + cos(a) * (TAIL - 3) * unit
-            val ty = y + (if (seated) 0f else LooseY * dp) + sin(a) * (TAIL - 3) * unit
+            val a = LOOSE * seat.out
+            val tx = seat.x + cos(a) * (TAIL - 3) * unit
+            val ty = seat.y + sin(a) * (TAIL - 3) * unit
             val reach = (x - tx) * 0.75f + 6 * dp
             path.cubicTo(x, leave + (ty - leave) * 0.6f, tx + cos(a) * reach, ty + sin(a) * reach, tx, ty)
         }
-        for (i in 0 until n) drawCordShadow(paths[i], stroke)
-        for (i in n - 1 downTo 0) {
-            val y = patch.at[i]
-            if (y.isNaN()) continue
-            val c = patch.cords[i]
-            drawSocket(Offset(socket, y), Patch.SocketSize.toPx() / 2, rim)
-            val seat = if (c.plugged) Offset(socket, y) else Offset(socket + LooseX * dp, y + LooseY * dp)
-            val degrees = if (c.plugged) 0f else LOOSE_DEGREES
-            if (halo != Color.Unspecified) drawPlug(seat, c.colors, unit, degrees, c.plugged, halo)
-            if (c.group) drawRibbon(paths[i], c.colors, stroke, halo) else drawCord(paths[i], c.colors, stroke, lift = 0f, halo = halo)
-            drawPlug(seat, c.colors, unit, degrees, c.plugged)
+        for (i in 0 until n) {
+            drawCordShadow(paths[i], stroke)
+            if (!patch.at[i].isNaN()) drawSocket(Offset(socket, patch.at[i]), Patch.SocketSize.toPx() / 2, rim)
         }
+        fun one(i: Int) {
+            if (patch.at[i].isNaN()) return
+            val c = patch.cords[i]
+            val seat = Offset(seats[i].x, seats[i].y)
+            val degrees = LOOSE_DEGREES * seats[i].out
+            val seated = seats[i].out < 0.12f
+            if (halo != Color.Unspecified) drawPlug(seat, c.colors, unit, degrees, seated, halo)
+            if (c.group) drawRibbon(paths[i], c.colors, stroke, halo) else drawCord(paths[i], c.colors, stroke, lift = 0f, halo = halo)
+            drawPlug(seat, c.colors, unit, degrees, seated)
+        }
+        // The one in the hand passes over the rest.
+        val top = if (grip?.id == null) -1 else patch.cords.indexOfFirst { it.id == grip.id }
+        for (i in n - 1 downTo 0) if (i != top) one(i)
+        if (top >= 0) one(top)
+    }
+}
+
+/** Where a plug is, and how far [out] of its socket: 0 in it, 1 as far as it hangs when nobody holds it, or further. */
+private class Seat {
+    var x = 0f
+    var y = 0f
+    var out = 0f
+
+    fun put(socket: Float, row: Float, from: Offset, hangs: Float) {
+        x = socket + from.x
+        y = row + from.y
+        out = (from.getDistance() / hangs).coerceAtMost(1f)
     }
 }
 
 private const val LOOSE_DEGREES = -38f
 private const val LOOSE = LOOSE_DEGREES / 180f * 3.1415927f
-private const val LooseX = 13f
-private const val LooseY = 11f
+internal const val LooseX = 18f
+internal const val LooseY = 15f
 
 /**
  * Cords running down the left of a page, one per person, with messages as stops on them.

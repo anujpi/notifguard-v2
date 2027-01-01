@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -60,11 +62,14 @@ class LandscapeTest {
         assertTrue("$it at $bounds", bounds.left >= (cutout - 0.5f).dp && bounds.right <= (832 - buttons + 0.5f).dp)
     }
 
-    private fun open() {
+    private fun open(text: Float = 1f) {
         val graph = Demo.graph()
         // On its side the hole isn't at the top, so cords come from the middle of that edge.
         compose.show {
-            CompositionLocalProvider(LocalCamera provides Camera(416.dp, 0.dp, false)) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
+            CompositionLocalProvider(
+                LocalCamera provides Camera(416.dp, 0.dp, false),
+                LocalDensity provides Density(LocalDensity.current.density, text),
+            ) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
         }
         turn()
     }
@@ -87,5 +92,12 @@ class LandscapeTest {
         compose.onNodeWithContentDescription("Settings tab").performClick()
         shot("land-settings")
         assertClear("Everyone else", "Leave in the shade", "Move to the Quiet box")
+    }
+
+    @Test fun `settings with large text`() {
+        open(text = 1.5f)
+        compose.onNodeWithContentDescription("Settings tab").performClick()
+        shot("land-settings-large")
+        assertClear("Leave in the shade", "Move to the Quiet box")
     }
 }

@@ -1,5 +1,12 @@
 package com.anuj.notifguard.ui.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +17,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
@@ -18,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -25,7 +35,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -40,9 +56,16 @@ import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
 import com.anuj.notifguard.ui.components.Side
-import com.anuj.notifguard.ui.components.SocketCheck
 import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.CordStroke
+import com.anuj.notifguard.ui.components.TAIL
+import com.anuj.notifguard.ui.components.TAIL_WIDTH
+import com.anuj.notifguard.ui.components.drawCord
+import com.anuj.notifguard.ui.components.drawPlug
+import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.WhiteCord
+import com.anuj.notifguard.ui.theme.moving
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,6 +116,51 @@ private fun allowedLine(count: Int) = when (count) {
     else -> "$count apps make their usual sound while the guard is on."
 }
 
+private val PluggedWidth = 51.dp
+
+/** An allowed app has its cord in from the edge of the page; the others have an empty socket. */
+@Composable
+private fun PluggedIn(on: Boolean, toggle: () -> Unit) {
+    val board = LocalBoard.current
+    // 0 seated, 1 drawn out past the edge.
+    val out = animateFloatAsState(if (on) 0f else 1f, moving(tween(200, easing = FastOutSlowInEasing)), label = "plug")
+    val haptic = LocalHapticFeedback.current
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val far = with(LocalDensity.current) { 18.dp.toPx() }
+    val pull = rememberDraggableState { pulled = (pulled + it).coerceAtLeast(0f) }
+    Spacer(
+        Modifier.size(PluggedWidth, 48.dp).draggable(
+            pull,
+            Orientation.Horizontal,
+            enabled = on,
+            onDragStopped = {
+                if (pulled > far) {
+                    haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                    toggle()
+                }
+                // From wherever it is the rest is drawn by the row's own slide.
+                animate(pulled, 0f) { now, _ -> pulled = now }
+            },
+        ).clipToBounds().drawWithCache {
+            val dp = 1.dp.toPx()
+            val unit = 0.55f * dp
+            val stroke = CordStroke(TAIL_WIDTH * unit, StrokeCap.Butt)
+            val cord = Path()
+            val socket = Offset(14 * dp, size.height / 2)
+            onDrawBehind {
+                drawSocket(socket, 13 * dp, board.line)
+                if (out.value >= 1f) return@onDrawBehind
+                val x = socket.x + out.value * (size.width - socket.x + 12 * dp) + pulled
+                cord.rewind()
+                cord.moveTo(x + (TAIL - 3) * unit, socket.y)
+                cord.lineTo(maxOf(size.width, x + TAIL * unit) + 4 * dp, socket.y)
+                drawCord(cord, WhiteCord, stroke, lift = 0f)
+                drawPlug(Offset(x, socket.y), WhiteCord, unit, seated = x - socket.x < 6 * dp)
+            }
+        },
+    )
+}
+
 @Composable
 private fun AppRow(app: InstalledApp, allowed: Boolean, toggle: () -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -104,7 +172,7 @@ private fun AppRow(app: InstalledApp, allowed: Boolean, toggle: () -> Unit) {
                 toggle()
             }
             .heightIn(min = 64.dp)
-            .padding(horizontal = Side),
+            .padding(start = Side),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(app.packageName, app.label, size = 36.dp)
@@ -114,6 +182,6 @@ private fun AppRow(app: InstalledApp, allowed: Boolean, toggle: () -> Unit) {
             style = if (allowed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
             color = LocalBoard.current.ink,
         )
-        SocketCheck(allowed, size = 28.dp)
+        PluggedIn(allowed, toggle)
     }
 }

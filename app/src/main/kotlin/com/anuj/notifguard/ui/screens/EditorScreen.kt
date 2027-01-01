@@ -293,13 +293,15 @@ private fun Form(
                     draft.handles.forEach { handle ->
                         HandleRow(handle) { change(draft.copy(handles = draft.handles - handle)) }
                     }
-                    if (draft.handles.isEmpty()) Unlinked()
-                    val tone = if (draft.handles.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT
-                    PlateThenWords(
-                        Modifier.padding(horizontal = Side).padding(top = 12.dp),
-                        plate = { PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK } },
-                        words = { PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL } },
-                    )
+                    val link: @Composable (Modifier, ButtonTone) -> Unit = { place, tone ->
+                        PlateThenWords(
+                            place.padding(top = 12.dp),
+                            plate = { PlateButton("Link a recent chat", tone = tone) { panel = Panel.LINK } },
+                            words = { PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL } },
+                        )
+                    }
+                    if (draft.handles.isEmpty()) Unlinked { link(Modifier, ButtonTone.SOLID) }
+                    else link(Modifier.padding(horizontal = Side), ButtonTone.FLAT)
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
@@ -762,20 +764,22 @@ private fun HandleRow(handle: Handle, onRemove: () -> Unit) {
 
 /** With nothing linked the guard cannot tell it is them, which is what yellow is for. */
 @Composable
-private fun Unlinked() {
+private fun Unlinked(actions: @Composable () -> Unit) {
     CompositionLocalProvider(LocalBoard provides YellowBoard) {
-        Row(
-            Modifier.padding(horizontal = Side).fillMaxWidth().background(YellowBoard.ground, PlateShape).padding(16.dp)
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SocketMark(44.dp)
-            Text(
-                "Link a chat, so the guard knows it's them",
-                Modifier.padding(start = 16.dp),
-                style = MaterialTheme.typography.titleMedium,
-                color = YellowBoard.ink,
-            )
+        Column(Modifier.padding(horizontal = Side).fillMaxWidth().background(YellowBoard.ground, PlateShape).padding(16.dp)) {
+            Row(
+                Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SocketMark(44.dp)
+                Text(
+                    "The guard can't tell it's them yet",
+                    Modifier.padding(start = 16.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = YellowBoard.ink,
+                )
+            }
+            actions()
         }
     }
 }

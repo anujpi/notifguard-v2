@@ -134,6 +134,11 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         if (playing != null) playing.onStart = { light?.onFirstFrame(seen) } else capsule?.onFirstFrame(seen)
     }
 
+    override fun reword(contactId: Long, instead: String, text: String) = onMain {
+        queue.reword(contactId, instead, text)
+        entry = queue.current
+    }
+
     override fun dismissAll() = onMain {
         queue.clear()
         close()

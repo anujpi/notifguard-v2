@@ -372,16 +372,17 @@ internal class Props(private val act: Act, private val colors: CordColors, priva
             val off = if (act.group) (k * 2 - 1) * 3.5f else 0f
             lay(
                 k, 0, half, cx, cy, cx - 16 * d, cy + (15 + off + sway) * d,
-                (CAT + 38) * d, (-19 + off - sway) * d, (CAT + 13) * d, (-5 + off * 0.5f) * d,
+                (CAT + 38) * d, (-19 + off - sway) * d, (CAT + 11) * d, (-10 + off * 0.5f) * d,
             )
             for (i in 0 until half) ys[k][i] += cat.twang(t, i / (half - 1f)) * d
             val rear = k == 1
             val disc = act.face(rear)
             val q = cat.settled(t, rear)
-            val x = (CAT - 13) * d
-            val y = -1 * d
+            // From inside the cat, clear of the plate: an end lower down would lie on it, with a shadow.
+            val x = (CAT - 11) * d
+            val y = -9 * d
             lay(
-                k, half, half, x, y, x - 20 * d, y - 8 * d,
+                k, half, half, x, y, x - 20 * d, y - 2 * d,
                 (disc.x + mix(18f, 2f, q)) * d, (disc.y - mix(4f, 44f, q)) * d, disc.x * d, disc.y * d,
             )
             path.strand(k, reach, gap = half)

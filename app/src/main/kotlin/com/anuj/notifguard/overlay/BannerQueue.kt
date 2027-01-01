@@ -63,6 +63,17 @@ class BannerQueue(private val capacity: Int = 5) {
         current = entry(banner)
     }
 
+    /** Puts [text] where a banner of [contactId] only says [instead]. */
+    fun reword(contactId: Long, instead: String, text: String) {
+        fun Entry.reworded(): Entry {
+            val b = banner
+            return if (b is Banner.Private && b.contact.id == contactId && b.text == instead) copy(banner = b.copy(text = text))
+            else if (b is Banner.Person && b.contact.id == contactId && b.text == instead) copy(banner = b.copy(text = text)) else this
+        }
+        current = current?.reworded()
+        for (i in waiting.indices) waiting[i] = waiting[i].reworded()
+    }
+
     /** The banner on screen has begun to retract. */
     fun leaving(id: Long) {
         if (current?.id == id) leaving = true

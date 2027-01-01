@@ -34,7 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -70,6 +72,8 @@ import com.anuj.notifguard.ui.components.SocketMark
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.patch
 import com.anuj.notifguard.ui.components.patchSocket
+import com.anuj.notifguard.ui.components.pluggable
+import com.anuj.notifguard.ui.components.rememberGrip
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.rememberPatch
 import com.anuj.notifguard.ui.coverStatusBar
@@ -105,7 +109,7 @@ private fun warningFor(status: AccessStatus, byNumber: Boolean = false, counts: 
     !status.listenerConnected -> "The guard stopped" to "Android cut it off. Turn notification access off and on again."
     !status.overlay -> "Banners can't show" to "Show over other apps is off."
     byNumber && !status.contacts -> "Numbers can't be matched" to "Someone is linked by phone number, and Contacts access is off."
-    counts && !status.notifications -> "No count in the shade" to "Allow notifications to see how many private messages wait."
+    counts && !status.notifications -> "Private messages can't show" to "Allow notifications to see on the lock screen and in the shade that one came."
     else -> null
 }
 
@@ -151,12 +155,19 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         else people.map { PatchCord(it.id, it.aura.cord, it.kind == ContactKind.GROUP, it.enabled) }
     }
     val patch = rememberPatch(cords)
+    val grip = rememberGrip()
+    fun plug(c: Contact, on: Boolean) {
+        scope.launch {
+            // As it is now: it may have changed while the plug was in the air.
+            graph.repository.contacts.value.firstOrNull { it.id == c.id }?.let { graph.repository.saveContact(it.copy(enabled = on)) }
+        }
+    }
     val crowded = animateFloatAsState(if (guarding) 0f else 1f, moving(tween(450)), label = "crowd")
     val sway = rememberNudge(people.firstNotNullOfOrNull { latest[it.id]?.id })
 
     Column(
         Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll)
-            .patch(patch, LocalCamera.current, board.line, board.isLight, { crowded.value }, { sway.value }),
+            .patch(patch, LocalCamera.current, board.line, board.isLight, { crowded.value }, { sway.value }, grip),
     ) {
         Header(
             guardOn = settings.guardOn,
@@ -165,7 +176,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.copy(guardOn = on) } } },
             onFix = { go(Routes.SETUP) },
         )
-        if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, settings.privateInShade && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
+        if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
         people.forEach { c ->
@@ -175,7 +186,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                     c,
                     message,
                     large,
-                    Modifier.patchSocket(patch, c.id),
+                    Modifier.patchSocket(patch, c.id).pluggable(grip, c.id, c.enabled) { plug(c, it) },
+                    onPlug = { plug(c, it) },
                     onEdit = { go(Routes.editor(c.id)) },
                     onOpen = {
                         if (message != null) {
@@ -187,7 +199,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             }
         }
         if (people.isEmpty()) {
-            FirstSocket(Modifier.patchSocket(patch, SPARE)) { go(Routes.editor(0)) }
+            // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
+            FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
         }
         Spacer(Modifier.height(8.dp))
         if (private) {
@@ -288,7 +301,7 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
  * 4 dp from name to message and 28 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
-private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onEdit: () -> Unit, onOpen: () -> Unit) {
+private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, onEdit: () -> Unit, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
@@ -309,6 +322,8 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val edit = Modifier.pressable(onClick = onEdit).semantics(mergeDescendants = true) {
         contentDescription = "Edit ${c.name}"
         if (state != null) stateDescription = state
+        // What pulling the plug does, for whoever can't.
+        customActions = listOf(CustomAccessibilityAction(if (c.enabled) "Unplug, switch off" else "Plug in, switch on") { onPlug(!c.enabled); true })
     }
     Column(Modifier.fillMaxWidth().then(if (open == null) edit else Modifier)) {
         Row(Modifier.fillMaxWidth().then(if (open != null) edit else Modifier).padding(top = 8.dp, bottom = 4.dp)) {

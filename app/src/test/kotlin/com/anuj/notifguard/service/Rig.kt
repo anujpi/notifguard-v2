@@ -65,6 +65,9 @@ class Rig(
     val links = mutableListOf<String?>()
     var opens = Opened.ACTION
     var locked = false
+    /** What the lock screen says: how many, or null. */
+    var onLock: Int? = null
+    var notesAllowed = true
     var firstFrame: Deferred<Long>? = null
     var animation: Deferred<String>? = null
 
@@ -83,6 +86,10 @@ class Rig(
         }
 
         override fun dismissAll() = banners.clear()
+        override fun reword(contactId: Long, instead: String, text: String) = banners.replaceAll {
+            if (it is Banner.Private && it.contact.id == contactId && it.text == instead) it.copy(text = text) else it
+        }
+
         override fun takeFirstFrame() = firstFrame
         override fun takeAnimation() = animation
     }
@@ -114,6 +121,10 @@ class Rig(
         DefaultGuardEngine(), source, presenter, player, opener, { locked },
         CoroutineScope(Dispatchers.Unconfined), io, phonesOf = phonesOf, looks = listOf(0, 0, 0),
         phonesKnown = phonesKnown, reading = reading,
+        lockNote = object : LockNote {
+            override fun show(count: Int) = notesAllowed.also { if (it) onLock = count }
+            override fun clear() { onLock = null }
+        },
     )
 
     val processor = newProcessor()

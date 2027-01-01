@@ -87,7 +87,7 @@ class PeopleBehaviourTest {
         compose.field("Name").performTextInput("Dev")
         // Save stays found as "Save", can't be pressed, and says what is missing, as does the chats section.
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a chat")).performClick()
-        compose.onNodeWithText("Link a chat, so the guard knows it's them").assertIsDisplayed()
+        compose.onNodeWithText("The guard can't tell it's them yet").assertIsDisplayed()
         assertEquals(4, graph.repository.contacts.value.size)
         compose.tap("Type it in", scroll = true)
         compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Dev K")
