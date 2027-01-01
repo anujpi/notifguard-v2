@@ -119,7 +119,10 @@ class DefaultGuardEngine(
                 mentioned(parsed, contacts) != null && !hasOtherChildren(raw, active, contacts)
         }.map { it.key }
 
-    override fun redactForLog(raw: RawNotification, contacts: List<Contact>): RawNotification {
+    override fun redactForLog(raw: RawNotification, contacts: List<Contact>): RawNotification =
+        Redactor(emptyList()).withoutNumbers(redacted(raw, contacts))
+
+    private fun redacted(raw: RawNotification, contacts: List<Contact>): RawNotification {
         val parsed = parser.parse(raw)
         val private = contacts.filter { it.enabled && it.tier == Tier.PRIVATE }
         val mentions = private.map { PrivateMentions(it, raw.packageName) }
@@ -131,6 +134,7 @@ class DefaultGuardEngine(
             else -> Redactor(mentions.flatMap { it.needles }).partial(
                 raw,
                 summary = parsed.kind == ConversationKind.BUNDLE_SUMMARY,
+                isHer = { person -> mentions.any { it.inText(person.name) || it.hasNumber(person) } },
                 namesHer = { value -> mentions.any { it.inText(value) } },
             )
         }

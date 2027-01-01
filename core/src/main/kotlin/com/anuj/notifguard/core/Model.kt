@@ -39,7 +39,25 @@ data class RawNotification(
 )
 
 @Serializable
-data class RawPerson(val name: String? = null, val key: String? = null, val uri: String? = null)
+data class RawPerson(
+    val name: String? = null,
+    val key: String? = null,
+    val uri: String? = null,
+    /** Numbers the phone's own contacts hold for [uri]. Apps don't send these; see [withPhones]. */
+    val phones: List<String> = emptyList(),
+)
+
+/** Fills in the numbers behind every contact link, as [find] knows them. */
+fun RawNotification.withPhones(find: (uri: String) -> List<String>): RawNotification {
+    fun RawPerson.known(): RawPerson {
+        val numbers = uri?.takeIf { it.startsWith("content:") }?.let(find).orEmpty()
+        return if (numbers.isEmpty()) this else copy(phones = numbers)
+    }
+    return copy(people = people.map { it.known() }, messages = messages.map { it.copy(sender = it.sender?.known()) })
+}
+
+/** Linked by a number, which most chat apps only give as a link into the phone's contacts. */
+val Contact.linkedByNumber: Boolean get() = enabled && handles.any { it.type == HandleType.PHONE }
 
 /** [sender] is null when the message was written by the phone's owner. */
 @Serializable
