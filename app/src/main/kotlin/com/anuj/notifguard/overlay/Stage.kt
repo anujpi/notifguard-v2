@@ -3,19 +3,16 @@ package com.anuj.notifguard.overlay
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import com.anuj.notifguard.ui.components.drawOrb
-import com.anuj.notifguard.ui.components.glow
-import com.anuj.notifguard.ui.components.glowBrush
-import com.anuj.notifguard.ui.components.orbPaint
-import com.anuj.notifguard.ui.theme.AuraColors
-import com.anuj.notifguard.ui.theme.GuardColors
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.ui.components.drawSocket
+import com.anuj.notifguard.ui.theme.Steel
+import com.anuj.notifguard.ui.theme.SteelDark
 
 /**
- * The top of the screen in pixels: where the camera is and where the orb comes to rest.
+ * The top of the screen in pixels: where the camera is and how big the scene is drawn.
  * [dp] is pixels per design unit, so a preview can shrink the whole scene.
  */
 class Stage(
@@ -26,22 +23,35 @@ class Stage(
     val holeRadius: Float,
     /** Bottom of the status bar; nothing touchable can sit above it. */
     val statusBar: Float,
-    /** The private person's symbol sampled as unit-square points (x,y pairs around 0); null draws a heart. */
+    /** Outline of the private person's symbol, see [sampleSymbol]; null ties the plain loop. */
     val shape: FloatArray? = null,
-    /** False when there is no centred cut-out to light up, so none is painted. */
+    /** False when there is no centred cut-out, so a socket is drawn for the cord to go into. */
     val camera: Boolean = true,
 ) {
-    val orbX = holeX
-    val orbY = statusBar + 30 * dp
-    val orbRadius = 17 * dp
+    /** How tall the animation's window needs to be. */
+    val height = statusBar + 250 * dp
 
-    /** How tall the light needs to be. */
-    val height = orbY + 250 * dp
+    /** How tall the window that stays behind is: every ending fits inside it. */
+    val restHeight = statusBar + 70 * dp
 
-    internal val ribbons by lazy { Ribbons(this) }
-    internal val dust by lazy { Dust(this) }
+    internal val plugIn by lazy { PlugInScene(this) }
+    internal val pluck by lazy { PluckScene(this) }
+    internal val draw by lazy { DrawScene(this) }
+
+    /** Works out the geometry for [style] ahead of the first frame. */
+    internal fun prepare(style: PrivateStyle) {
+        when (style) {
+            PrivateStyle.AFTERGLOW -> plugIn
+            PrivateStyle.HEARTBEAT -> pluck
+            PrivateStyle.STARDUST -> draw
+        }
+    }
 
     fun withShape(points: FloatArray?) = Stage(width, dp, holeX, holeY, holeRadius, statusBar, points, camera)
+
+    /** Scene units (dp from the camera) to pixels. */
+    internal fun px(x: Float) = holeX + x * dp
+    internal fun py(y: Float) = holeY + y * dp
 
     companion object {
         /** A 384 dp wide phone scaled into [width] pixels. */
@@ -54,8 +64,7 @@ class Stage(
 
 internal val easeOut: Easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 internal val easeInOut: Easing = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
-internal val easeFlow: Easing = CubicBezierEasing(0.45f, 0.05f, 0.3f, 1f)
-internal val easeSpringy: Easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+internal val easeIn: Easing = CubicBezierEasing(0.5f, 0f, 0.85f, 0.4f)
 
 /** 0 before [from], 1 after [to]. */
 internal fun Float.span(from: Float, to: Float, easing: Easing? = null): Float {
@@ -65,39 +74,59 @@ internal fun Float.span(from: Float, to: Float, easing: Easing? = null): Float {
 
 internal fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t
 
-internal class LightPaint(c: AuraColors) {
-    val core = c.core
-    val edge = c.edge
-    val pale = lerp(c.core, Color.White, 0.65f)
-    val rich = lerp(c.edge, c.core, 0.35f)
-    val glowEdge = glowBrush(c.edge)
-    val glowRich = glowBrush(rich)
-    val glowPale = glowBrush(pale)
-    val night = glowBrush(lerp(c.edge, GuardColors.Ink, 0.78f), 2.4f)
+/** A cord as a row of points in pixels, and the path through them. Refilled every frame. */
+internal class Strand(val size: Int) {
+    val x = FloatArray(size)
+    val y = FloatArray(size)
+    private val path = Path()
+
+    /** A smooth line through the points from [from] to [to]; both may fall between two points. */
+    fun path(from: Float = 0f, to: Float = size - 1f): Path {
+        path.rewind()
+        val a = from.coerceIn(0f, size - 1f)
+        val b = to.coerceIn(a, size - 1f)
+        val first = a.toInt()
+        val last = b.toInt()
+        path.moveTo(at(x, a), at(y, a))
+        // A curve through every point (Catmull-Rom), so no corner shows between them.
+        for (i in first until last) {
+            if (i < a) {
+                path.lineTo(x[i + 1], y[i + 1])
+                continue
+            }
+            val before = maxOf(i - 1, 0)
+            val after = minOf(i + 2, size - 1)
+            path.cubicTo(
+                x[i] + (x[i + 1] - x[before]) / 6, y[i] + (y[i + 1] - y[before]) / 6,
+                x[i + 1] - (x[after] - x[i]) / 6, y[i + 1] - (y[after] - y[i]) / 6,
+                x[i + 1], y[i + 1],
+            )
+        }
+        if (b > last) path.lineTo(at(x, b), at(y, b))
+        return path
+    }
+
+    fun at(v: FloatArray, i: Float): Float {
+        val k = i.toInt().coerceIn(0, size - 2)
+        return mix(v[k], v[k + 1], (i - k).coerceIn(0f, 1f))
+    }
 }
 
-private val lights = HashMap<AuraColors, LightPaint>()
-internal fun lightPaint(colors: AuraColors) = lights.getOrPut(colors) { LightPaint(colors) }
-
-/** A soft dusk behind the light, so it still reads as light over a white app. */
-internal fun DrawScope.drawDusk(s: Stage, p: LightPaint, strength: Float) {
-    glow(p.night, s.holeX, s.holeY + 84 * s.dp, s.width * 0.9f, 215 * s.dp, 0.5f * strength, BlendMode.SrcOver)
+/** What the cord goes into. The camera is black glass already; a phone without one gets a socket. */
+internal fun DrawScope.drawHole(s: Stage) {
+    val at = Offset(s.holeX, s.holeY)
+    if (s.camera) drawCircle(Color.Black, s.holeRadius, at) else drawSocket(at, 9 * s.dp, Color.White)
 }
 
-/** The camera hole lighting up from behind. */
-internal fun DrawScope.drawHoleLight(s: Stage, p: LightPaint, strength: Float) {
-    if (strength <= 0f) return
-    glow(p.glowEdge, s.holeX, s.holeY, s.holeRadius * (3f + 4f * strength), alpha = strength)
-    glow(p.glowPale, s.holeX, s.holeY, s.holeRadius * 2.4f, alpha = strength)
-    if (s.camera) drawCircle(Color.Black, s.holeRadius, Offset(s.holeX, s.holeY), strength)
-}
-
-/** The resting state every style ends in. [arrive] 0..1 blooms it into being. */
-internal fun DrawScope.drawRestingOrb(s: Stage, p: LightPaint, colors: AuraColors, time: Float, arrive: Float) {
-    if (arrive <= 0f) return
-    val pop = easeSpringy.transform(arrive)
-    val beat = 0.5f + 0.5f * kotlin.math.sin(time * 1.9f)
-    drawDusk(s, p, 0.3f * arrive)
-    glow(p.glowEdge, s.orbX, s.orbY, s.orbRadius * (2.6f + 0.5f * beat), alpha = 0.35f * arrive)
-    drawOrb(orbPaint(colors), Offset(s.orbX, s.orbY), s.orbRadius * pop, time * 1.4f, 0.75f + 0.2f * beat, arrive.coerceAtMost(1f))
+/** The steel end of a bare cord, pointing along ([dx], [dy]). */
+internal fun DrawScope.drawTip(x: Float, y: Float, dx: Float, dy: Float, width: Float) {
+    val len = kotlin.math.hypot(dx, dy).coerceAtLeast(0.001f)
+    val ux = dx / len
+    val uy = dy / len
+    val end = Offset(x + ux * width * 0.85f, y + uy * width * 0.85f)
+    drawLine(Color.White, Offset(x, y), end, width * 0.95f)
+    drawCircle(Color.White, width * 0.475f, end)
+    drawLine(SteelDark, Offset(x, y), end, width * 0.62f)
+    drawCircle(SteelDark, width * 0.31f, end)
+    drawLine(Steel, Offset(x, y), end, width * 0.3f)
 }

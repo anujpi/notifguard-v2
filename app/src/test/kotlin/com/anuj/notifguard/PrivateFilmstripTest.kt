@@ -14,7 +14,7 @@ import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.overlay.drawPrivate
 import com.anuj.notifguard.overlay.sampleSymbol
-import com.anuj.notifguard.ui.theme.colors
+import com.anuj.notifguard.ui.theme.cord
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
-/** Composites the light layer over a mock phone exactly as the window system would: 0.8 alpha, status bar on top. */
+/** Composites the animation over a mock phone exactly as the window system would: 0.8 alpha, status bar on top. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PrivateFilmstripTest {
@@ -31,11 +31,12 @@ class PrivateFilmstripTest {
     private val height = (330 * scale).toInt()
     private val frames = floatArrayOf(0.08f, 0.2f, 0.36f, 0.5f, 0.62f, 0.73f, 0.84f, 1f)
 
-    @Test fun afterglow() = strips("afterglow", PrivateStyle.AFTERGLOW, Aura.ROSE, null)
-    @Test fun heartbeat() = strips("heartbeat", PrivateStyle.HEARTBEAT, Aura.EMBER, null)
-    @Test fun stardust() = strips("stardust", PrivateStyle.STARDUST, Aura.ORCHID, null)
-    @Test fun stardustMoon() = strips("stardust-moon", PrivateStyle.STARDUST, Aura.GOLD, "🌙")
-    @Test fun afterglowOcean() = strips("afterglow-ocean", PrivateStyle.AFTERGLOW, Aura.OCEAN, null)
+    @Test fun plugIn() = strips("plug-in", PrivateStyle.AFTERGLOW, Aura.ROSE, null)
+    @Test fun plugInOcean() = strips("plug-in-ocean", PrivateStyle.AFTERGLOW, Aura.OCEAN, null)
+    @Test fun pluck() = strips("pluck", PrivateStyle.HEARTBEAT, Aura.EMBER, null)
+    @Test fun drawLoop() = strips("draw-loop", PrivateStyle.STARDUST, Aura.ORCHID, null)
+    @Test fun drawMoon() = strips("draw-moon", PrivateStyle.STARDUST, Aura.GOLD, "\uD83C\uDF19")
+    @Test fun drawFlower() = strips("draw-flower", PrivateStyle.STARDUST, Aura.ROSE, "\uD83C\uDF38")
 
     private fun strips(name: String, style: PrivateStyle, aura: Aura, symbol: String?) {
         for (light in listOf(false, true)) {
@@ -50,10 +51,10 @@ class PrivateFilmstripTest {
                 phone(canvas, light)
                 val layer = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 CanvasDrawScope().draw(Density(scale), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(width.toFloat(), height.toFloat())) {
-                    drawPrivate(style, progress, progress * 2.2f + 1f, stage, aura.colors)
+                    drawPrivate(style, progress, stage, aura.cord)
                 }
-                canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })
                 statusBar(canvas, light, stage)
+                canvas.drawBitmap(layer, 0f, 0f, Paint().apply { alpha = 204 })
                 canvas.restore()
             }
             val dir = File(System.getProperty("screenshots.dir") ?: "build/screenshots").apply { mkdirs() }

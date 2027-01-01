@@ -2,17 +2,18 @@ package com.anuj.notifguard.overlay
 
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.theme.AuraColors
+import com.anuj.notifguard.ui.theme.CordColors
 
-fun DrawScope.drawPrivate(style: PrivateStyle, progress: Float, time: Float, stage: Stage, colors: AuraColors) = when (style) {
-    PrivateStyle.AFTERGLOW -> drawAfterglow(progress, time, stage, colors)
-    PrivateStyle.HEARTBEAT -> drawHeartbeat(progress, time, stage, colors)
-    PrivateStyle.STARDUST -> drawStardust(progress, time, stage, colors)
+/** One frame of a private animation, from [progress] alone; 1 is how it stays. */
+fun DrawScope.drawPrivate(style: PrivateStyle, progress: Float, stage: Stage, colors: CordColors) = when (style) {
+    PrivateStyle.AFTERGLOW -> drawPlugIn(progress, stage, colors)
+    PrivateStyle.HEARTBEAT -> drawPluck(progress, stage, colors)
+    PrivateStyle.STARDUST -> drawDraw(progress, stage, colors)
 }
 
 val PrivateStyle.durationMillis: Int
     get() = when (this) {
-        PrivateStyle.AFTERGLOW -> 2200
-        PrivateStyle.HEARTBEAT -> 1700
-        PrivateStyle.STARDUST -> 2100
+        PrivateStyle.AFTERGLOW -> 2000
+        PrivateStyle.HEARTBEAT -> 1500
+        PrivateStyle.STARDUST -> 2200
     }

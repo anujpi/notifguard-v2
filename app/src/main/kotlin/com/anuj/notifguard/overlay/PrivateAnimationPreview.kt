@@ -1,65 +1,81 @@
 package com.anuj.notifguard.overlay
 
-import android.graphics.Paint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Paint as LayerPaint
-import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.Paint
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.components.rememberAmbientTime
-import com.anuj.notifguard.ui.theme.colors
+import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.PlateShape
+import com.anuj.notifguard.ui.theme.cord
 
-private const val HOLD = 2.2f
-private const val FADE = 0.4f
+private val Dark = Color(0xFF101214)
+private val DarkRow = Color(0xFF2A2E33)
+private val LightRow = Color(0xFFD9DCDF)
 
-/** Her animation on a miniature top of screen, looping, for the editor. */
+/** Her animation on a miniature top of screen, half over a dark app and half over a light one. Tap to play again. */
 @Composable
 fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, modifier: Modifier = Modifier) {
-    val colors = aura.colors
+    val colors = aura.cord
     val shape = remember(symbol) { sampleSymbol(symbol) }
-    val clock = rememberAmbientTime()
-    // Read unobserved, or the whole preview would recompose every frame.
-    val start = remember(style) { Snapshot.withoutReadObservation { clock.floatValue } }
     val reduced = LocalReducedMotion.current
+    val progress = remember { Animatable(0f) }
+    var plays by remember { mutableIntStateOf(0) }
+    LaunchedEffect(style, shape, plays, reduced) {
+        if (reduced) return@LaunchedEffect progress.snapTo(1f)
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
+    }
     Box(
         modifier
             .fillMaxWidth()
-            .aspectRatio(384f / 280f)
-            .clipToBounds()
+            .aspectRatio(384f / 250f)
+            .clip(PlateShape)
+            .clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Play again") { plays++ }
             .drawWithCache {
                 val stage = Stage.preview(size.width, shape)
-                val emoji = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize = stage.orbRadius * 1.2f
-                    textAlign = Paint.Align.CENTER
-                }
-                val duration = style.durationMillis / 1000f
-                val layer = LayerPaint()
+                stage.prepare(style)
+                val dp = stage.dp
+                val whole = Rect(Offset.Zero, size)
+                // The same see-through the window system gives it over another app.
+                val layer = Paint().apply { alpha = 0.8f }
                 onDrawBehind {
-                    val t = if (reduced) duration else (clock.floatValue - start) % (duration + HOLD)
-                    val alpha = ((duration + HOLD - t) / FADE).coerceIn(0f, 1f)
-                    val progress = (t / duration).coerceAtMost(1f)
-                    layer.alpha = alpha
-                    drawContext.canvas.saveLayer(Rect(Offset.Zero, size), layer)
-                    drawPrivate(style, progress, clock.floatValue, stage, colors)
-                    if (symbol != null) {
-                        emoji.alpha = (255 * progress.span(0.9f, 1f)).toInt()
-                        drawIntoCanvas { it.nativeCanvas.drawText(symbol, stage.orbX, stage.orbY - (emoji.ascent() + emoji.descent()) / 2, emoji) }
+                    val half = size.width / 2
+                    drawRect(Dark, size = Size(half, size.height))
+                    drawRect(Color.White, Offset(half, 0f), Size(half, size.height))
+                    for (i in 0..3) {
+                        val top = (56 + i * 50) * dp
+                        for (side in 0..1) {
+                            val x = side * half
+                            val tone = if (side == 0) DarkRow else LightRow
+                            drawCircle(tone, 14 * dp, Offset(x + 30 * dp, top + 16 * dp))
+                            drawRoundRect(tone, Offset(x + 54 * dp, top + 6 * dp), Size((70 + i * 29 % 50) * dp, 7 * dp), CornerRadius(3 * dp))
+                            drawRoundRect(tone, Offset(x + 54 * dp, top + 21 * dp), Size((100 + i * 41 % 30) * dp, 7 * dp), CornerRadius(3 * dp))
+                        }
                     }
+                    drawContext.canvas.saveLayer(whole, layer)
+                    drawPrivate(style, progress.value, stage, colors)
                     drawContext.canvas.restore()
-                    drawCircle(Color.Black, stage.holeRadius, Offset(stage.holeX, stage.holeY))
                 }
             },
     )

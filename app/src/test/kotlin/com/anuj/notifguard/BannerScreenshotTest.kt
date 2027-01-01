@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import com.anuj.notifguard.overlay.PrivateAnimationPreview
 import com.anuj.notifguard.overlay.PrivateHandle
 import com.anuj.notifguard.overlay.Stage
 import com.anuj.notifguard.core.PrivateStyle
+import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.GuardTheme
 import org.junit.Rule
 import org.junit.Test
@@ -66,19 +68,26 @@ class BannerScreenshotTest {
         }
     }
 
-    @Test fun personDark() = banner("banner-person", person, false, frames = listOf(64, 96, 128, 224, 352, 1500, 5250))
+    @Test fun personDark() = banner("banner-person", person, false, frames = listOf(64, 96, 128, 224, 352, 1500, 5064, 5250))
     @Test fun personLight() = banner("banner-person-light", person, true, count = 3)
     @Test fun groupDark() = banner("banner-group", group, false)
     @Test fun groupLight() = banner("banner-group-light", group, true)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h430dp-xxhdpi", fontScale = 1.5f)
+    fun longNamesInLargeText() {
+        val long = Banner.Group(Contact(4, "Batch", aura = Aura.LIME), "CSE Third Year 2027 (Section B, official, no spam)", "Venkatanarasimha", "Microsoft Teams", "The lab has moved to 2 PM tomorrow, bring the record book and your ID card", {})
+        banner("banner-group-large-text", long, true, count = 12)
+    }
 
     private fun private(name: String, light: Boolean) {
         compose.mainClock.autoAdvance = false
         compose.setContent { Screen(light) { PrivateHandle(BannerQueue.Entry(1, secret, 2), it, true, {}, {}) } }
         compose.mainClock.advanceTimeBy(600)
-        compose.onRoot().saveScreenshot("$name-orb")
+        compose.onRoot().saveScreenshot("$name-resting")
         compose.onNodeWithContentDescription("Private message").performClick()
         compose.mainClock.advanceTimeBy(150)
-        compose.onRoot().saveScreenshot("$name-unfolding")
+        compose.onRoot().saveScreenshot("$name-opening")
         compose.mainClock.advanceTimeBy(1200)
         compose.onRoot().saveScreenshot("$name-peek")
     }
@@ -91,7 +100,7 @@ class BannerScreenshotTest {
         compose.mainClock.autoAdvance = false
         compose.setContent {
             GuardTheme {
-                Column(Modifier.fillMaxSize().background(Color(0xFF0C0A0B))) {
+                Column(Modifier.fillMaxSize().background(GreenBoard.ground).padding(24.dp)) {
                     PrivateAnimationPreview(PrivateStyle.AFTERGLOW, Aura.ROSE, "🌙")
                 }
             }

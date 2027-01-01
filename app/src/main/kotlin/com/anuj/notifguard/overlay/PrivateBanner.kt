@@ -7,15 +7,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,8 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -42,40 +38,40 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.components.Orb
-import com.anuj.notifguard.ui.components.rememberAmbientTime
-import com.anuj.notifguard.ui.theme.AuraColors
-import com.anuj.notifguard.ui.theme.GuardColors
+import com.anuj.notifguard.ui.components.Face
+import com.anuj.notifguard.ui.components.Time
+import com.anuj.notifguard.ui.theme.CordColors
+import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
-import com.anuj.notifguard.ui.theme.colors
+import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val WAITING_MILLIS = 7_000L
 private const val PEEK_MILLIS = 6_000L
 
-/** The full-width light show. It never takes touches; [onSettled] hands over to the orb, [onDone] removes it. */
+/** The full-width animation. It never takes touches; [onSettled] hands over to what rests, [onDone] removes it. */
 @Composable
-internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: AuraColors, onSettled: () -> Unit, onDone: () -> Unit) {
+internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit) {
+    remember(stage, style) { stage.prepare(style) }
     val progress = remember { Animatable(0f) }
     val fade = remember { Animatable(1f) }
-    val time = rememberAmbientTime()
     val settled by rememberUpdatedState(onSettled)
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(Unit) {
         progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
         settled()
-        fade.animateTo(0f, tween(280))
+        fade.animateTo(0f, tween(280, delayMillis = 60))
         done()
     }
     Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
-        drawPrivate(style, progress.value, time.floatValue, stage, colors)
+        drawPrivate(style, progress.value, stage, colors)
     }
 }
 
 /**
- * The orb resting by the camera, and the message it can unfold into. Shows no name, ever.
- * [settled] is false while the light show is still running; the spot is tappable either way.
+ * What the animation leaves by the camera, and the message it can open into. Shows no name, ever.
+ * [settled] is false while the animation is still running; the spot is tappable either way.
  */
 @Composable
 internal fun PrivateHandle(
@@ -87,7 +83,7 @@ internal fun PrivateHandle(
     onLeaving: () -> Unit = {},
 ) {
     val banner = entry.banner as Banner.Private
-    val colors = banner.contact.aura.colors
+    val colors = banner.contact.aura.cord
     val reduced = LocalReducedMotion.current
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -97,30 +93,23 @@ internal fun PrivateHandle(
     var unfolded by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
-    val orb = remember { Animatable(0f) }
-    val grow = remember { Animatable(0f) }
-    val content = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
-    val press = remember { Animatable(1f) }
+    val rest = remember { Animatable(0f) }
+    val hang = remember { Hang(reduced) }
     val drag = remember { Drag() }
 
     fun reveal() {
         if (unfolded || leaving) return
         unfolded = true
         unfold()
-        scope.launch { grow.animateTo(1f, if (reduced) tween(1) else spring(0.68f, 280f)) }
-        scope.launch { content.animateTo(1f, tween(480, delayMillis = 110)) }
+        scope.launch { drag.snapTo(Offset.Zero) }
+        scope.launch { hang.enter(reduced) }
     }
 
     suspend fun retract() {
         if (leaving) return
         leaving = true
         onLeaving()
-        if (unfolded) {
-            scope.launch { content.animateTo(0f, tween(130)) }
-            grow.animateTo(0f, tween(if (reduced) 1 else 280, easing = easeInOut))
-        }
-        fade.animateTo(0f, tween(220))
+        if (unfolded) hang.reel(reduced) else rest.animateTo(0f, tween(220))
         gone()
     }
 
@@ -137,7 +126,7 @@ internal fun PrivateHandle(
 
     LaunchedEffect(settled) {
         if (!settled) return@LaunchedEffect
-        orb.animateTo(1f, tween(if (reduced) 500 else 240))
+        rest.animateTo(1f, tween(if (reduced) 500 else 140))
         if (banner.reveal == PrivateReveal.SHOW_MESSAGE) reveal()
     }
     LaunchedEffect(unfolded, pressed, entry) {
@@ -146,13 +135,12 @@ internal fun PrivateHandle(
         scope.launch { retract() }
     }
 
-    val orbCentre = with(density) { stage.orbY.toDp() }
     val gestures = Modifier
         .bannerGestures(
             drag, scope,
             onPressed = {
                 pressed = it
-                scope.launch { press.animateTo(if (it) 0.94f else 1f, spring(0.6f, 600f)) }
+                scope.launch { hang.press.animateTo(if (it) 1f else 0f, spring(0.6f, 900f)) }
             },
             onTap = ::tap,
             onPull = ::reveal,
@@ -160,7 +148,7 @@ internal fun PrivateHandle(
                 leaving = true
                 onLeaving()
                 scope.launch {
-                    launch { fade.animateTo(0f, tween(220)) }
+                    launch { if (unfolded) hang.letGo() else rest.animateTo(0f, tween(220)) }
                     drag.animateTo(target, spring(1f, 300f), Offset(velocity.x, velocity.y))
                     gone()
                 }
@@ -173,77 +161,44 @@ internal fun PrivateHandle(
                 true
             }
         }
-        .graphicsLayer {
-            compositingStrategy = CompositingStrategy.ModulateAlpha
-            alpha = fade.value
-            translationX = drag.value.x
-            translationY = drag.value.y
-            scaleX = press.value
-            scaleY = press.value
-        }
 
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         if (!unfolded) {
-            Box(
-                Modifier.offset(y = orbCentre - 28.dp).size(56.dp).then(gestures),
-                contentAlignment = Alignment.Center,
-            ) {
-                // Sized so its body matches the one the light show leaves behind.
-                Orb(banner.contact.aura, 56.dp, Modifier.graphicsLayer {
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                    alpha = orb.value
-                }, banner.contact.symbol, energy = 0.85f)
-                if (entry.count > 1 && settled) Box(Modifier.align(Alignment.TopEnd)) { CountBadge(entry.count) }
-            }
-        } else {
-            val top = with(density) { stage.statusBar.toDp() } + 6.dp
-            Box(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = top, bottom = 14.dp)) {
-                Box(
-                    Modifier.fillMaxWidth().then(gestures).glassCapsule(
-                        colors, orbX = 40.dp,
-                        from = {
-                            with(density) {
-                                val r = 24.dp.toPx()
-                                val c = Offset(stage.orbX - 10.dp.toPx(), stage.orbY - top.toPx())
-                                Rect(c.x - r, c.y - r, c.x + r, c.y + r)
-                            }
-                        },
-                        wide = { grow.value },
-                        tall = { grow.value },
-                    ),
+            Box(Modifier.size(96.dp, with(density) { stage.restHeight.toDp() }).then(gestures)) {
+                Canvas(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        alpha = rest.value
+                        translationX = drag.value.x
+                        translationY = drag.value.y + hang.press.value * 2.dp.toPx()
+                    },
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // The same orb, sliding from the camera to its seat as the glass opens around it.
-                        val slide = Modifier.graphicsLayer {
-                            val left = 1 - grow.value.coerceAtMost(1f)
-                            translationX = left * (stage.orbX - 50.dp.toPx())
-                            translationY = left * (stage.orbY - top.toPx() - 40.dp.toPx())
-                        }
-                        Orb(banner.contact.aura, 56.dp, slide, banner.contact.symbol, energy = 1f)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                if (entry.count > 1) "${entry.count} messages, just for you" else "Just for you",
-                                Modifier.stagger(1) { content.value },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.core,
-                            )
-                            Text(
-                                banner.text,
-                                Modifier.stagger(2) { content.value },
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = GuardColors.Text,
-                                maxLines = 5,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    translate(left = size.width / 2 - stage.holeX) { drawPrivate(banner.contact.privateStyle, 1f, stage, colors) }
+                }
+                if (entry.count > 1 && settled) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(top = with(density) { stage.statusBar.toDp() }, end = 2.dp)) { CountBadge(entry.count, loose = true) }
                 }
             }
+        } else {
+            HungPlate(stage, colors, false, hang, drag, gestures) { PrivateContent(colors, banner.text, entry.count) }
         }
     }
 }
 
+/** The message and nothing about who sent it: no name, initial or symbol. */
+@Composable
+private fun PrivateContent(colors: CordColors, text: String, count: Int) {
+    val face = 38.dp
+    Box(Modifier.fillMaxWidth().heightIn(min = 78.dp), contentAlignment = Alignment.CenterStart) {
+        Face(colors, null, face, Modifier.align(Alignment.TopStart).offset(x = SocketX - face / 2, y = SocketY - face / 2))
+        Column(Modifier.fillMaxWidth().padding(start = TextStart, end = 14.dp, top = 13.dp, bottom = 14.dp)) {
+            if (count > 1) Time("$count messages")
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = LocalBoard.current.ink,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

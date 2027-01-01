@@ -4,8 +4,30 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:fillType="evenOdd"
-        android:pathData="M12,2L20,5v6c0,5.2 -3.4,9.4 -8,11c-4.6,-1.600 -8,-5.800 -8,-11V5z M12,7.500a4,4 0,1 0,0.010 0z" />
+    <!-- The camera socket with one cord plugged into it, running off the bottom edge. -->
+    <group
+        android:scaleX="0.3"
+        android:scaleY="0.3"
+        android:translateX="-4.20"
+        android:translateY="-5.55">
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6.5"
+            android:strokeLineCap="round"
+            android:pathData="M40.9,54.4A18,18 0,1 1,67.1 54.4" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M50.5,54V43L54,37L57.5,43V54z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M49.5,53H58.5Q62.5,53 62.5,57V70Q62.5,74 58.5,74H49.5Q45.5,74 45.5,70V57Q45.5,53 49.5,53z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M50.5,72H57.5Q59,72 59,73.5V78.5Q59,80 57.5,80H50.5Q49,80 49,78.5V73.5Q49,72 50.5,72z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="10"
+            android:strokeLineCap="butt"
+            android:pathData="M54,78C54,90 68,89 68,101V114" />
+    </group>
 </vector>

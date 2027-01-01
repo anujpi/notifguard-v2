@@ -37,18 +37,18 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.ui.theme.GuardTheme
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
-import com.anuj.notifguard.ui.theme.colors
+import com.anuj.notifguard.ui.theme.cord
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Banners as overlay windows over whatever is on screen.
  *
- * Touches must reach the app underneath everywhere but the capsule, so a person or group banner is
- * one window only as tall as the capsule. Her light show needs far more room, so it gets its own
- * untouchable window, held at the opacity Android 12+ still lets touches through
- * (InputManager.maximumObscuringOpacityForTouch) and removed as soon as it ends; only a small orb
- * window stays behind to be tapped.
+ * Touches must reach the app underneath everywhere but the banner, so a person or group banner is
+ * one window only as tall as its plate and the cord above it. Her animation needs far more room, so
+ * it gets its own untouchable window, held at the opacity Android 12+ still lets touches through
+ * (InputManager.maximumObscuringOpacityForTouch) and removed as soon as it ends; only a small
+ * window stays behind, round what the animation leaves, to be tapped.
  */
 class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private val context = context.applicationContext
@@ -123,7 +123,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             }
             val added = Window(params) {
                 if (!LocalReducedMotion.current) {
-                    PrivateLight(style, stage, banner.contact.aura.colors, onSettled = { settled = true }, onDone = ::removeLight)
+                    PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { settled = true }, onDone = ::removeLight)
                 }
             }.also { light = it }.add()
             if (!added) return false
@@ -131,8 +131,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         val density = context.resources.displayMetrics.density
         val params = params(secure = true).apply {
             width = (96 * density).roundToInt()
-            height = (stage.orbY + 40 * density).roundToInt()
-            x = (stage.orbX - stage.width / 2).roundToInt()
+            height = stage.restHeight.roundToInt()
+            x = (stage.holeX - stage.width / 2).roundToInt()
         }
         return Window(params) {
             entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {

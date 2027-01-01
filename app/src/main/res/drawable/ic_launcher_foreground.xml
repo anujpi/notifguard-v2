@@ -1,43 +1,59 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Soft outer glow -->
+    <!-- The camera socket with one cord plugged into it, running off the bottom edge. -->
     <path
-        android:pathData="M54,54m-33,0a33,33 0,1 0,66 0a33,33 0,1 0,-66 0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="54"
-                android:centerY="54"
-                android:gradientRadius="33"
-                android:startColor="#66FF4D2E"
-                android:endColor="#00FF4D2E" />
-        </aapt:attr>
-    </path>
-    <!-- Core orb, highlight offset up-left -->
+        android:fillColor="#FF86B5A4"
+        android:pathData="M54,42m-21,0a21,21 0,1 0,42 0a21,21 0,1 0,-42 0z" />
     <path
-        android:pathData="M54,54m-17,0a17,17 0,1 0,34 0a17,17 0,1 0,-34 0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:type="radial"
-                android:centerX="50"
-                android:centerY="50"
-                android:gradientRadius="17">
-                <item android:offset="0" android:color="#FFFFF1E0" />
-                <item android:offset="0.5" android:color="#FFFFB27A" />
-                <item android:offset="1" android:color="#FFFF4D2E" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <!-- Crescent guard arc: 270 degrees, opening at top right -->
+        android:fillColor="#FF151817"
+        android:pathData="M54,42m-18,0a18,18 0,1 0,36 0a18,18 0,1 0,-36 0z" />
     <path
-        android:pathData="M79,54A25,25 0 1 1 54,29"
-        android:strokeColor="#FFF5ECE4"
-        android:strokeWidth="2.5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:fillColor="#FF000000"
+        android:pathData="M54,42m-9,0a9,9 0,1 0,18 0a9,9 0,1 0,-18 0z" />
+    <path
+        android:strokeColor="#FFB3742B"
+        android:strokeWidth="10"
+        android:strokeLineCap="butt"
+        android:pathData="M54,78C54,90 68,89 68,101V114" />
+    <path
+        android:strokeColor="#FFFFA63D"
+        android:strokeWidth="7.6"
+        android:strokeLineCap="butt"
+        android:pathData="M53.4,78C53.4,90 67.4,89 67.4,101V114" />
+    <path
+        android:strokeColor="#FFFFD29E"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="butt"
+        android:pathData="M51.8,79C52,91 66,90 66,101V114" />
+    <path
+        android:fillColor="#FFC9CFCC"
+        android:pathData="M50.5,54V43L54,37L57.5,43V54z" />
+    <path
+        android:fillColor="#FF8F9694"
+        android:pathData="M55.2,39.5L57.5,43V54H55.2z" />
+    <path
+        android:fillColor="#FF151817"
+        android:pathData="M50.5,45h7v2.4h-7z" />
+    <path
+        android:fillColor="#FFB3742B"
+        android:pathData="M50.5,72H57.5Q59,72 59,73.5V78.5Q59,80 57.5,80H50.5Q49,80 49,78.5V73.5Q49,72 50.5,72z" />
+    <path
+        android:fillColor="#FFB3742B"
+        android:pathData="M49.5,53H58.5Q62.5,53 62.5,57V70Q62.5,74 58.5,74H49.5Q45.5,74 45.5,70V57Q45.5,53 49.5,53z" />
+    <path
+        android:fillColor="#FFFFA63D"
+        android:pathData="M49.5,53H55.4Q59.4,53 59.4,57V70Q59.4,74 55.4,74H49.5Q45.5,74 45.5,70V57Q45.5,53 49.5,53z" />
+    <path
+        android:fillColor="#FFB3742B"
+        android:pathData="M50,57.5H58Q59,57.5 59,58.5V58.9Q59,59.9 58,59.9H50Q49,59.9 49,58.9V58.5Q49,57.5 50,57.5z" />
+    <path
+        android:fillColor="#FFB3742B"
+        android:pathData="M50,62.5H58Q59,62.5 59,63.5V63.900000000000006Q59,64.9 58,64.9H50Q49,64.9 49,63.900000000000006V63.5Q49,62.5 50,62.5z" />
+    <path
+        android:fillColor="#FFB3742B"
+        android:pathData="M50,67.5H58Q59,67.5 59,68.5V68.9Q59,69.9 58,69.9H50Q49,69.9 49,68.9V68.5Q49,67.5 50,67.5z" />
 </vector>
