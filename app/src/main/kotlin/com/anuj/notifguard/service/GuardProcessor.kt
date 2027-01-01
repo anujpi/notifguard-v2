@@ -30,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The part of the notification shade the processor may touch. */
 interface ShadeControl {
@@ -48,7 +49,7 @@ class GuardProcessor(
     private val pings: PingPlayer,
     private val chats: ChatOpener,
     private val isLocked: () -> Boolean,
-    main: CoroutineScope,
+    private val main: CoroutineScope,
     io: CoroutineScope,
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
     private val clock: () -> Long = System::currentTimeMillis,
@@ -139,7 +140,11 @@ class GuardProcessor(
         val noise = raw.category == "progress" || raw.category == "transport"
         if (settings.debugLogging && !noise) {
             val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
-            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing) }
+            fun log(shown: String) = writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + shown) }
+            val frame = if (decision.showBanner) banners.takeFirstFrame() else null
+            if (frame == null) log("") else main.launch {
+                log(withTimeoutOrNull(FRAME_WAIT_MILLIS) { frame.await() }?.let { ". On screen: $it ms" }.orEmpty())
+            }
         }
     }
 
@@ -276,5 +281,9 @@ class GuardProcessor(
         } else {
             seen(parsed.conversationName ?: parsed.sender?.name, false) { true }
         }
+    }
+
+    private companion object {
+        const val FRAME_WAIT_MILLIS = 2_000L
     }
 }

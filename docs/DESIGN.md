@@ -227,7 +227,7 @@ cord, which goes into a socket on the plate's left.
 - Group: three thin cords in the group's colour that meet at a group `Face`. The group's real name in
   titleLarge, up to 2 lines; then sender in bold and the message. It must be told from a person without reading.
 - App name and count at the right of the name. Text is there on the first frame the plate is.
-- In: the cord drops (120 ms), the plate falls after it and swings once around the camera, 3° at
+- In: the plate is there on the first frame, already hung on its cord; it falls the last 10 dp and swings once around the camera, 3° at
   most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
 - The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge tapers off in the
   first few dp on the plate.

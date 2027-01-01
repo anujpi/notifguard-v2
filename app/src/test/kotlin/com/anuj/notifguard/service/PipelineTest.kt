@@ -417,4 +417,13 @@ class PipelineTest {
         assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms").matches(it) })
         assertTrue(reasons.toString(), "silenced" in reasons)
     }
+
+    @Test
+    fun `the log of a ping says when it was on screen`() {
+        val rig = Rig(RAHUL) { it.copy(debugLogging = true) }
+        rig.firstFrame = CompletableDeferred(42L)
+        rig.post(Fake.dm("Rahul", "hey"))
+        val reason = rig.log().single().reason
+        assertTrue(reason, reason.endsWith("ms. On screen: 42 ms"))
+    }
 }

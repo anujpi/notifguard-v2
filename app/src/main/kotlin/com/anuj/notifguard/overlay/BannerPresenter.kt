@@ -2,6 +2,7 @@ package com.anuj.notifguard.overlay
 
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PrivateReveal
+import kotlinx.coroutines.Deferred
 
 /** What to show at the top of the screen. [onOpen] opens the original chat. */
 sealed interface Banner {
@@ -50,4 +51,7 @@ interface BannerPresenter {
 
     /** Does the slow first-time work of drawing banners for [contacts] before a message needs it. */
     fun warm(contacts: List<Contact>) {}
+
+    /** Milliseconds from [show] until the phone had the picture, or null if the last [show] opened nothing. Asked once per [show]. */
+    fun takeFirstFrame(): Deferred<Long>? = null
 }

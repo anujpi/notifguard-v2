@@ -16,6 +16,7 @@ import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -55,6 +56,7 @@ class Rig(
     val pinged = mutableListOf<String>()
     val opened = mutableListOf<String>()
     var locked = false
+    var firstFrame: Deferred<Long>? = null
 
     init {
         runBlocking {
@@ -71,6 +73,7 @@ class Rig(
         }
 
         override fun dismissAll() = banners.clear()
+        override fun takeFirstFrame() = firstFrame
     }
 
     private val player = object : PingPlayer {

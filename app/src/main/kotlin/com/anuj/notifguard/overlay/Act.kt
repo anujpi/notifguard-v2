@@ -121,7 +121,6 @@ class Act(banner: Banner, internal val full: Boolean, private val reduced: Boole
         launch { hang.enter(reduced, if (style == BannerStyle.SLOTH) 0.8f else 0.2f) }
         if (reduced) return@coroutineScope
         launch {
-            snapshotFlow { hang.plate.value }.first { it > 0f }
             clock.animateTo(length, tween(length.toInt(), easing = LinearEasing))
             clock.snapTo(REST)
         }
@@ -463,7 +462,7 @@ internal fun Dangling(act: Act, stage: Stage, colors: CordColors, onDone: () -> 
     }
     Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = act.hang.fade.value }) {
         val t = act.t
-        if (act.plate == IntSize.Zero || act.hang.plate.value <= 0f || t >= SLOTH_UP) return@Canvas
+        if (act.plate == IntSize.Zero || t >= SLOTH_UP) return@Canvas
         val d = density
         val down = plateShift(act.hang, act)
         val corner = Offset(Edge.toPx() + act.plate.width, plateTop(stage) + act.plate.height)

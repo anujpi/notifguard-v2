@@ -88,13 +88,11 @@ private fun Modifier.swingRoom() = layout { measurable, constraints ->
 /** How a hung plate is moving: the cord drops, the plate follows it and swings once from the camera. */
 internal class Hang(reduced: Boolean) {
     /** How far down from the camera the cord has got. */
-    val cord = Animatable(if (reduced) 1f else 0f)
+    val cord = Animatable(1f)
     /** How far above its place the plate is, in falls. */
     val lift = Animatable(if (reduced) 0f else 1f)
     /** The swing, in parts of [SWING]. */
     val swing = Animatable(0f)
-    /** Nothing of the plate is drawn before this is 1, and then all of it. */
-    val plate = Animatable(if (reduced) 1f else 0f)
     val fade = Animatable(if (reduced) 0f else 1f)
     val press = Animatable(0f)
     /** How many falls take the whole plate past the top of the screen. */
@@ -106,10 +104,7 @@ internal class Hang(reduced: Boolean) {
             fade.animateTo(1f, tween(220))
             return@coroutineScope
         }
-        launch { cord.animateTo(1f, tween(60, easing = easeIn)) }
-        // The cord gets there first; the plate comes already hung on it.
-        delay(60)
-        plate.snapTo(1f)
+        // The plate comes already hung on its cord: nothing is waited for, so the message is there on the first frame.
         launch { lift.animateTo(0f, spring(0.62f, 520f)) }
         delay(60)
         swing.snapTo(sway)
@@ -183,7 +178,6 @@ internal fun HungPlate(
                     val radius = CornerRadius(10 * d)
                     val plate = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius)) }
                     val rim = Stroke(2 * d)
-                    val bare = SolidColor(Color.White)
                     val taper = Brush.verticalGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), startY = -d, endY = Taper.toPx())
                     val cords = Path()
                     val stroke = CordStroke((if (group) 4.6f else 9f) * d)
@@ -204,21 +198,16 @@ internal fun HungPlate(
                         } else {
                             cords.hangingCord(cx, cy, socket.x, socket.y, 0f, reach, d)
                         }
-                        val hung = hang.plate.value > 0f
-                        if (hung) {
-                            props?.run { behind(cx, cy, reach) }
-                            drawPath(plate, board.ground)
-                            drawPath(plate, board.line, style = rim)
-                            clipPath(plate) { drawCordShadow(cords, stroke) }
-                        }
+                        props?.run { behind(cx, cy, reach) }
+                        drawPath(plate, board.ground)
+                        drawPath(plate, board.line, style = rim)
+                        clipPath(plate) { drawCordShadow(cords, stroke) }
                         // One cord over rim and plate alike; only its clear edge, meant for other apps, thins away.
-                        drawPath(cords, if (hung) taper else bare, style = stroke.halo)
-                        if (hung) drawSocket(socket, SocketRadius.toPx(), board.line)
+                        drawPath(cords, taper, style = stroke.halo)
+                        drawSocket(socket, SocketRadius.toPx(), board.line)
                         drawCord(cords, colors, stroke, lift = 0f)
-                        if (hung) {
-                            props?.run { front() }
-                            drawContent()
-                        }
+                        props?.run { front() }
+                        drawContent()
                         if (reach > 0f) {
                             if (stage.camera) drawCircle(Color.Black, stage.holeRadius, Offset(cx, cy)) else drawSocket(Offset(cx, cy), 9 * d, board.line)
                         }

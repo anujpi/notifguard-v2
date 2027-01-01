@@ -45,9 +45,9 @@ private fun DrawScope.byTheCamera(s: Stage, degrees: Float, draw: DrawScope.() -
 
 /** A marble drops out of the camera on its cord, is caught, and swings out. */
 internal fun DrawScope.drawLoneMarble(t: Float, s: Stage, k: CordColors) {
-    if (t <= 40) return drawHole(s)
+    if (t <= 0) return drawHole(s)
     val calm = calm(t, LONE_MARBLE)
-    val long = 46 * spring(t - 40, 0.5f, 110f).let { mix(1f, it, calm) } + 75 * kick(t - 40, 0.3f, 55f) * calm
+    val long = 46 * spring(t, 0.5f, 110f).let { mix(1f, it, calm) } + 75 * kick(t, 0.3f, 55f) * calm
     val angle = 42 * kick(t - 140, 0.13f, 75f) * calm
     val r = mix(4f, 15f, (long / 34).coerceIn(0f, 1f))
     byTheCamera(s, angle) {
@@ -69,9 +69,9 @@ internal fun DrawScope.drawLoneMarble(t: Float, s: Stage, k: CordColors) {
 
 /** A cat comes down sitting in a loop of cord, looks left and right, and settles, pleased. */
 internal fun DrawScope.drawLoneCat(t: Float, s: Stage, k: CordColors) {
-    if (t <= 40) return drawHole(s)
+    if (t <= 0) return drawHole(s)
     val calm = calm(t, LONE_CAT)
-    val down = mix(1f, spring(t - 40, 0.5f, 130f), calm)
+    val down = mix(1f, spring(t, 0.5f, 130f), calm)
     val size = down.coerceIn(0.05f, 1f)
     val angle = 17 * kick(t - 120, 0.12f, 55f) * calm
     byTheCamera(s, angle) {
@@ -104,9 +104,9 @@ internal fun DrawScope.drawLoneCat(t: Float, s: Stage, k: CordColors) {
 
 /** A sloth comes down on a loop of cord, waves once, slowly, is drawn up to the camera and falls asleep there. */
 internal fun DrawScope.drawLoneSloth(t: Float, s: Stage, k: CordColors) {
-    if (t <= 40) return drawHole(s)
+    if (t <= 0) return drawHole(s)
     val calm = calm(t, LONE_SLOTH)
-    val out = spring(t - 40, 0.5f, 100f)
+    val out = spring(t, 0.5f, 100f)
     val long = mix(20f, 74 * out, 1 - smooth(t.span(1_380f, 1_800f)))
     val size = 0.8f * (long / 20).coerceIn(0.05f, 1f)
     val angle = 9 * kick(t - 120, 0.14f, 50f) * calm

@@ -26,7 +26,7 @@ lets a picked person's or group's banner arrive in one of three ways. Design wor
 
 ## How it was tested
 
-- 343 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
+- 349 automated tests, all passing. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
 - Every screen, banner and animation was rendered on the JVM and looked at.
@@ -68,7 +68,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 11. **Next morning** it still works: strangers silent, home screen shows no warning.
 12. Restart the phone, then repeat 1 to 3.
 13. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
-    post it, how long Android took to hand it over, and how long NotifGuard took.
+    post it, how long Android took to hand it over, how long NotifGuard took, and when the banner was on screen.
 
 ## Known limits
 

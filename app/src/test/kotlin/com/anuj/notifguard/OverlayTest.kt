@@ -513,5 +513,11 @@ class OverlayWindowTest {
         presenter.warm(emptyList())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
         assertEquals(0, views().size)
+        // Somebody new with another animation is not covered by that.
+        presenter.warm(listOf(Contact(5, "P5", bannerStyle = BannerStyle.CAT)))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        assertEquals(0f, views().single().second.alpha)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+        assertEquals(0, views().size)
     }
 }
