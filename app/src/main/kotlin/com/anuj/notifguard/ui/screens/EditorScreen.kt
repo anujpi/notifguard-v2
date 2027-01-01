@@ -1,5 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import com.anuj.notifguard.ui.components.SymbolMark
 import com.anuj.notifguard.ui.components.symbolPath
 import androidx.activity.compose.BackHandler
@@ -872,6 +875,7 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
     var value by remember(visible) { mutableStateOf("") }
     var more by remember(visible) { mutableStateOf(false) }
     var query by remember(visible) { mutableStateOf("") }
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     Sheet(visible, "Type it in", onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Side)) {
             Text("App", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
@@ -903,9 +907,15 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                 Modifier.padding(vertical = 12.dp),
                 keyboard = if (type == HandleType.PHONE) KeyboardType.Phone else KeyboardType.Text,
             )
+            if (type == HandleType.PHONE) {
+                Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
+            }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
             val valid = clean.isNotEmpty() && (type != HandleType.PHONE || clean.count(Char::isDigit) >= 7)
-            PlateButton("Add", Modifier.fillMaxWidth(), enabled = valid) { onAdd(Handle(app, type, clean)) }
+            PlateButton("Add", Modifier.fillMaxWidth(), enabled = valid) {
+                if (type == HandleType.PHONE && !graph.access.status().contacts) askContacts.launch(Manifest.permission.READ_CONTACTS)
+                onAdd(Handle(app, type, clean))
+            }
         }
     }
 }

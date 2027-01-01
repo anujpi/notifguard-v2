@@ -74,6 +74,8 @@ class PeopleScreenshotTest {
         compose.shot("editor-7-linked")
         compose.tap("Type it in", scroll = true)
         compose.shot("sheet-3-manual")
+        compose.tap("Number")
+        compose.shot("sheet-4-number")
     }
 
     @Test fun editorPrivate() {

@@ -45,6 +45,7 @@ import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.Routes
@@ -95,10 +96,11 @@ fun rememberAccess(graph: AppGraph): AccessStatus {
     return status
 }
 
-private fun warningFor(status: AccessStatus): Pair<String, String>? = when {
+private fun warningFor(status: AccessStatus, byNumber: Boolean = false): Pair<String, String>? = when {
     !status.notificationAccess -> "The guard can't work" to "Notification access is off, so nothing is held back."
     !status.listenerConnected -> "The guard stopped" to "Android cut it off. Turn notification access off and on again."
     !status.overlay -> "Banners can't show" to "Draw over other apps is off."
+    byNumber && !status.contacts -> "Numbers can't be matched" to "Someone is linked by phone number, and Contacts access is off."
     else -> null
 }
 
@@ -158,7 +160,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.copy(guardOn = on) } } },
             onFix = { go(Routes.SETUP) },
         )
-        if (status.guards) warningFor(status)?.let { (title, detail) ->
+        if (status.guards) warningFor(status, contacts.any { it.linkedByNumber })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
         people.forEach { c ->
