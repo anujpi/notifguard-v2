@@ -114,7 +114,8 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
         }
     }
     val people = contacts.filter { it.tier == Tier.PICKED }.sortedBy { it.id }
-    val all = discreet(stored.orEmpty(), contacts)
+    val all = remember(stored, contacts) { discreet(stored.orEmpty(), contacts) }
+    val quietCount = remember(quiet, contacts) { discreet(quiet, contacts).size }
     val usual = remember(all) { usualApps(all) }
     // One person needs no filter.
     val chosen = people.takeIf { it.size > 1 }?.firstOrNull { it.id == filter }
@@ -157,7 +158,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                             style = MaterialTheme.typography.headlineLarge,
                             color = LocalBoard.current.ink,
                         )
-                        QuietLink(discreet(quiet, contacts).size, Modifier.alignByBaseline()) { go(Routes.QUIET) }
+                        QuietLink(quietCount, Modifier.alignByBaseline()) { go(Routes.QUIET) }
                     }
                     if (people.size > 1 && all.isNotEmpty()) LazyRow(
                         // Clipped at the text edge, so filters never slide across the cords.

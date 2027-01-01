@@ -1,9 +1,11 @@
 package com.anuj.notifguard.ui.screens
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.os.PersistableBundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -200,8 +202,10 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar(back) {
             if (entry != null) PlateButton(if (copied) "Copied" else "Copy JSON", Modifier.padding(end = TextReach)) {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("notification", RawJson.encode(entry.raw, entry.reason)))
+                val clip = ClipData.newPlainText("notification", RawJson.encode(entry.raw, entry.reason))
+                // Other people's words: kept out of the clipboard's preview and the keyboard's suggestions.
+                clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                 copied = true
             }
         }

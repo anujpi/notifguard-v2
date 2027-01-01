@@ -9,10 +9,12 @@ import com.anuj.notifguard.core.Sample
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 enum class Box { INBOX, QUIET, VAULT }
@@ -71,14 +73,26 @@ data class Seen(
     val decision: Decision,
 )
 
+/** How much of one contact's is unread, and when the newest of it came. */
+data class Unread(val contactId: Long, val count: Int, val newest: Long)
+
+private val NEVER_LOCKED: StateFlow<Boolean> = MutableStateFlow(false)
+
 /** The only door between the UI/service and storage. */
 interface GuardRepository {
     val contacts: StateFlow<List<Contact>>
     val settings: StateFlow<GuardSettings>
 
+    /**
+     * True while what is saved can't be read, because the phone hasn't given the key. [contacts] is empty then
+     * and says nothing about who anyone is, so nothing may be held back on the strength of it.
+     */
+    val locked: StateFlow<Boolean> get() = NEVER_LOCKED
+
     /** Waits until contacts and settings are loaded from disk. */
     suspend fun awaitReady()
 
+    /** The contact's id, or 0 when nothing could be saved. */
     suspend fun saveContact(contact: Contact): Long
     suspend fun deleteContact(id: Long)
     suspend fun updateSettings(change: (GuardSettings) -> GuardSettings)
@@ -86,6 +100,13 @@ interface GuardRepository {
     /** Newest first. VAULT rows are decrypted on read. */
     fun messages(box: Box): Flow<List<StoredMessage>>
     fun unreadCount(box: Box): Flow<Int>
+
+    /** For whoever only counts: nothing has to be read to answer it. */
+    fun unreadByContact(box: Box): Flow<List<Unread>> = messages(box).map { all ->
+        all.filter { !it.read }.groupBy { it.contactId }.mapNotNull { (contactId, theirs) ->
+            contactId?.let { Unread(it, theirs.size, theirs.maxOf { message -> message.time }) }
+        }.sortedBy { it.contactId }
+    }.distinctUntilChanged()
     suspend fun addMessages(messages: List<StoredMessage>)
     /** [packageName] narrows it to one app. */
     suspend fun markRead(box: Box, contactId: Long? = null, packageName: String? = null)

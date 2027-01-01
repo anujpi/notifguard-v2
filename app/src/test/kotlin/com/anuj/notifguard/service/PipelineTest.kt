@@ -9,6 +9,8 @@ import com.anuj.notifguard.COLLEGE
 import com.anuj.notifguard.Fake
 import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
+import com.anuj.notifguard.WatchedCrypto
+import kotlinx.coroutines.withTimeout
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.core.Contact
@@ -778,5 +780,28 @@ class PipelineTest {
         val awake = Rig(RAHUL.copy(nightFrom = (hour + 2) % 24, nightTo = (hour + 4) % 24))
         awake.post(Fake.dm("Rahul", "awake?"))
         assertEquals(listOf("Rahul"), awake.pinged)
+    }
+
+    @Test
+    fun `while what is saved can't be read nothing is taken, and once it can everything is judged`() {
+        val crypto = WatchedCrypto()
+        // With the Quiet box on, where a stranger's is taken out of the shade.
+        Rig(PRIYA, RAHUL, crypto = crypto) { it.copy(othersMode = OthersMode.TUCK_AWAY) }.repository.close()
+        crypto.withheld = true
+        val rig = Rig(crypto = crypto)
+        assertTrue(rig.repository.locked.value)
+        val private = Fake.dm("Priya", "window seat")
+        val stranger = Fake.dm("Neha", "hello", time = 5001)
+        assertFalse(rig.post(private))
+        assertFalse(rig.post(stranger))
+        assertFalse(rig.post(Fake.dm("Rahul", "coming?", time = 5002)))
+        assertTrue(rig.banners.isEmpty() && rig.pinged.isEmpty())
+
+        crypto.withheld = false
+        runBlocking { withTimeout(15_000) { rig.repository.locked.first { !it } } }
+        assertTrue(rig.post(private, replay = true))
+        assertTrue(rig.post(stranger, replay = true))
+        assertEquals(listOf("window seat"), rig.box(Box.VAULT).map { it.text })
+        assertEquals(listOf("hello"), rig.box(Box.QUIET).map { it.text })
     }
 }

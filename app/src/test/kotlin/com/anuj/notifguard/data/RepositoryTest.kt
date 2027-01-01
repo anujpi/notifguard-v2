@@ -5,6 +5,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.anuj.notifguard.FakeCrypto
 import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
+import com.anuj.notifguard.WatchedCrypto
+import com.anuj.notifguard.core.Tier
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withTimeout
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.RawNotification
 import kotlinx.coroutines.CoroutineScope
@@ -118,5 +123,100 @@ class RepositoryTest {
         repository.addMessages(listOf(message(1, Box.VAULT), message(2, Box.VAULT).copy(contactId = 2)))
         repository.clear(Box.VAULT, 1)
         assertEquals(listOf(2L), repository.messages(Box.VAULT).first().map { it.contactId })
+    }
+
+    @Test
+    fun `a key that is held back locks the store, and nothing is lost or crashes`() = runBlocking {
+        val crypto = WatchedCrypto(key)
+        open(crypto).apply {
+            saveContact(RAHUL)
+            addMessages(listOf(message(1, Box.INBOX)))
+            close()
+        }
+        crypto.withheld = true
+        val repository = open(crypto)
+        assertTrue(repository.locked.value)
+        assertTrue(repository.contacts.value.isEmpty())
+        assertEquals(0L, repository.saveContact(PRIYA))
+        val seen = MutableStateFlow<List<StoredMessage>?>(null)
+        val reading = launch(Dispatchers.Default) { repository.messages(Box.INBOX).collect { seen.value = it } }
+        assertTrue(withTimeout(5_000) { seen.first { it != null } }!!.isEmpty())
+
+        crypto.withheld = false
+        withTimeout(15_000) { repository.locked.first { !it } }
+        assertEquals(listOf(RAHUL.name), repository.contacts.value.map { it.name })
+        // With nothing new in the table.
+        assertEquals("m1", withTimeout(5_000) { seen.first { !it.isNullOrEmpty() } }!!.single().text)
+        reading.cancelAndJoin()
+    }
+
+    @Test
+    fun `one new message decrypts one row`() = runBlocking {
+        val crypto = WatchedCrypto(key)
+        val repository = open(crypto)
+        repository.addMessages((1..50).map { message(it, Box.INBOX) })
+        val seen = MutableStateFlow(0)
+        val reading = launch(Dispatchers.Default) { repository.messages(Box.INBOX).collect { seen.value = it.size } }
+        withTimeout(5_000) { seen.first { it == 50 } }
+        crypto.opened.set(0)
+        repository.addMessages(listOf(message(51, Box.INBOX)))
+        withTimeout(5_000) { seen.first { it == 51 } }
+        assertEquals(1, crypto.opened.get())
+        // A second reader of the same box opens nothing.
+        assertEquals(51, repository.messages(Box.INBOX).first().size)
+        assertEquals(1, crypto.opened.get())
+        reading.cancelAndJoin()
+    }
+
+    @Test
+    fun `nothing decrypted is kept once nobody reads the box`() = runBlocking {
+        val crypto = WatchedCrypto(key)
+        val repository = open(crypto)
+        repository.addMessages((1..5).map { message(it, Box.VAULT) })
+        repository.messages(Box.VAULT).first()
+        crypto.opened.set(0)
+        repository.messages(Box.VAULT).first()
+        assertEquals(5, crypto.opened.get())
+    }
+
+    @Test
+    fun `what is moved to the vault leaves the inbox that is being read`() = runBlocking {
+        val repository = open()
+        repository.addMessages(listOf(message(1, Box.INBOX).copy(contactId = null, senderName = "Priya"), message(2, Box.INBOX).copy(contactId = null)))
+        val seen = MutableStateFlow<List<String>>(emptyList())
+        val reading = launch(Dispatchers.Default) { repository.messages(Box.INBOX).collect { all -> seen.value = all.map { it.text } } }
+        withTimeout(5_000) { seen.first { it.size == 2 } }
+        repository.saveContact(PRIYA)
+        withTimeout(5_000) { seen.first { it == listOf("m2") } }
+        assertEquals(listOf("m1"), repository.messages(Box.VAULT).first().map { it.text })
+        reading.cancelAndJoin()
+    }
+
+    @Test
+    fun `unread is counted by contact without opening anything`() = runBlocking {
+        val crypto = WatchedCrypto(key)
+        val repository = open(crypto)
+        repository.addMessages(
+            listOf(
+                message(1, Box.VAULT), message(2, Box.VAULT), message(3, Box.VAULT).copy(contactId = 2),
+                message(4, Box.VAULT).copy(read = true), message(5, Box.INBOX), message(6, Box.VAULT).copy(contactId = null),
+            ),
+        )
+        crypto.opened.set(0)
+        assertEquals(listOf(Unread(1, 2, 2), Unread(2, 1, 3)), repository.unreadByContact(Box.VAULT).first())
+        assertEquals(0, crypto.opened.get())
+    }
+
+    @Test
+    fun `making someone private deletes the shared copies of the debug log`() = runBlocking {
+        val repository = open()
+        val id = repository.saveContact(PRIYA.copy(tier = Tier.PICKED))
+        val shared = File(context.cacheDir, "debug/notifguard-samples.json")
+        shared.parentFile!!.mkdirs()
+        shared.writeText("[]")
+        repository.saveContact(PRIYA.copy(id = id, tier = Tier.PICKED, symbol = "🌙"))
+        assertTrue(shared.exists())
+        repository.saveContact(PRIYA.copy(id = id))
+        assertTrue(!shared.exists())
     }
 }
