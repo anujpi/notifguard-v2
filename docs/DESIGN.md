@@ -226,7 +226,7 @@ picture; each whole plate is one radio button. Above text scale 1.15, or under 3
 down a lane at their left into the side of the socket. It never crosses words.
 The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
-**Allowed apps**: the allowed ones first under their own heading with a tick, then everything else. Each row: real icon at 36 dp, name, ring. The line on top counts them.
+**App by app**: every app has its own wire, from its icon to one of three sockets: Sound, Shade or Quiet (the Quiet box). Chats, SMS and email come first, then the ones he moved, then the rest. Tapping a chat app's name shows who is kept there and lets him keep more, from that app's recent chats. SMS and email start in the shade whatever everyone else does.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 
 ## 6. Banners
@@ -314,7 +314,7 @@ a comma, or put it elsewhere.
 | The thing that drops down | a banner at the top of the screen | plate |
 | A cord's end | symbol, letter | plug, loop |
 | Making a link | Link a recent chat, Type it in | Link from recent, Add by hand |
-| Apps that still ring | Allowed apps (on the row and as the page title) | may still ping, still allowed |
+| Apps that still ring | App by app (on the row and as the page title) | may still ping, still allowed |
 | Everyone else, choice 1 | Leave in the shade | Keep silently |
 | Everyone else, choice 2 | Move to the Quiet box | Tuck away |
 | Opening a private message | Animation only, Tap to read, Show the message (the plate is there on the first frame; Marble, Cat and Sloth play on it, the others only swing in, and Settings says so. The editor's "Play it at the top" plays the chosen animation anyway) | Tap to peek |

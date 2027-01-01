@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Tier
@@ -46,6 +47,8 @@ fun LinkSheet(
     contacts: List<Contact>,
     onClose: () -> Unit,
     onType: () -> Unit,
+    /** Only this app's chats. */
+    from: String? = null,
     onLink: (List<SeenSender>) -> Unit,
 ) {
     val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(emptyList())
@@ -55,7 +58,7 @@ fun LinkSheet(
     val picked = draft.tier == Tier.PICKED
     // A person with nothing linked yet may turn out to be a group. With chats linked, changing would strand them.
     val both = picked && !group && draft.handles.isEmpty()
-    val fitting = seen.filter { it.isGroup == group || both }
+    val fitting = seen.filter { (it.isGroup == group || both) && (from == null || AppNames.samePackage(it.packageName, from)) }
     fun named(sender: SeenSender) = sender.displayName.contains(query.trim(), ignoreCase = true)
     val shown = fitting.filter(::named)
     val hiddenGroup = picked && !group && !both && query.isNotBlank() && seen.any { it.isGroup && named(it) }

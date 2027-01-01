@@ -130,6 +130,10 @@ data class Contact(
 )
 
 @Serializable enum class OthersMode { SILENCE, TUCK_AWAY }
+
+/** Where what one app shows goes, from whoever wasn't picked. */
+enum class AppWay { SOUND, SHADE, QUIET }
+
 @Serializable enum class PrivateReveal { ANIMATION_ONLY, TAP_TO_PEEK, SHOW_MESSAGE }
 
 @Serializable
@@ -137,6 +141,8 @@ data class GuardSettings(
     val guardOn: Boolean = true,
     val othersMode: OthersMode = OthersMode.SILENCE,
     val allowedPackages: Set<String> = emptySet(),
+    /** Apps he gave a place of their own. The rest follow [othersMode], but for SMS and email: see [way]. */
+    val appModes: Map<String, OthersMode> = emptyMap(),
     val allowReminders: Boolean = true,
     val bannersOn: Boolean = true,
     /** Skip our banner when the app's own popup is already showing. */
@@ -148,4 +154,23 @@ data class GuardSettings(
     val privateOnLock: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
-)
+) {
+    fun way(packageName: String): AppWay = when {
+        packageName in allowedPackages -> AppWay.SOUND
+        mode(packageName) == OthersMode.TUCK_AWAY -> AppWay.QUIET
+        else -> AppWay.SHADE
+    }
+
+    private fun mode(packageName: String): OthersMode = appModes[packageName] ?: when (packageName) {
+        in AppNames.sms, in AppNames.mail -> OthersMode.SILENCE
+        else -> othersMode
+    }
+
+    fun with(packageName: String, way: AppWay): GuardSettings = when (way) {
+        AppWay.SOUND -> copy(allowedPackages = allowedPackages + packageName)
+        else -> copy(
+            allowedPackages = allowedPackages - packageName,
+            appModes = appModes + (packageName to if (way == AppWay.QUIET) OthersMode.TUCK_AWAY else OthersMode.SILENCE),
+        )
+    }
+}

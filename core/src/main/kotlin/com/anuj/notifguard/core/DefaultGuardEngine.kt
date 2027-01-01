@@ -132,8 +132,7 @@ class DefaultGuardEngine(
             return when {
                 private != null && removable && !holdsOthers -> decision("private-summary", Shade.CANCEL)
                 private != null -> decision("summary-kept")
-                settings.guardOn && settings.othersMode == OthersMode.TUCK_AWAY && removable && !pickedNamed &&
-                    raw.packageName !in settings.allowedPackages && !hasChildren(raw, active) ->
+                settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && !pickedNamed && !hasChildren(raw, active) ->
                     decision("summary-tucked", Shade.CANCEL)
                 else -> decision("summary")
             }
@@ -203,7 +202,7 @@ class DefaultGuardEngine(
 
         if (!settings.guardOn) return decision("guard-off", contact = null)
 
-        if (settings.othersMode == OthersMode.TUCK_AWAY && removable && !(raw.isGroupSummary && hasChildren(raw, active))) {
+        if (settings.way(raw.packageName) == AppWay.QUIET && removable && !(raw.isGroupSummary && hasChildren(raw, active))) {
             return decision(
                 "tucked", Shade.CANCEL, store = StoreIn.QUIET, contact = null,
                 new = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw))),

@@ -264,6 +264,35 @@ class DefaultGuardEngineTest {
     }
 
     @Test
+    fun `one app goes to the box while the rest stay, and who was picked there still comes through`() {
+        val insta = on.with(Samples.IG, AppWay.QUIET)
+        val stranger = Samples.app(Samples.IG, "someone_else", "hi", "msg")
+        assertEquals(Shade.CANCEL, decide(stranger, insta).shade)
+        assertEquals(Shade.KEEP, decide(Samples.app(), insta).shade)
+        assertEquals(Shade.KEEP, decide(Samples.waDm(name = "Aman", jid = null), insta).shade)
+        val picked = decide(Samples.waDm(), on.with(Samples.WA, AppWay.QUIET))
+        assertEquals(Shade.KEEP, picked.shade)
+        assertEquals("Rahul", picked.contact?.name)
+    }
+
+    @Test
+    fun `SMS and email stay in the shade when everything else goes to the box, unless moved`() {
+        for (app in listOf(AppNames.SAMSUNG_MESSAGES, AppNames.GOOGLE_MESSAGES, AppNames.GMAIL, "com.samsung.android.email.provider")) {
+            keptQuietly(decide(Samples.app(app, "Bank", "Your code is 1", "msg"), tuck), StoreIn.QUIET)
+            assertEquals(Shade.CANCEL, decide(Samples.app(app, "Bank", "Your code is 2", "msg"), tuck.with(app, AppWay.QUIET)).shade)
+        }
+        assertEquals(Shade.KEEP, decide(Samples.app(), tuck.with("com.bank.app", AppWay.SHADE)).shade)
+    }
+
+    @Test
+    fun `an app is in one place at a time`() {
+        val sound = tuck.with("a", AppWay.QUIET).with("a", AppWay.SOUND)
+        assertEquals(AppWay.SOUND, sound.way("a"))
+        assertEquals(AppWay.SHADE, sound.with("a", AppWay.SHADE).way("a"))
+        assertEquals(AppWay.QUIET, sound.way("b"))
+    }
+
+    @Test
     fun `guard off changes nothing for others`() {
         val d = decide(Samples.waDm(name = "Aman", jid = null), off.copy(othersMode = OthersMode.TUCK_AWAY))
         keptQuietly(d)

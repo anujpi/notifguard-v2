@@ -196,14 +196,19 @@ class HomeScreenshotTest {
         compose.tap("Leave in the shade")
         scrollTo("Debug log")
         compose.shot("settings-2-bottom")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-3-apps")
-        compose.tap("PhonePe")
+        compose.tapLabel("PhonePe: Sound")
+        compose.tapLabel("Instagram: Quiet")
         compose.tap("WhatsApp")
         // Back and in again: the allowed ones are sorted to the top when the page opens.
         compose.tapLabel("Back")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-6-apps-allowed")
+        compose.tap("Instagram")
+        compose.shot("settings-9-app-open")
+        compose.tap("From the recent chats in Instagram")
+        compose.shot("settings-10-app-keep")
     }
 
     @Test fun debug() {
@@ -221,7 +226,7 @@ class HomeScreenshotTest {
         compose.shot("settings-4-large")
         compose.tap("Move to the Quiet box", scroll = true)
         compose.shot("settings-8-large-quiet-box")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         compose.shot("settings-5-apps-large")
     }
 

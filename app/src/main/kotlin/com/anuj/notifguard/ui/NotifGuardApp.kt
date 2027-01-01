@@ -128,6 +128,9 @@ object Routes {
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
+
+    /** A new person, starting from the recent chats of one app. */
+    fun editorFrom(app: String) = "editor/0@$app"
     fun entry(id: Long) = "debug/$id"
 }
 
@@ -245,9 +248,9 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.INBOX) { InboxScreen(graph, nav::navigate) }
             screen(Routes.QUIET) { QuietScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
-            screen(Routes.APPS) { AppsScreen(graph, back) }
+            screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
-            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.toLongOrNull() ?: 0, preview, back) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.substringBefore('@')?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
         }

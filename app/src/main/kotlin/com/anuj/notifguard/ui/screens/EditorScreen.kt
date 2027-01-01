@@ -189,12 +189,12 @@ fun firstGrapheme(text: String): String? {
 }
 
 @Composable
-fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePreview, back: () -> Unit, deleted: () -> Unit) {
+fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePreview, back: () -> Unit, from: String? = null, deleted: () -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val original = remember(id) { contacts.firstOrNull { it.id == id } ?: Contact(name = "", aura = nextAura(contacts)) }
     var draft by rememberSaveable(id, stateSaver = contactSaver) { mutableStateOf(original) }
     val form: @Composable () -> Unit = {
-        Form(graph, contacts, original, draft, { draft = it }, preview, back, deleted)
+        Form(graph, contacts, original, draft, { draft = it }, preview, back, from, deleted)
     }
     if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
 }
@@ -217,11 +217,18 @@ private fun Form(
     change: (Contact) -> Unit,
     preview: PrivatePreview,
     back: () -> Unit,
+    from: String?,
     deleted: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var panel by remember { mutableStateOf(Panel.NONE) }
+    // Asked for from one app: its chats at once, the first time only.
+    var asked by rememberSaveable { mutableStateOf(from != null) }
+    LaunchedEffect(Unit) {
+        if (asked) panel = Panel.LINK
+        asked = false
+    }
     var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
     val private = draft.tier == Tier.PRIVATE
@@ -406,7 +413,7 @@ private fun Form(
             }
         }
 
-        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }, { panel = Panel.MANUAL }) { senders ->
+        LinkSheet(graph, panel == Panel.LINK, draft, contacts, { panel = Panel.NONE }, { panel = Panel.MANUAL }, from) { senders ->
             val handles = (draft.handles + senders.flatMap { it.handles }).distinct()
             // Ticking a group makes this a group; the sheet only offers one where that leaves nothing behind.
             val kind = if (senders.any { it.isGroup }) ContactKind.GROUP else draft.kind

@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -20,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import com.anuj.notifguard.core.AppWay
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.ui.NotifGuardApp
@@ -163,14 +166,17 @@ class HomeBehaviourTest {
         compose.launch(graph)
         compose.tapLabel("Settings tab")
         compose.tap("Move to the Quiet box")
-        compose.tap("Allowed apps", scroll = true)
-        compose.tap("PhonePe")
-        assertEquals(setOf("com.phonepe.app"), graph.repository.settings.value.allowedPackages)
-        compose.onNodeWithText("PhonePe").assertIsOn()
-        compose.tap("PhonePe")
-        compose.onNodeWithText("PhonePe").assertIsOff()
-        assertTrue(graph.repository.settings.value.allowedPackages.isEmpty())
-        compose.tap("PhonePe")
+        compose.tap("App by app", scroll = true)
+        val settings = { graph.repository.settings.value }
+        compose.tapLabel("PhonePe: Sound")
+        assertEquals(AppWay.SOUND, settings().way("com.phonepe.app"))
+        compose.onNodeWithContentDescription("PhonePe: Sound").assertIsSelected()
+        compose.tapLabel("PhonePe: Shade")
+        assertEquals(AppWay.SHADE, settings().way("com.phonepe.app"))
+        compose.onNodeWithContentDescription("PhonePe: Sound").assertIsNotSelected()
+        // Email stays, and the rest went along with everyone else.
+        compose.onNodeWithContentDescription("Gmail: Shade").assertIsSelected()
+        compose.onNodeWithContentDescription("Instagram: Quiet").assertIsSelected()
         assertEquals("TUCK_AWAY", graph.repository.settings.value.othersMode.name)
     }
 
@@ -216,20 +222,43 @@ class HomeBehaviourTest {
         compose.onNodeWithText("Open App info").assertIsDisplayed()
     }
 
-    @Test fun `a switched app stays put until the search changes`() {
+    @Test fun `a moved app stays put until the search changes`() {
         val graph = Demo.graph()
-        graph.repository.settings.value = graph.repository.settings.value.copy(allowedPackages = setOf("com.ubercab"))
         compose.launch(graph)
         compose.tapLabel("Settings tab")
-        compose.tap("Allowed apps", scroll = true)
+        compose.tap("App by app", scroll = true)
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
-        assertTrue(top("Uber") < top("Everything else"))
-        val before = top("WhatsApp")
-        compose.tap("WhatsApp")
-        assertEquals(before, top("WhatsApp"), 0.5f)
-        compose.onNodeWithContentDescription("Search apps").performTextInput("a")
+        val before = top("PhonePe")
+        compose.tapLabel("PhonePe: Quiet")
+        assertEquals(before, top("PhonePe"), 0.5f)
+        compose.onNodeWithContentDescription("Search apps").performTextInput("p")
         compose.waitForIdle()
-        assertTrue(top("WhatsApp") < top("Everything else"))
+        assertTrue(top("PhonePe") > top("Moved by you"))
+        compose.onNodeWithText("Every other app").assertDoesNotExist()
+    }
+
+    @Test fun `an app shows who is kept there, and never the private one`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Settings tab")
+        compose.tap("App by app", scroll = true)
+        compose.onNodeWithText("Keeps Rahul +2").assertIsDisplayed()
+        compose.tap("WhatsApp")
+        compose.onNodeWithText("College Gang").assertExists()
+        assertNoSecret()
+    }
+
+    @Test fun `keeping someone starts from that app's chats`() {
+        compose.launch(Demo.graph())
+        compose.tapLabel("Settings tab")
+        compose.tap("App by app", scroll = true)
+        compose.tap("Instagram")
+        compose.tap("From the recent chats in Instagram")
+        compose.onNodeWithText("ishita.draws").assertExists()
+        compose.onNodeWithText("Hostel B Wing").assertDoesNotExist()
+        compose.tap("ishita.draws")
+        compose.tap("Link 1 chat")
+        compose.onNodeWithText("Recent chats").assertDoesNotExist()
+        compose.onNodeWithText("Save").assertExists()
     }
 
     @Test fun `setup names the open step that matters most`() {

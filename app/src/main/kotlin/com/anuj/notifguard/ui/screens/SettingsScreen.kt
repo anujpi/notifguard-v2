@@ -57,9 +57,8 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         )
         Section("Everyone else")
         Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp))
-        val allowed = settings.allowedPackages.size
         Spacer(Modifier.height(20.dp))
-        LinkRow("Allowed apps", "For banking or delivery", value = if (allowed == 0) "None" else "$allowed") { go(Routes.APPS) }
+        LinkRow("App by app", "Each app has a wire of its own") { go(Routes.APPS) }
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }

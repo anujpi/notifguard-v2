@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import com.anuj.notifguard.core.AppWay
 import com.anuj.notifguard.core.OthersMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -126,17 +127,19 @@ class WiresTest {
         assertTrue(board().top < b.top)
     }
 
-    @Test fun `an allowed app is pulled out`() {
-        graph.repository.settings.value = graph.repository.settings.value.copy(allowedPackages = setOf("com.whatsapp"))
+    @Test fun `an app's plug is pulled into another socket`() {
         compose.launch(graph)
         compose.tapLabel("Settings tab")
-        compose.tap("Allowed apps", scroll = true)
-        val row = compose.onNodeWithText("WhatsApp").fetchSemanticsNode().boundsInRoot
-        val from = Offset(row.right - 30 * compose.density.density, row.center.y)
-        pull(from, 20 to 0)
-        assertEquals(setOf("com.whatsapp"), graph.repository.settings.value.allowedPackages)
-        pull(from, 29 to 0, 20 to 0)
-        assertEquals(emptySet<String>(), graph.repository.settings.value.allowedPackages)
+        compose.tap("App by app", scroll = true)
+        fun way() = graph.repository.settings.value.way("com.instagram.android")
+        val from = compose.onNodeWithContentDescription("Instagram: Shade").fetchSemanticsNode().boundsInRoot.center
+        pull(from, 12 to 0)
+        assertEquals(AppWay.SHADE, way())
+        pull(from, 65 to 0)
+        assertEquals(AppWay.QUIET, way())
+        assertEquals("only that one", AppWay.SHADE, graph.repository.settings.value.way("com.whatsapp"))
+        pull(from + Offset(48 * compose.density.density, 0f), -130 to 0)
+        assertEquals(AppWay.SOUND, way())
     }
 
     @Test fun pictures() {

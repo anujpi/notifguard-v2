@@ -38,6 +38,13 @@ object AppNames {
     val whatsApp = setOf(WHATSAPP, WHATSAPP_BUSINESS)
     val phone = setOf(SAMSUNG_DIALER, SAMSUNG_INCALL, GOOGLE_DIALER, TELECOM, TRUECALLER)
 
+    /** SMS and email hold codes, bills and college mail: they stay in the shade unless he moves them himself. */
+    val sms = setOf(SAMSUNG_MESSAGES, GOOGLE_MESSAGES, "com.android.mms", "com.android.messaging")
+    val mail = setOf(
+        GMAIL, "com.samsung.android.email.provider", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail",
+        "ch.protonmail.android", "com.zoho.mail", "com.fsck.k9", "net.thunderbird.android", "me.bluemail.mail",
+    )
+
     /** Apps whose plain title/text notifications can be read as a conversation. */
     val chat = whatsApp + setOf(
         INSTAGRAM, SAMSUNG_MESSAGES, GOOGLE_MESSAGES, TELEGRAM, SNAPCHAT, MESSENGER, DISCORD,

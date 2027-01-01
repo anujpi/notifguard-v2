@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.17 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.18 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -40,6 +40,10 @@ drawn.
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
 
+1.1.18: every app has a wire of its own, in Settings, App by app: to its sound, the shade or the Quiet box. Whoever is picked still comes
+through from an app in the Quiet box, and can be added from that app's row. SMS and email stay in the shade when everyone else is moved
+to the Quiet box, unless they are moved themselves.
+
 1.1.17: the cords can be pulled by hand. On Home, pulling somebody's plug out switches them off and pushing it in switches them on. In
 Settings the plug for everyone else is pulled from one socket to the other, and allowed apps are pulled out at the edge. Sideways or
 after a long press on Home, so that scrolling still works there; the same is offered as an action to screen readers.
@@ -54,11 +58,11 @@ after a long press on Home, so that scrolling still works there; the same is off
   animation at the top (Plug in, Wind, Draw, Marble, Cat or Sloth), messages in a vault behind fingerprint or PIN. With more than
   one, the vault opens on a list. Home only ever says "Private", never who or how many.
 - Everyone else: silent, left in the shade or moved to the Quiet box.
-- Setup guide, inbox, settings, allowed apps, quick settings tile, debug log with export.
+- Setup guide, inbox, settings, a wire for each app, quick settings tile, debug log with export.
 
 ## How it was tested
 
-- 461 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 466 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
