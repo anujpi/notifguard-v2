@@ -107,14 +107,14 @@ class HomeBehaviourTest {
         compose.onNodeWithText("Allow contacts").assertExists()
     }
 
-    @Test fun `notifications are asked for only when someone is private and the count is on`() {
+    @Test fun `notifications are asked for only when someone is private and something may show`() {
         val graph = Demo.graph()
         graph.access.current = AccessStatus(true, true, true, true, notifications = false)
         compose.launch(graph)
-        compose.onNodeWithText("No count in the shade").assertIsDisplayed()
-        graph.repository.settings.value = graph.repository.settings.value.copy(privateInShade = false)
+        compose.onNodeWithText("Private messages can't show").assertIsDisplayed()
+        graph.repository.settings.value = graph.repository.settings.value.copy(privateInShade = false, privateOnLock = false)
         compose.waitForIdle()
-        compose.onNodeWithText("No count in the shade").assertDoesNotExist()
+        compose.onNodeWithText("Private messages can't show").assertDoesNotExist()
         graph.repository.settings.value = graph.repository.settings.value.copy(privateInShade = true)
         compose.waitForIdle()
         compose.tap("Fix")

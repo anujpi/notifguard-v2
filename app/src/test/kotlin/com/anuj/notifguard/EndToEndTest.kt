@@ -153,9 +153,16 @@ class EndToEndTest {
         post(Fake.dm("Priya", "good night"))
         until("hidden") { service.activeNotifications.isEmpty() }
         assertTrue(overlays().isEmpty())
+        // The lock screen says that something came, and nothing that could say from whom.
+        fun seen() = notes().filter { it.visibility == android.app.Notification.VISIBILITY_PUBLIC }
+        val note = seen().single()
+        assertEquals("Private message", note.extras.getString("android.title"))
+        val everything = note.extras.keySet().joinToString { k -> "${note.extras.get(k)}" } + note.tickerText
+        assertTrue(everything, listOf("Priya", "good night", "WhatsApp").none { it in everything })
         keyguard.setKeyguardLocked(false)
         app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
         until("animation") { overlays().size == 2 }
+        assertTrue(seen().isEmpty())
     }
 }
 

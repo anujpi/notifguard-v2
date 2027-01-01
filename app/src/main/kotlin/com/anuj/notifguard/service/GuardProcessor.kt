@@ -75,6 +75,7 @@ class GuardProcessor(
     private val reading: CoroutineContext = EmptyCoroutineContext,
     /** When to look whether something private has really gone, in milliseconds after one another. */
     private val looks: List<Long> = listOf(300, 1_000, 3_000),
+    private val lockNote: LockNote? = null,
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -84,6 +85,8 @@ class GuardProcessor(
     private var ready = false
     /** By contact, in the order they first wrote. */
     private val missed = LinkedHashMap<Long, Missed>()
+    /** Whether the lock screen took the last note, or null when none was tried. */
+    private var noted: Boolean? = null
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     init {
@@ -139,6 +142,7 @@ class GuardProcessor(
     fun unlocked() {
         val waited = missed.values.toList()
         missed.clear()
+        lockNote?.clear()
         waited.forEach { m ->
             val contact = repository.contacts.value.firstOrNull { it.id == m.contactId && it.tier == Tier.PRIVATE }
             if (contact != null) showPrivate(contact, m.text, m.count, m.packageName, m.open)
@@ -177,7 +181,13 @@ class GuardProcessor(
         val decision = engine.decide(raw, contacts, settings, active, replay)
 
         if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
+        noted = null
         announce(decision)
+        val onLock = when (noted) {
+            true -> ". The lock screen says so"
+            false -> ". The lock screen can't say so: notifications are off"
+            null -> ""
+        }
         val announced = clock()
         store(decision)
         remember(decision)
@@ -198,7 +208,7 @@ class GuardProcessor(
         val unseen = when {
             !decision.showBanner || frame != null -> ""
             !banners.canDraw -> ". No banner: Show over other apps is off"
-            isLocked() -> ". No banner: the phone was locked"
+            isLocked() -> ". No banner: the phone was locked$onLock"
             else -> ". No banner of its own: another was up"
         }
         if (!hiding && frame == null) return log(unseen)
@@ -276,6 +286,7 @@ class GuardProcessor(
             if (locked) {
                 val before = missed[contact.id]?.count ?: 0
                 missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
+                if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
             } else {
                 showPrivate(contact, message.text, count, raw.packageName, open)
             }

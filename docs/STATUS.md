@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.1.13 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.1.14 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -30,6 +30,9 @@ seen (Android 15 and up), or why it was cut short or refused. Also: repeated Wha
 1.1.13: the rest of a code review. WhatsApp's "N messages" line no longer hides a quick second message, and when its count goes down with a
 private person still the newest, the vault says there may be another. A banner that came without words gets them once they arrive.
 
+1.1.14: while the phone is locked, the lock screen says "Private message" and how many, without a name, letter, words or app. It goes
+when the phone is unlocked, and the animation plays then (Settings, "Show on the lock screen").
+
 ## What works
 
 - Pick people and groups. Only they ping, each with their own sound, vibration and colour.
@@ -44,7 +47,7 @@ private person still the newest, the vault says there may be another. A banner t
 
 ## How it was tested
 
-- 450 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 451 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.

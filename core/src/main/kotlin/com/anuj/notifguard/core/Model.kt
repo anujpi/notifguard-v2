@@ -144,6 +144,8 @@ data class GuardSettings(
     val privateReveal: PrivateReveal = PrivateReveal.TAP_TO_PEEK,
     /** Leave a first letter and a count in the shade for unread private messages. */
     val privateInShade: Boolean = true,
+    /** Say on the lock screen that a private message came, not from whom. */
+    val privateOnLock: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
 )

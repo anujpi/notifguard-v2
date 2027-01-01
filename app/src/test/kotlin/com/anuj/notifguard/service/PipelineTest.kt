@@ -414,6 +414,35 @@ class PipelineTest {
     }
 
     @Test
+    fun `while locked the lock screen counts private messages and nobody else's`() {
+        val rig = Rig(PRIYA, RAHUL) { it.copy(debugLogging = true) }
+        rig.locked = true
+        rig.post(Fake.dm("Rahul", "hey"))
+        assertNull(rig.onLock)
+        rig.post(Fake.dm("Priya", "one", time = 6_000))
+        rig.post(Fake.dm("Priya", "two", time = 7_000))
+        assertEquals(2, rig.onLock)
+        assertEquals("and it buzzes", 2, rig.pinged.count { it == PRIYA.name })
+        assertTrue(rig.log().count { "The lock screen says so" in it.reason } == 2)
+        rig.locked = false
+        rig.processor.unlocked()
+        assertNull(rig.onLock)
+        assertEquals(1, rig.banners.size)
+        // In use, the banner is enough.
+        rig.post(Fake.dm("Priya", "three", time = 8_000))
+        assertNull(rig.onLock)
+
+        rig.locked = true
+        rig.notesAllowed = false
+        rig.post(Fake.dm("Priya", "four", time = 9_000))
+        assertTrue(rig.log().any { "notifications are off" in it.reason })
+        rig.notesAllowed = true
+        runBlocking { rig.repository.updateSettings { it.copy(privateOnLock = false) } }
+        rig.post(Fake.dm("Priya", "five", time = 10_000))
+        assertNull(rig.onLock)
+    }
+
+    @Test
     fun `the log of a ping says where the time went`() {
         val rig = Rig(RAHUL) { it.copy(debugLogging = true) }
         rig.post(Fake.dm("Rahul", "hey"))

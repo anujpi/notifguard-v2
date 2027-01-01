@@ -289,7 +289,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     val byNumber = contacts.any { it.linkedByNumber }
     val numbers = status.contacts || !byNumber
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
-    val counts = settings.privateInShade && contacts.any { it.enabled && it.tier == Tier.PRIVATE }
+    val counts = (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE }
     val ready = listening && status.overlay && status.unrestrictedBattery && numbers
     var refused by rememberSaveable { mutableStateOf(false) }
     var tried by rememberSaveable { mutableStateOf(false) }
@@ -327,7 +327,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         if (counts) add(
             StepSpec("Notifications", status.notifications, optional = true) { next ->
-                Note("For the first letter and count left in the shade after a private message. Never a sound.")
+                Note("So the lock screen can say that a private message came, and the shade can keep a count. Never a name.")
                 PlateButton("Allow notifications", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
                     // Once refused, Android asks no more; its own page still works.
                     if (Build.VERSION.SDK_INT >= 33 && !quiet) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)

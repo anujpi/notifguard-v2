@@ -181,8 +181,8 @@ Rahul, a picked person, writes in WhatsApp.
 9. **The inbox**, if open, updates itself. It watches the query's `Flow`; nobody tells it to reload.
 
 If it was **the private person**, step 7 says cancel, vibrate, animate, store in the vault, and the
-shade is cleared before anything else happens. If the phone is locked, there is only the vibration,
-and the animation plays after unlock. If it was **a stranger**, the message goes to the quiet box
+shade is cleared before anything else happens. If the phone is locked, there is the vibration and a note
+on the lock screen that says "Private message" and not from whom (`LockNote`), and the animation plays after unlock. If it was **a stranger**, the message goes to the quiet box
 and nothing makes a sound.
 
 ## 8. How each goal was reached

@@ -85,6 +85,9 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         ToggleRow("Keep a count in the shade", "First letter and how many, no words", settings.privateInShade) { on ->
             update { it.copy(privateInShade = on) }
         }
+        ToggleRow("Show on the lock screen", "That a private message came, not from whom", settings.privateOnLock) { on ->
+            update { it.copy(privateOnLock = on) }
+        }
 
         Section("This app")
         LinkRow("Run setup again", "Access, battery and other apps") { go(Routes.SETUP) }
