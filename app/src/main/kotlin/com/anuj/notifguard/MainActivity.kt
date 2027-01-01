@@ -9,6 +9,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.fragment.app.FragmentActivity
 import com.anuj.notifguard.overlay.PrivateAnimationPreview
+import com.anuj.notifguard.service.PrivateNotes
 import com.anuj.notifguard.ui.BiometricVaultLock
 import com.anuj.notifguard.ui.GraphOwner
 import com.anuj.notifguard.ui.NotifGuardApp
@@ -25,6 +26,11 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         asked(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        PrivateNotes.allowedAgain.value++
     }
 
     private fun asked(intent: Intent) {

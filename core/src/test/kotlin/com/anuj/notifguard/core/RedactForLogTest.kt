@@ -52,6 +52,15 @@ class RedactForLogTest {
     }
 
     @Test
+    fun `her newest words in a normal group are masked wherever android repeats them`() {
+        val raw = Samples.waGroup(group = "Trek").copy(
+            messages = listOf(Samples.msg("Aman", "hello", 1), Samples.msg("Priya", "secret", 2)),
+            text = "secret", bigText = "secret", textLines = listOf("secret"),
+        )
+        assertClean(engine.redactForLog(raw, everyone), "secret")
+    }
+
+    @Test
     fun `private group with groups too is fully masked`() {
         val raw = Samples.waGroup(group = "Trek", sender = "Priya", text = "secret")
         assertClean(engine.redactForLog(raw, listOf(her.copy(includeGroups = true))), "secret")

@@ -48,9 +48,10 @@ class FakeRepository : GuardRepository {
         stored.map { all -> all.filter { it.box == box }.sortedByDescending { it.time } }
     override fun unreadCount(box: Box): Flow<Int> = stored.map { all -> all.count { it.box == box && !it.read } }
     override suspend fun addMessages(messages: List<StoredMessage>) = stored.update { it + messages }
-    override suspend fun markRead(box: Box, contactId: Long?) = stored.update { all ->
-        all.map { if (it.box == box && (contactId == null || it.contactId == contactId)) it.copy(read = true) else it }
+    override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = stored.update { all ->
+        all.map { if (it.box == box && (contactId == null || it.contactId == contactId) && (packageName == null || it.packageName == packageName)) it.copy(read = true) else it }
     }
+    override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) = Unit
     override suspend fun clear(box: Box, contactId: Long?) =
         stored.update { all -> all.filter { it.box != box || (contactId != null && it.contactId != contactId) } }
     override fun seenSenders(): Flow<List<SeenSender>> = seen.asStateFlow()

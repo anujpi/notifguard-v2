@@ -12,6 +12,7 @@ import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.WORDLESS
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -193,7 +194,10 @@ class RoomGuardRepository(
         }
     }
 
-    override suspend fun markRead(box: Box, contactId: Long?) = dao.markRead(box.name, contactId)
+    override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = dao.markRead(box.name, contactId, packageName)
+
+    override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) =
+        dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text == WORDLESS }.map { it.id })
 
     override suspend fun clear(box: Box, contactId: Long?) = dao.clear(box.name, contactId)
 

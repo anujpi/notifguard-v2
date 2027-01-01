@@ -51,6 +51,11 @@ class DefaultIdentityMatcher : IdentityMatcher {
             val private = people.filter { it.tier == Tier.PRIVATE }
             best(private, parsed.raw.packageName, group(parsed), inGroup = false)?.let { return it }
         }
+        // The app posts a group's unread messages again with each new one, so hers are still there when somebody else wrote last.
+        val hidden = people.filter { it.tier == Tier.PRIVATE && it.includeGroups }
+        if (hidden.isNotEmpty()) parsed.raw.messages.mapNotNull { it.sender }.distinct().forEach { sender ->
+            best(hidden, parsed.raw.packageName, Identity(null, listOf(sender), emptyList()), inGroup = true)?.let { return it }
+        }
         val inside = best(people, parsed.raw.packageName, speaker(parsed), inGroup = true)
         if (inside != null && inside.contact.tier == Tier.PRIVATE && inside.contact.includeGroups) return inside
         return best(enabled.filter { it.kind == ContactKind.GROUP }, parsed.raw.packageName, group(parsed), inGroup = false)

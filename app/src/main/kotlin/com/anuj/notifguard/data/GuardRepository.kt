@@ -57,7 +57,11 @@ interface GuardRepository {
     fun messages(box: Box): Flow<List<StoredMessage>>
     fun unreadCount(box: Box): Flow<Int>
     suspend fun addMessages(messages: List<StoredMessage>)
-    suspend fun markRead(box: Box, contactId: Long? = null)
+    /** [packageName] narrows it to one app. */
+    suspend fun markRead(box: Box, contactId: Long? = null, packageName: String? = null)
+
+    /** Takes out the line kept for a message whose words have come after all, if that was since [from]. */
+    suspend fun dropWordless(contactId: Long, packageName: String, from: Long)
     /** Everything in [box], or only what came from [contactId]. */
     suspend fun clear(box: Box, contactId: Long? = null)
 

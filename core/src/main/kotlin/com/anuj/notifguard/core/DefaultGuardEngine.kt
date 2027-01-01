@@ -1,15 +1,20 @@
 package com.anuj.notifguard.core
 
+/** What is kept when WhatsApp only says that someone wrote. */
+const val WORDLESS = "New message. WhatsApp didn't say what."
+
 class DefaultGuardEngine(
     private val parser: NotificationParser = DefaultNotificationParser(),
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
     private val deduper: MessageDeduper = MessageDeduper(),
 ) : GuardEngine {
 
-    /** WhatsApp's one line for all unread chats: how many messages it last told of, and when, by app. */
-    private val told = HashMap<String, Pair<Int, Long>>()
-    /** When each contact was last announced, and whether by such a line. */
-    private val announced = HashMap<Long, Pair<Long, Boolean>>()
+    private class Told(val count: Int, val at: Long, val who: Any?)
+    private class Announced(val at: Long, val byLine: Boolean, var twin: Boolean = false)
+
+    /** WhatsApp's one line for all unread chats, as last posted, by app. */
+    private val told = HashMap<String, Told>()
+    private val announced = HashMap<Long, Announced>()
 
     /**
      * With several chats unread, WhatsApp may post nothing but "7 messages from 4 chats", which still says whose the
@@ -20,25 +25,30 @@ class DefaultGuardEngine(
         val person = raw.people.distinct().singleOrNull()
         if (person == null && (raw.shortcutId == null || raw.people.isNotEmpty())) return null
         val group = raw.shortcutId.orEmpty().endsWith("@g.us")
-        val message = ParsedMessage("New message. WhatsApp didn't say what.", raw.postTime, person)
+        val message = ParsedMessage(WORDLESS, raw.postTime, person)
         return ParsedNotification(raw, if (group) ConversationKind.GROUP else ConversationKind.DIRECT, person?.name.takeIf { !group }, person, listOf(message))
     }
 
     private fun count(raw: RawNotification) = lineCount.find(raw.text.orEmpty().trim())?.groupValues?.get(1)?.toIntOrNull()
 
-    /** The line is posted again when a chat is read elsewhere; only a growing count is a new message. */
+    /** The line is posted again when a chat is read elsewhere, so only more messages are surely a new one. */
     private fun grew(raw: RawNotification): Boolean {
         val now = count(raw) ?: return false
-        val before = told.put(raw.packageName, now to raw.postTime) ?: return true
-        // Fewer after a while: he has read them all since and it started again.
-        return now > before.first || now < before.first && raw.postTime - before.second > AFRESH
+        val who = raw.people.singleOrNull()?.let { it.uri ?: it.key ?: it.name } ?: raw.shortcutId
+        val before = told.put(raw.packageName, Told(now, raw.postTime, who)) ?: return true
+        // As many or fewer after a while, or as many from someone else: he read them since and it started again.
+        return now > before.count || raw.postTime - before.at > AFRESH || now == before.count && who != before.who
     }
 
     /** False when the same message was just announced from its other notification, the chat's own or the line. */
     private fun firstToTell(contact: Contact, raw: RawNotification, byLine: Boolean): Boolean {
         val last = announced[contact.id]
-        if (last != null && last.second != byLine && raw.postTime - last.first < REPOST_WINDOW) return false
-        announced[contact.id] = raw.postTime to byLine
+        if (last != null && last.byLine != byLine && !last.twin && raw.postTime - last.at < REPOST_WINDOW) {
+            // Each has one twin. Another one is another message.
+            last.twin = true
+            return false
+        }
+        announced[contact.id] = Announced(raw.postTime, byLine)
         return true
     }
 
@@ -73,8 +83,11 @@ class DefaultGuardEngine(
         val newest = if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) newest(raw) else null
         val grew = newest != null && grew(raw)
         val whose = newest?.let { matcher.match(it, contacts) }
-        if (newest != null && (whose != null || private != null)) {
-            val contact = if (whose?.contact?.tier == Tier.PRIVATE) whose.contact else private ?: whose!!.contact
+        // Writing in a group isn't writing to him, unless their groups count too.
+        val named = private?.takeIf { newest?.kind != ConversationKind.GROUP || it.includeGroups }
+        if (newest != null && whose == null && named == null && private != null) return decision("summary", contact = null)
+        if (newest != null && (whose != null || named != null)) {
+            val contact = if (whose?.contact?.tier == Tier.PRIVATE) whose.contact else named ?: whose!!.contact
             val hide = contact.tier == Tier.PRIVATE
             val muted = whose?.inGroup == true && !contact.includeGroups
             val fresh = grew && (hide || !muted) && firstToTell(contact, raw, byLine = true)
@@ -106,11 +119,19 @@ class DefaultGuardEngine(
         }
 
         val isChat = parsed.kind != ConversationKind.OTHER
-        val new = if (isChat) unseen(parsed) else emptyList()
+        // A private one is gone from the shade, so the same words again a while later must not be lost.
+        val new = if (isChat) unseen(parsed, repeat = if (private != null) SOON else REPEAT_WINDOW) else emptyList()
 
         if (private != null) {
-            val fresh = if (isChat) new else unseen(parsed, listOfNotNull(plain(raw)))
-            val announce = isChat && fresh.isNotEmpty() && !replay && firstToTell(private, raw, byLine = false)
+            // It goes from the shade, so it has to be kept, even when the app sent no words.
+            val wordless = parsed.kind != ConversationKind.MISSED_CALL && raw.messages.isEmpty() && parsed.messages.isEmpty()
+            val fresh = when {
+                !isChat -> unseen(parsed, listOfNotNull(plain(raw)))
+                wordless -> unseen(parsed, listOf(ParsedMessage("New message", raw.postTime, parsed.sender)), SOON)
+                else -> new
+            }
+            val hers = match?.inGroup != true || raw.messages.isEmpty() || fresh.any { wrote(private, it, parsed) }
+            val announce = isChat && fresh.isNotEmpty() && hers && !replay && firstToTell(private, raw, byLine = false)
             return decision(
                 reason = when (parsed.kind) {
                     ConversationKind.DIRECT -> "private-direct"
@@ -183,15 +204,21 @@ class DefaultGuardEngine(
         val parsed = parser.parse(raw)
         val private = contacts.filter { it.enabled && it.tier == Tier.PRIVATE }
         val mentions = private.map { PrivateMentions(it, raw.packageName) }
-        val whole = parsed.kind != ConversationKind.BUNDLE_SUMMARY &&
-            (matcher.match(parsed, contacts)?.contact?.tier == Tier.PRIVATE || mentioned(parsed, contacts) != null)
+        val line = if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) newest(raw) else null
+        val seen = line ?: parsed
+        val whole = matcher.match(seen, contacts)?.contact?.tier == Tier.PRIVATE ||
+            (line != null || parsed.kind != ConversationKind.BUNDLE_SUMMARY) && mentioned(parsed, contacts) != null
+        val ids = private.flatMap { c -> c.handles.map { it.value } }.toSet()
+        fun isHer(person: RawPerson) = person.key in ids || person.uri in ids || mentions.any { it.inText(person.name) || it.hasNumber(person) }
+        // Under whatever name the app shows for them.
+        val shown = (raw.people + raw.messages.mapNotNull { it.sender }).filter(::isHer).mapNotNull { it.name }.filter { it.length > 1 }
         return when {
-            whole -> Redactor(mentions.flatMap { it.needles } + identifiers(parsed)).all(raw)
+            whole -> Redactor(mentions.flatMap { it.needles } + identifiers(seen)).all(raw)
             mentions.isEmpty() -> raw
-            else -> Redactor(mentions.flatMap { it.needles }).partial(
+            else -> Redactor(mentions.flatMap { it.needles } + shown).partial(
                 raw,
                 summary = parsed.kind == ConversationKind.BUNDLE_SUMMARY,
-                isHer = { person -> mentions.any { it.inText(person.name) || it.hasNumber(person) } },
+                isHer = ::isHer,
                 namesHer = { value -> mentions.any { it.inText(value) } },
             )
         }
@@ -227,12 +254,18 @@ class DefaultGuardEngine(
             matcher.match(parsed, contacts)?.contact?.tier != Tier.PRIVATE && mentioned(parsed, contacts) == null
         }
 
+    private fun wrote(contact: Contact, message: ParsedMessage, parsed: ParsedNotification): Boolean {
+        val own = parsed.raw.messages.filter { it.sender == message.sender }
+        return matcher.match(parsed.copy(raw = parsed.raw.copy(messages = own), sender = message.sender), listOf(contact)) != null
+    }
+
     private fun plain(raw: RawNotification): ParsedMessage? =
         (raw.bigText ?: raw.text ?: raw.title)?.let { ParsedMessage(it, raw.postTime, null) }
 
     private fun unseen(
         parsed: ParsedNotification,
         messages: List<ParsedMessage> = parsed.messages,
+        repeat: Long = REPEAT_WINDOW,
     ): List<ParsedMessage> {
         val raw = parsed.raw
         val conversation = "${raw.packageName}|" +
@@ -240,7 +273,7 @@ class DefaultGuardEngine(
         return messages.filter {
             // Without MessagingStyle the only clock is the post time, which every repost changes.
             if (raw.messages.isEmpty()) {
-                val window = if (raw.onlyAlertOnce) REPEAT_WINDOW else REPOST_WINDOW
+                val window = if (raw.onlyAlertOnce) repeat else REPOST_WINDOW
                 return@filter deduper.isNew("$conversation|${it.text}", raw.postTime, window)
             }
             val newTime = deduper.isNew("$conversation|${it.sender?.name}|${it.time}")
@@ -253,6 +286,7 @@ class DefaultGuardEngine(
     private companion object {
         val lineCount = Regex("^(\\d+) (?:new )?messages?(?: from \\d+ chats)?$", RegexOption.IGNORE_CASE)
         const val AFRESH = 60_000L
+        const val SOON = 60_000L
         val reminderCategories = setOf("alarm", "reminder", "event")
         const val REPEAT_WINDOW = 10 * 60 * 1000L
         /** Apps re-post the same content within moments, e.g. once the contact photo loads. */

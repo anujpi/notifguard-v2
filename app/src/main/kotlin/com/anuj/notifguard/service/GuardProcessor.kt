@@ -20,6 +20,7 @@ import com.anuj.notifguard.core.Shade
 import com.anuj.notifguard.core.StoreIn
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
+import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.linkedByNumber
 import com.anuj.notifguard.core.withPhones
@@ -125,7 +126,9 @@ class GuardProcessor(
         // Every private message is itself a removal, so this runs just as its animation starts: not on the main thread.
         main.launch {
             runCatching { withContext(reading) { engine.leakingSummaries(known(shade.active(), contacts, phonesOf), contacts) } }
-                .getOrNull()?.forEach(shade::cancel)
+                .getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
+            // Somebody else's chat may have joined meanwhile, and would go along.
+            engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
         }
     }
 
@@ -281,8 +284,8 @@ class GuardProcessor(
         val reveal = repository.settings.value.privateReveal
         banners.show(Banner.Private(contact, text, count, reveal) {
             chats.open(key, packageName)
-            // He is reading them in the chat now.
-            writes.trySend { repository.markRead(Box.VAULT, contact.id) }
+            // He is reading that app's messages in the chat now.
+            writes.trySend { repository.markRead(Box.VAULT, contact.id, packageName) }
         })
     }
 
@@ -297,15 +300,16 @@ class GuardProcessor(
         }
     }
 
-    /** A banner sits in plain view, so in someone else's group the private person goes unnamed. */
+    /** In someone else's group the private person goes unnamed, in a banner and in the boxes that anyone may open. */
     private fun discreetName(name: String, sender: RawPerson?): String {
         val key = TextCleaner.key(name)
         val phones = (sender?.phones.orEmpty() + name).mapNotNull(TextCleaner::phone)
+        val ids = setOfNotNull(sender?.key, sender?.uri)
         val private = repository.contacts.value.any { contact ->
             contact.enabled && contact.tier == Tier.PRIVATE &&
-                (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
+                (contact.handles.any { it.value in ids } || (contact.handles.map { it.value.removePrefix("@") } + contact.name).any {
                     TextCleaner.key(it) == key || TextCleaner.phone(it)?.let { own -> own in phones } == true
-                }
+                })
         }
         return if (private) "Someone" else name
     }
@@ -327,14 +331,23 @@ class GuardProcessor(
                 contactId = decision.contact?.id,
                 packageName = raw.packageName,
                 groupName = group,
-                senderName = senderName(decision, it),
+                senderName = senderName(decision, it).let { name ->
+                    if (group != null && box != Box.VAULT) discreetName(name, it.sender ?: parsed.sender) else name
+                },
                 text = it.text,
                 time = if (it.time > 0) it.time else raw.postTime,
                 read = false,
                 notificationKey = raw.key,
             )
         }
-        writes.trySend { repository.addMessages(messages) }
+        val contact = decision.contact?.id
+        writes.trySend {
+            // The line for all chats came first, without words; these are them.
+            if (contact != null && decision.newMessages.none { it.text == WORDLESS }) {
+                repository.dropWordless(contact, raw.packageName, raw.postTime - TWIN_MILLIS)
+            }
+            repository.addMessages(messages)
+        }
     }
 
     /** Records who can be linked to a contact with a tap. The repository drops private people. */
@@ -360,7 +373,7 @@ class GuardProcessor(
                 ?: TextCleaner.jidPhone(person?.key)
                 ?: person?.uri?.takeIf { it.startsWith("tel:") }?.let(TextCleaner::phone)
             seen(parsed.conversationName, true) { it == raw.shortcutId || TextCleaner.key(it) == group }
-            seen(person?.name, false) { it in mine || TextCleaner.key(it) == spoken || it == phone }
+            if (discreetName("", person).isEmpty()) seen(person?.name, false) { it in mine || TextCleaner.key(it) == spoken || it == phone }
         } else {
             seen(parsed.conversationName ?: parsed.sender?.name, false) { true }
         }
@@ -368,6 +381,8 @@ class GuardProcessor(
 
     private companion object {
         const val LOOKUP_MILLIS = 1_500L
+        /** How long a chat's own notification may trail WhatsApp's line for all chats. */
+        const val TWIN_MILLIS = 3_000L
         const val FRAME_WAIT_MILLIS = 2_000L
     }
 }
