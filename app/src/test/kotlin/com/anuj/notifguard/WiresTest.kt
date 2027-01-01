@@ -1,6 +1,10 @@
 package com.anuj.notifguard
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.TouchInjectionScope
@@ -13,6 +17,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.AppWay
+import com.anuj.notifguard.ui.components.LocalCamera
+import com.anuj.notifguard.ui.components.patch
+import com.anuj.notifguard.ui.components.patchSocket
+import com.anuj.notifguard.ui.theme.cord
 import com.anuj.notifguard.core.OthersMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,7 +62,9 @@ class WiresTest {
         compose.launch(graph)
         val at = socket()
         val before = graph.repository.contacts.value
+        compose.onNodeWithText("Pull a plug out to switch someone off.").assertExists()
         pull(at, 30 to 0, -60 to 70)
+        compose.onNodeWithText("Pull a plug out to switch someone off.").assertDoesNotExist()
         assertFalse(rahul())
         assertEquals("nobody else", before.filter { it.name != "Rahul" }, graph.repository.contacts.value.filter { it.name != "Rahul" })
         compose.onNodeWithText("Switched off").assertIsDisplayed()
@@ -140,6 +150,29 @@ class WiresTest {
         assertEquals("only that one", AppWay.SHADE, graph.repository.settings.value.way("com.whatsapp"))
         pull(from + Offset(48 * compose.density.density, 0f), -130 to 0)
         assertEquals(AppWay.SOUND, way())
+    }
+
+    @Test fun `a light runs down the cord of whoever just wrote`() {
+        val pulse = com.anuj.notifguard.ui.components.Pulse()
+        val cords = listOf(com.anuj.notifguard.core.Aura.EMBER, com.anuj.notifguard.core.Aura.OCEAN)
+        compose.mainClock.autoAdvance = false
+        compose.show {
+            val patch = com.anuj.notifguard.ui.components.rememberPatch(
+                androidx.compose.runtime.remember { cords.mapIndexed { i, a -> com.anuj.notifguard.ui.components.PatchCord(i + 1L, a.cord, group = i == 0) } },
+            )
+            androidx.compose.runtime.LaunchedEffect(Unit) { pulse.send(2) }
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF0F5240))
+                    .patch(patch, LocalCamera.current, androidx.compose.ui.graphics.Color.White, false, pulse = pulse),
+            ) {
+                for (i in 1L..2L) androidx.compose.foundation.layout.Spacer(Modifier.height(280.dp).patchSocket(patch, i))
+            }
+        }
+        compose.mainClock.advanceTimeBy(200)
+        compose.shot("wires-6-light")
+        compose.mainClock.advanceTimeBy(800)
+        compose.mainClock.autoAdvance = true
+        compose.shot("wires-7-light-gone")
     }
 
     @Test fun pictures() {

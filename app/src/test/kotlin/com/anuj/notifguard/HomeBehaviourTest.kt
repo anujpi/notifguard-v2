@@ -168,15 +168,17 @@ class HomeBehaviourTest {
         compose.tap("Move to the Quiet box")
         compose.tap("App by app", scroll = true)
         val settings = { graph.repository.settings.value }
+        compose.scrollToLabel("PhonePe: Sound")
         compose.tapLabel("PhonePe: Sound")
         assertEquals(AppWay.SOUND, settings().way("com.phonepe.app"))
         compose.onNodeWithContentDescription("PhonePe: Sound").assertIsSelected()
         compose.tapLabel("PhonePe: Shade")
         assertEquals(AppWay.SHADE, settings().way("com.phonepe.app"))
         compose.onNodeWithContentDescription("PhonePe: Sound").assertIsNotSelected()
+        compose.scrollToLabel("Gmail: Shade")
         // Email stays, and the rest went along with everyone else.
         compose.onNodeWithContentDescription("Gmail: Shade").assertIsSelected()
-        compose.onNodeWithContentDescription("Instagram: Quiet").assertIsSelected()
+        compose.onNodeWithContentDescription("Instagram: Quiet box").assertIsSelected()
         assertEquals("TUCK_AWAY", graph.repository.settings.value.othersMode.name)
     }
 
@@ -228,9 +230,12 @@ class HomeBehaviourTest {
         compose.tapLabel("Settings tab")
         compose.tap("App by app", scroll = true)
         fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().positionInRoot.y
-        val before = top("PhonePe")
-        compose.tapLabel("PhonePe: Quiet")
-        assertEquals(before, top("PhonePe"), 0.5f)
+        compose.scrollToLabel("Uber: Sound")
+        fun socket() = compose.onNodeWithContentDescription("PhonePe: Sound").fetchSemanticsNode().positionInRoot.y
+        val before = socket()
+        compose.tapLabel("PhonePe: Quiet box")
+        assertEquals(before, socket(), 0.5f)
+        compose.scrollToLabel("Search apps")
         compose.onNodeWithContentDescription("Search apps").performTextInput("p")
         compose.waitForIdle()
         assertTrue(top("PhonePe") > top("Moved by you"))
@@ -241,10 +246,28 @@ class HomeBehaviourTest {
         compose.launch(Demo.graph())
         compose.tapLabel("Settings tab")
         compose.tap("App by app", scroll = true)
-        compose.onNodeWithText("Keeps Rahul +2").assertIsDisplayed()
+        compose.onNodeWithText("3 can reach you").assertIsDisplayed()
         compose.tap("WhatsApp")
         compose.onNodeWithText("College Gang").assertExists()
         assertNoSecret()
+    }
+
+    @Test fun `an app can go back to everyone else, and is not pinned by being put where it was`() {
+        val graph = Demo.graph()
+        compose.launch(graph)
+        compose.tapLabel("Settings tab")
+        compose.tap("App by app", scroll = true)
+        val settings = { graph.repository.settings.value }
+        compose.tapLabel("Instagram: Quiet box")
+        assertTrue(settings().moved("com.instagram.android"))
+        compose.tap("Instagram")
+        compose.tap("Put it back")
+        assertFalse(settings().moved("com.instagram.android"))
+        compose.onNodeWithText("Put it back").assertDoesNotExist()
+        compose.tapLabel("Everyone else: Quiet box")
+        assertEquals("TUCK_AWAY", settings().othersMode.name)
+        compose.onNodeWithContentDescription("Instagram: Quiet box").assertIsSelected()
+        compose.onNodeWithContentDescription("Gmail: Shade").assertIsSelected()
     }
 
     @Test fun `keeping someone starts from that app's chats`() {

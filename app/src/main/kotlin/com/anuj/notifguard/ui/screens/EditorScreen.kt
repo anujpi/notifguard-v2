@@ -6,6 +6,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
 import android.Manifest
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
+import com.anuj.notifguard.ui.components.rememberGrip
+import com.anuj.notifguard.ui.components.pluggable
+import com.anuj.notifguard.ui.components.Grip
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.foundation.layout.offset
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import com.anuj.notifguard.ui.components.SymbolMark
@@ -261,7 +271,11 @@ private fun Form(
                 // Without the bar the page itself has to stop above the navigation bar.
                 val clear = if (bar) Modifier else Modifier.navigationBarsPadding()
                 Column(Modifier.fillMaxSize().then(clear).dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll)) {
-                    Header(draft) { change(draft.copy(name = it)) }
+                    // A new person has nothing to switch off yet, as with the switch at the bottom.
+                    Header(
+                        draft,
+                        onPlug = if (original.id == 0L) null else { on -> change(draft.copy(enabled = on)) },
+                    ) { change(draft.copy(name = it)) }
 
                     Column(Modifier.padding(horizontal = Side)) {
                         Segmented(
@@ -618,16 +632,23 @@ private const val PLUG_UNIT = 1.2f
 private val SocketFromRight = 128.dp
 private val SocketRadius = 28.dp
 
+/** Where the plug hangs when it is out. Over a long name it hangs higher, clear of the words. */
+private val HangsBeside = DpOffset(36.dp, 30.dp)
+private val HangsAbove = DpOffset(36.dp, 8.dp)
+
 /**
  * Who this is: the name, and their cord from the camera to a plug beside it. A name too long to sit
- * beside the plug gets the full width underneath it instead.
+ * beside the plug gets the full width underneath it instead. Pulling the plug switches them off.
+ *
+ * @param onPlug null where there is nothing to switch, and the plug stays put
  */
 @Composable
-private fun Header(contact: Contact, onName: (String) -> Unit) {
+private fun Header(contact: Contact, onPlug: ((Boolean) -> Unit)?, onName: (String) -> Unit) {
     val type = MaterialTheme.typography
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + BarHeight
+    val grip = rememberGrip()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val shown = contact.name
         val beside = maxWidth - SocketFromRight - SocketRadius - 12.dp - Side
@@ -643,8 +664,8 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
         }
         val stacked = besideStyle == null
         val socketY = top + if (stacked) 44.dp else 48.dp
-        HeaderCord(contact.aura, socketY, Modifier.matchParentSize())
-        Column(Modifier.padding(top = top, bottom = 20.dp)) {
+        val hangs = if (stacked) HangsAbove else HangsBeside
+        Column(Modifier.padding(top = top)) {
             Spacer(Modifier.height(if (stacked) 88.dp else 0.dp))
             Box(
                 Modifier
@@ -652,27 +673,66 @@ private fun Header(contact: Contact, onName: (String) -> Unit) {
                     .padding(start = Side, end = if (stacked) Side else SocketFromRight + SocketRadius + 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) { NameField(contact.name, style, onName) }
+            // Always takes its room, so nothing below moves when the plug comes out.
+            Note(
+                "Switched off",
+                Modifier
+                    .offset(y = if (stacked) 0.dp else (-12).dp)
+                    .padding(start = Side, top = 4.dp)
+                    .then(if (contact.enabled) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier.semantics { liveRegion = LiveRegionMode.Polite }),
+                color = LocalBoard.current.ink,
+            )
+        }
+        // Over the name, so a plug pulled that way passes in front of it.
+        HeaderCord(contact.aura, contact.enabled, socketY, hangs, grip, Modifier.matchParentSize())
+        if (onPlug != null) {
+            val on = contact.enabled
+            // The socket and the plug, wherever it rests, and no more: the rest of the page still types and scrolls.
+            val right = if (on) 68.dp else 84.dp
+            val below = if (on) 32.dp else maxOf(32.dp, hangs.y + 18.dp)
+            val who = contact.name.trim()
+            Box(
+                Modifier
+                    .offset(x = maxWidth - SocketFromRight - 32.dp, y = socketY - 32.dp)
+                    .size(32.dp + right, 32.dp + below)
+                    .pluggable(grip, HEADER_PLUG, on, loose = hangs, hold = 24.dp, anyWay = true, onPlug = onPlug)
+                    .semantics {
+                        contentDescription = if (who.isEmpty()) "Plug" else "$who's plug"
+                        stateDescription = if (on) "Plugged in" else "Switched off"
+                        customActions = listOf(CustomAccessibilityAction(if (on) "Unplug, switch off" else "Plug in, switch on") { onPlug(!on); true })
+                    },
+            )
         }
     }
 }
 
+private const val HEADER_PLUG = 0L
+
 @Composable
-private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
+private fun HeaderCord(aura: Aura, plugged: Boolean, socketY: Dp, hangs: DpOffset, grip: Grip, modifier: Modifier) {
     val camera = LocalCamera.current
     val rim = LocalBoard.current.line
     val reduced = LocalReducedMotion.current
     val colors = aura.cord
     // A new colour is a new cord, so it gets pushed into the socket.
-    val out = remember { Animatable(0f) }
+    val push = remember { Animatable(0f) }
     var last by remember { mutableStateOf(aura) }
     LaunchedEffect(aura) {
         if (aura != last) {
             last = aura
             if (!reduced) {
-                out.snapTo(1f)
-                out.animateTo(0f, spring(0.5f, 500f))
+                push.snapTo(1f)
+                push.animateTo(0f, spring(0.5f, 500f))
             }
         }
+    }
+    // 0 in the socket, 1 hanging. The switch further down swings it; a hand has already put it there.
+    val away = remember { Animatable(if (plugged) 0f else 1f) }
+    // Asked while composing: the grip may have let go by the time the effect runs.
+    val inHand = grip.id != null
+    LaunchedEffect(plugged) {
+        val to = if (plugged) 0f else 1f
+        if (reduced || inHand) away.snapTo(to) else away.animateTo(to, spring(0.5f, 420f))
     }
     Spacer(
         modifier.drawWithCache {
@@ -686,25 +746,49 @@ private fun HeaderCord(aura: Aura, socketY: Dp, modifier: Modifier) {
             val cy = camera.y.toPx()
             val y = socketY.toPx()
             val socket = Offset(size.width - SocketFromRight.toPx(), y)
+            val loose = Offset(hangs.x.toPx(), hangs.y.toPx())
+            val hanging = loose.getDistance()
+            // As far as the cord can go without a sharp bend or leaving the header.
+            val left = 48 * dp - socket.x
+            val rightmost = 38 * dp
+            val up = -18 * dp
+            val down = maxOf(loose.y, minOf(96 * dp, size.height - y - 30 * dp))
             onDrawBehind {
-                val pull = out.value * 26 * dp
-                val x = socket.x + pull
+                val from = if (grip.id != null) grip.at else loose * away.value + Offset(if (plugged) push.value * 26 * dp else 0f, 0f)
+                val ox = from.x.coerceIn(left, rightmost)
+                val oy = from.y.coerceIn(up, down)
+                val out = (Offset(ox, oy).getDistance() / hanging).coerceAtMost(1f)
+                // Pulled a long way over, the plug levels out and the slack sags under it.
+                val far = (-ox / (120 * dp)).coerceIn(0f, 1f)
+                val tilt = out * (1 - far)
+                val degrees = LOOSE_DEGREES * tilt
+                val a = degrees / 180f * PI.toFloat()
+                val seat = Offset(socket.x + ox, y + oy)
+                val tx = seat.x + cos(a) * (TAIL - 3) * unit
+                val ty = seat.y + sin(a) * (TAIL - 3) * unit
                 drawSocket(socket, SocketRadius.toPx(), rim)
                 path.rewind()
                 path.moveTo(cx, cy)
                 // Across to the right edge, down it, and round into the back of the plug.
-                val turn = y - 56 * dp
-                path.cubicTo(cx + 2 * dp, cy + 62 * dp, edge, cy + 12 * dp, edge, turn)
-                val tail = x + (TAIL - 3) * unit
-                val bend = edge - tail
-                path.cubicTo(edge, turn + (y - turn) * 0.6f, tail + bend * 0.5f, y, tail, y)
+                val turn = minOf(y - 56 * dp, ty - 48 * dp)
+                val drop = turn - cy
+                path.cubicTo(cx + 2 * dp, cy + drop * 0.8f, edge, cy + drop * 0.16f, edge, turn)
+                // Hanging low, it follows the edge further before it leaves.
+                val leave = maxOf(turn, ty - 96 * dp)
+                path.lineTo(edge, leave)
+                val sags = minOf(ty + 36 * dp, size.height - 8 * dp)
+                val first = leave + (ty - leave) * 0.6f
+                val reach = (edge - tx) * 0.5f + 14 * dp * tilt
+                path.cubicTo(edge, first + (sags - first) * far, tx + cos(a) * reach, ty + sin(a) * reach, tx, ty)
                 drawCordShadow(path, shadow)
                 drawCord(path, colors, stroke, lift = 0f)
-                drawPlug(Offset(x, y), colors, unit, seated = out.value < 0.3f)
+                drawPlug(seat, colors, unit, degrees, seated = Offset(ox, oy).getDistance() < 8 * dp)
             }
         },
     )
 }
+
+private const val LOOSE_DEGREES = -38f
 
 private const val NAME_HINT = "Type a name"
 private val NameInset = 12.dp

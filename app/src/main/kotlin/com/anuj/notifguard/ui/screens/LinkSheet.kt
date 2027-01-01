@@ -66,7 +66,8 @@ fun LinkSheet(
     Sheet(visible, if (group) "Recent groups" else "Recent chats", onClose) {
         if (fitting.isEmpty()) {
             Note(
-                if (group) "No groups seen yet. When one sends a message, it will be listed here."
+                if (from != null && seen.isNotEmpty()) "No one from ${appLabel(from)} yet. When they send you a message, they will be listed here."
+                else if (group) "No groups seen yet. When one sends a message, it will be listed here."
                 else "No one seen yet. Ask them to send you a message, then come back.",
                 Modifier.padding(horizontal = Side, vertical = 16.dp),
             )

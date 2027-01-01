@@ -1,5 +1,10 @@
 package com.anuj.notifguard.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.drawscope.Stroke
 import kotlin.math.sqrt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -137,6 +142,7 @@ fun Modifier.patchSocket(patch: Patch, id: Long): Modifier {
 /**
  * @param crowded 0..1: how much of everyone else's cords has come out of the camera too
  * @param sway moves the slack sideways by this many dp, for a nudge after something changed
+ * @param pulse a light running down one cord, for a message that just came
  * @param grip the plug being pulled about, which is drawn where the finger has it
  */
 fun Modifier.patch(
@@ -147,6 +153,7 @@ fun Modifier.patch(
     crowded: () -> Float = { 0f },
     sway: () -> Float = { 0f },
     grip: Grip? = null,
+    pulse: Pulse? = null,
 ): Modifier = onGloballyPositioned(patch::root).drawWithCache {
     val dp = 1.dp.toPx()
     val n = patch.n
@@ -160,6 +167,9 @@ fun Modifier.patch(
     val edge = size.width - (Patch.Margin.value + patch.thick / 2) * dp
     val loose = Offset(LooseX * dp, LooseY * dp)
     val seats = List(n) { Seat() }
+    val measure = PathMeasure()
+    val lit = Path()
+    val light = Stroke(patch.thick * 0.5f * dp, cap = StrokeCap.Round)
     onDrawBehind {
         // Only so that a row that moves redraws this.
         if (patch.placed < 0) return@onDrawBehind
@@ -202,12 +212,37 @@ fun Modifier.patch(
             val seated = seats[i].out < 0.12f
             if (halo != Color.Unspecified) drawPlug(seat, c.colors, unit, degrees, seated, halo)
             if (c.group) drawRibbon(paths[i], c.colors, stroke, halo) else drawCord(paths[i], c.colors, stroke, lift = 0f, halo = halo)
+            val t = pulse?.at ?: 1f
+            if (t < 1f && pulse?.id == c.id) {
+                measure.setPath(paths[i], false)
+                val whole = measure.length
+                // Its tail catches up with its head in the plug.
+                val head = (t * 1.25f).coerceAtMost(1f) * whole
+                val tail = ((t * 1.25f - 0.25f).coerceAtLeast(0f)) * whole
+                lit.rewind()
+                if (measure.getSegment(tail, head, lit, true)) drawPath(lit, Color.White, style = light)
+            }
             drawPlug(seat, c.colors, unit, degrees, seated)
         }
         // The one in the hand passes over the rest.
         val top = if (grip?.id == null) -1 else patch.cords.indexOfFirst { it.id == grip.id }
         for (i in n - 1 downTo 0) if (i != top) one(i)
         if (top >= 0) one(top)
+    }
+}
+
+/** One light down the cord of whoever just wrote. It only follows: the message is on the page already. */
+@Stable
+class Pulse {
+    internal var id by mutableStateOf<Long?>(null)
+        private set
+    private val run = Animatable(1f)
+    internal val at get() = run.value
+
+    suspend fun send(id: Long) {
+        this.id = id
+        run.snapTo(0f)
+        run.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
     }
 }
 

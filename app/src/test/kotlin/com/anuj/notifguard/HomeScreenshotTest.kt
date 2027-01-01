@@ -198,8 +198,10 @@ class HomeScreenshotTest {
         compose.shot("settings-2-bottom")
         compose.tap("App by app", scroll = true)
         compose.shot("settings-3-apps")
+        compose.tapLabel("Instagram: Quiet box")
+        compose.scrollToLabel("PhonePe: Sound")
         compose.tapLabel("PhonePe: Sound")
-        compose.tapLabel("Instagram: Quiet")
+        compose.scrollToLabel("WhatsApp: Sound")
         compose.tap("WhatsApp")
         // Back and in again: the allowed ones are sorted to the top when the page opens.
         compose.tapLabel("Back")

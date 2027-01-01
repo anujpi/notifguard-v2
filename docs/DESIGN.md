@@ -214,9 +214,12 @@ its own 44 dp socket, drawn half as big again as on Home. Under it the sentence,
 cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
 haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
 
-**Quiet box.** The other side of Home: everyone who isn't connected, in the same rhythm and type. It answers who, how many and what last, in one look.
-One row per app: its real icon, its name in headlineLarge, how many as a large figure at the right edge where Home has its sockets, and the newest line under it. Opening a row lists its chats.
-Emptying it is one tap, and can be undone for a few seconds.
+**Quiet box.** The other side of Home: everyone who isn't connected. The page is the box. "Quiet box", the count under it, then a
+steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It
+answers who, how many and what last, in one look: the app's real icon, its name in headlineLarge, how many as a large figure at the
+right, and the newest line under it. A tap lifts a card out, wider than the box's inside, and opens it in place to its chats. At its
+foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
+for a few seconds.
 
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
@@ -226,7 +229,9 @@ picture; each whole plate is one radio button. Above text scale 1.15, or under 3
 down a lane at their left into the side of the socket. It never crosses words.
 The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
-**App by app**: every app has its own wire, from its icon to one of three sockets: Sound, Shade or Quiet (the Quiet box). Chats, SMS and email come first, then the ones he moved, then the rest. Tapping a chat app's name shows who is kept there and lets him keep more, from that app's recent chats. SMS and email start in the shade whatever everyone else does.
+**App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved, then the rest. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
+
+**Pulling plugs**: every plug that means something comes out: a person's on Home and on their page (off and on), everyone else's in Settings, an app's in App by app. A tap or a screen reader action does the same. One line on Home and in Settings says so until the first pull. When somebody writes while Home is open, a light runs down their cord; the message doesn't wait for it.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 
 ## 6. Banners

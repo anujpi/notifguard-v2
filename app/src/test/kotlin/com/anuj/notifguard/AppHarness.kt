@@ -20,7 +20,10 @@ import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -86,6 +89,12 @@ fun ComposeContentTestRule.tap(text: String, scroll: Boolean = false) {
 
 fun ComposeContentTestRule.tapLabel(label: String, scroll: Boolean = false) {
     onNodeWithContentDescription(label).apply { if (scroll) performScrollTo() }.performClick()
+    waitForIdle()
+}
+
+/** Brings the row with [label] into a lazy list's window. */
+fun ComposeContentTestRule.scrollToLabel(label: String) {
+    onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(label))
     waitForIdle()
 }
 

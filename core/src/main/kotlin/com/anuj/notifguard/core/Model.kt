@@ -154,6 +154,8 @@ data class GuardSettings(
     val privateOnLock: Boolean = true,
     val debugLogging: Boolean = false,
     val setupDone: Boolean = false,
+    /** He has pulled a plug by hand, so nothing needs to tell him that he can. */
+    val pulledOne: Boolean = false,
 ) {
     fun way(packageName: String): AppWay = when {
         packageName in allowedPackages -> AppWay.SOUND
@@ -166,11 +168,21 @@ data class GuardSettings(
         else -> othersMode
     }
 
-    fun with(packageName: String, way: AppWay): GuardSettings = when (way) {
-        AppWay.SOUND -> copy(allowedPackages = allowedPackages + packageName)
-        else -> copy(
-            allowedPackages = allowedPackages - packageName,
-            appModes = appModes + (packageName to if (way == AppWay.QUIET) OthersMode.TUCK_AWAY else OthersMode.SILENCE),
-        )
+    /** He gave it a place of its own. */
+    fun moved(packageName: String): Boolean = packageName in allowedPackages || packageName in appModes
+
+    /** Back to where it goes by itself. */
+    fun without(packageName: String): GuardSettings =
+        copy(allowedPackages = allowedPackages - packageName, appModes = appModes - packageName)
+
+    /** Put where it would go anyway, it isn't pinned there: it follows along when the rest are moved. */
+    fun with(packageName: String, way: AppWay): GuardSettings {
+        val free = without(packageName)
+        return when (way) {
+            free.way(packageName) -> free
+            AppWay.SOUND -> free.copy(allowedPackages = free.allowedPackages + packageName)
+            AppWay.QUIET -> free.copy(appModes = free.appModes + (packageName to OthersMode.TUCK_AWAY))
+            AppWay.SHADE -> free.copy(appModes = free.appModes + (packageName to OthersMode.SILENCE))
+        }
     }
 }

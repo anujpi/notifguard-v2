@@ -28,6 +28,7 @@ import com.anuj.notifguard.ui.components.Choice
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
+import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.coverStatusBar
@@ -56,9 +57,10 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
             color = LocalBoard.current.ink,
         )
         Section("Everyone else")
-        Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp))
+        Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp)) { update { it.copy(pulledOne = true) } }
+        if (!settings.pulledOne) Note("Pull the plug across, or tap a place.", Modifier.padding(start = Side, end = Side, top = 12.dp))
         Spacer(Modifier.height(20.dp))
-        LinkRow("App by app", "Each app has a wire of its own") { go(Routes.APPS) }
+        LinkRow("App by app", "Each app has a cord of its own") { go(Routes.APPS) }
         ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
             update { it.copy(allowReminders = on) }
         }

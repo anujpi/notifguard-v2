@@ -73,6 +73,7 @@ import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.patch
 import com.anuj.notifguard.ui.components.patchSocket
 import com.anuj.notifguard.ui.components.pluggable
+import com.anuj.notifguard.ui.components.Pulse
 import com.anuj.notifguard.ui.components.rememberGrip
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.components.rememberPatch
@@ -163,11 +164,12 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         }
     }
     val crowded = animateFloatAsState(if (guarding) 0f else 1f, moving(tween(450)), label = "crowd")
-    val sway = rememberNudge(people.firstNotNullOfOrNull { latest[it.id]?.id })
+    val pulse = remember { Pulse() }
+    val sway = rememberNudge(people.firstNotNullOfOrNull { latest[it.id] }, pulse)
 
     Column(
         Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll)
-            .patch(patch, LocalCamera.current, board.line, board.isLight, { crowded.value }, { sway.value }, grip),
+            .patch(patch, LocalCamera.current, board.line, board.isLight, { crowded.value }, { sway.value }, grip, pulse),
     ) {
         Header(
             guardOn = settings.guardOn,
@@ -186,7 +188,10 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                     c,
                     message,
                     large,
-                    Modifier.patchSocket(patch, c.id).pluggable(grip, c.id, c.enabled) { plug(c, it) },
+                    Modifier.patchSocket(patch, c.id).pluggable(grip, c.id, c.enabled) { on ->
+                        plug(c, on)
+                        if (!settings.pulledOne) scope.launch { graph.repository.updateSettings { it.copy(pulledOne = true) } }
+                    },
                     onPlug = { plug(c, it) },
                     onEdit = { go(Routes.editor(c.id)) },
                     onOpen = {
@@ -198,6 +203,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                 )
             }
         }
+        if (people.isNotEmpty() && !settings.pulledOne) Note("Pull a plug out to switch someone off.", Modifier.padding(top = 8.dp).then(Clear))
         if (people.isEmpty()) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
             FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
@@ -219,9 +225,10 @@ private const val SPARE = 0L
 /** Everything on Home but the cords stops here at the right, clear of them. */
 private val Clear = Modifier.padding(start = Side, end = Patch.Room)
 
-/** A new message gives the cords one nudge. */
+/** A new message gives the cords one nudge, and sends a light down the cord of whoever wrote it. */
 @Composable
-private fun rememberNudge(newest: Long?): Animatable<Float, AnimationVector1D> {
+private fun rememberNudge(message: StoredMessage?, pulse: Pulse): Animatable<Float, AnimationVector1D> {
+    val newest = message?.id
     val sway = remember { Animatable(0f) }
     var seen by remember { mutableStateOf(newest) }
     val still = LocalReducedMotion.current
@@ -230,6 +237,7 @@ private fun rememberNudge(newest: Long?): Animatable<Float, AnimationVector1D> {
         val first = seen == null
         seen = newest
         if (first || still) return@LaunchedEffect
+        message?.contactId?.let { launch { pulse.send(it) } }
         sway.snapTo(7f)
         sway.animateTo(0f, spring(0.25f, 220f))
     }

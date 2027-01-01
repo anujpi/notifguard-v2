@@ -293,6 +293,17 @@ class DefaultGuardEngineTest {
     }
 
     @Test
+    fun `an app put back where it belongs follows the rest again`() {
+        val back = on.with("a", AppWay.QUIET).with("a", AppWay.SHADE)
+        assertEquals(on, back)
+        assertEquals(AppWay.QUIET, back.copy(othersMode = OthersMode.TUCK_AWAY).way("a"))
+        assertEquals(on, on.with("a", AppWay.SOUND).without("a"))
+        // Moved on its own, it stays when the rest move.
+        assertEquals(AppWay.SHADE, tuck.with("a", AppWay.SHADE).way("a"))
+        assertEquals(on, on.with(AppNames.GMAIL, AppWay.SOUND).with(AppNames.GMAIL, AppWay.SHADE))
+    }
+
+    @Test
     fun `guard off changes nothing for others`() {
         val d = decide(Samples.waDm(name = "Aman", jid = null), off.copy(othersMode = OthersMode.TUCK_AWAY))
         keptQuietly(d)

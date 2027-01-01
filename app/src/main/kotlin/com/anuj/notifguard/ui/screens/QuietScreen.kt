@@ -1,6 +1,7 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -8,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -25,23 +28,31 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,15 +61,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.anuj.notifguard.AppGraph
-import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.core.AppWay
+import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.appLabel
@@ -76,13 +88,18 @@ import com.anuj.notifguard.ui.components.dissolve
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.discreet
 import com.anuj.notifguard.ui.stamp
+import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.LocalBoard
+import com.anuj.notifguard.ui.theme.Paint
+import com.anuj.notifguard.ui.theme.Rubber
+import com.anuj.notifguard.ui.theme.Steel
+import com.anuj.notifguard.ui.theme.SteelDark
 import com.anuj.notifguard.ui.theme.moving
-import kotlin.math.roundToInt
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** What "Clear all" took out, kept while it can still be put back. Outlives a turn of the phone, not the page. */
 class ClearedQuiet : ViewModel() {
@@ -91,8 +108,8 @@ class ClearedQuiet : ViewModel() {
 
     fun clear(repository: GuardRepository) {
         viewModelScope.launch(NonCancellable) {
-            val all = repository.messages(Box.QUIET).first()
-            repository.clear(Box.QUIET)
+            val all = repository.messages(MessageBox.QUIET).first()
+            repository.clear(MessageBox.QUIET)
             messages = messages + all
         }
     }
@@ -129,12 +146,37 @@ private fun held(count: Int, cleared: Boolean) = when (count) {
 
 private fun messages(count: Int) = if (count == 1) "1 message" else "$count messages"
 
+// The box the cards stand in. Its outer edge is the page's margin.
+private val Wall = 8.dp
+/** How far a card in the box stands in from the margin. */
+private val Rest = Side + 12.dp
+/** Each card covers this much of the foot of the one behind it. */
+private val Overlap = 16.dp
+/** What shows of the black inside, above and below a card lifted out. */
+private val Gap = 10.dp
+private val CardCorner = 10.dp
+/** Text keeps this far from the margin, so it doesn't move when its card is lifted. */
+private val CardText = 26.dp
+private val CardTop = RoundedCornerShape(topStart = CardCorner, topEnd = CardCorner)
+/** One unit of the drawing of the box, at the size its front is here. */
+private val FrontUnit = 2.8.dp
+
+/** A card is paper on either board, so what stands on it is coloured for paper. */
+private val PaperBoard = Board(Paint, Steel, Quiet, Rubber, Color(0xFF3A4145), Paint, true)
+
+@Composable
+private fun OnPaper(content: @Composable () -> Unit) = CompositionLocalProvider(LocalBoard provides PaperBoard, content = content)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuietScreen(graph: AppGraph, back: () -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
-    val stored by remember(graph) { graph.repository.messages(Box.QUIET) }.collectAsStateWithLifecycle(null)
+    val stored by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
     val cleared = viewModel { ClearedQuiet() }
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    // The apps sent to the shade from here, which go on saying so.
+    var moved by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    val scope = rememberCoroutineScope()
     val apps = remember(stored, contacts) { byApp(discreet(stored.orEmpty(), contacts)) }
     // One app open at a time, and one chat in it.
     var openApp by rememberSaveable { mutableStateOf("") }
@@ -143,7 +185,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
     val list = rememberLazyListState()
     val board = LocalBoard.current
     LaunchedEffect(stored?.size) {
-        if (stored?.any { !it.read } == true) graph.repository.markRead(Box.QUIET)
+        if (stored?.any { !it.read } == true) graph.repository.markRead(MessageBox.QUIET)
     }
 
     fun toggle(at: Int) {
@@ -174,50 +216,64 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
         ) {
             if (stored == null) return@LazyColumn
             item(key = "head") {
-                Column(Modifier.padding(start = Side, end = Side, bottom = 20.dp)) {
-                    Text(
-                        held(apps.sumOf { it.count }, cleared.messages.isNotEmpty()),
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
-                        color = board.ink,
-                        minLines = if (apps.isEmpty()) 1 else 2,
-                    )
-                    if (apps.isEmpty()) {
-                        // The drawing is a tenth in from its own edge; this lines the box up with the words.
-                        Canvas(Modifier.padding(top = 20.dp).offset((-20).dp).size(200.dp)) { quietBoxArt(empty = true) }
-                        Note("When someone else writes, it waits here without a sound.", Modifier.padding(top = 20.dp))
+                Column {
+                    Column(Modifier.padding(start = Side, end = Side, bottom = 20.dp)) {
+                        Text("Quiet box", Modifier.semantics { heading() }, style = MaterialTheme.typography.displayMedium, color = board.ink)
+                        Note(held(apps.sumOf { it.count }, cleared.messages.isNotEmpty()), Modifier.padding(top = 4.dp))
+                        if (apps.isEmpty()) {
+                            // The drawing is a tenth in from its own edge; this lines the box up with the words.
+                            Canvas(Modifier.padding(top = 20.dp).offset((-20).dp).size(200.dp)) { quietBoxArt(empty = true) }
+                            Note("When someone else writes, it waits here without a sound.", Modifier.padding(top = 20.dp))
+                        }
                     }
+                    if (apps.isNotEmpty()) Spacer(Modifier.fillMaxWidth().overlapped().height(Overlap + 20.dp).boxBack())
                 }
             }
             apps.forEachIndexed { at, app ->
                 val open = at == openAt
                 val key = app.packageName
-                if (!open) item(key = key) { AppRow(app, false, moved()) { toggle(at) } }
+                if (!open) item(key = key) {
+                    OnPaper { AppCard(app, moved().overlapped().standing()) { toggle(at) } }
+                }
                 else {
                     stickyHeader(key = key) {
-                        AppRow(app, true, Modifier.fadeBelow { list.firstVisibleItemIndex > at + 1 }) { toggle(at) }
+                        OnPaper { LiftedCard(app, board.ground, Modifier.fadeBelow { list.firstVisibleItemIndex > at + 1 }) { toggle(at) } }
                     }
                     app.chats.forEach { chat ->
                         val id = "$key/${chat.title}"
                         val all = openChat == id
                         item(key = id) {
-                            ChatHead(chat, all, moved(), toggle = { openChat = if (all) "" else id }) {
-                                graph.chats.open(chat.messages.first().notificationKey, key)
+                            OnPaper {
+                                ChatHead(chat, all, moved().lifted(), toggle = { openChat = if (all) "" else id }) {
+                                    graph.chats.open(chat.messages.first().notificationKey, key)
+                                }
                             }
                         }
-                        if (all) items(chat.messages.drop(1), key = { "$key#${it.id}" }) { Earlier(it, moved()) }
+                        if (all) items(chat.messages.drop(1), key = { "$key#${it.id}" }) {
+                            OnPaper { Earlier(it, moved().lifted()) }
+                        }
                     }
                     item(key = "$key/end") {
-                        // The panel ends 20 dp under its last line. A chat's head brings 8 of that itself, earlier messages none.
+                        // The card ends 20 dp under its last line. A chat's head brings 8 of that itself, earlier messages none.
                         val last = app.chats.last()
                         val own = if (openChat == "$key/${last.title}" && last.messages.size > 1) 0.dp else 8.dp
-                        Column(moved().fillMaxWidth()) {
-                            Spacer(Modifier.fillMaxWidth().height(20.dp - own).background(board.low))
-                            Spacer(Modifier.height(12.dp))
+                        val way = settings.way(key)
+                        OnPaper {
+                            Column(moved().fillMaxWidth().overlapped().liftedFoot().padding(horizontal = Side)) {
+                                Spacer(Modifier.height(20.dp - own))
+                                if (way == AppWay.QUIET || way == AppWay.SHADE && key in moved) {
+                                    ShadeLine(appLabel(key), done = way == AppWay.SHADE) {
+                                        moved = moved + key
+                                        scope.launch(NonCancellable) { graph.repository.updateSettings { it.with(key, AppWay.SHADE) } }
+                                    }
+                                }
+                                Spacer(Modifier.height(Gap + Overlap))
+                            }
                         }
                     }
                 }
             }
+            if (apps.isNotEmpty()) item(key = "front") { BoxFront() }
         }
         UndoBar(cleared, discreet(cleared.messages, contacts).size) { cleared.undo(graph.repository) }
     }
@@ -227,38 +283,139 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit) {
 @Composable
 private fun LazyItemScope.moved() = Modifier.animateItem(moving(tween(160)), moving(spring(0.9f, 500f)), moving(tween(90)))
 
+/** Reports itself [Overlap] shorter than it draws, so that what comes next stands in front of its foot. */
+private fun Modifier.overlapped() = layout { measurable, constraints ->
+    val placed = measurable.measure(constraints)
+    layout(placed.width, (placed.height - Overlap.roundToPx()).coerceAtLeast(0)) { placed.place(0, 0) }
+}
+
+/** The steel sides from [from] down, and the black between them. */
+private fun DrawScope.inside(from: Float) {
+    val edge = Side.toPx()
+    val wall = Wall.toPx()
+    drawRect(SteelDark, Offset(edge, from), Size(size.width - edge * 2, size.height - from))
+    drawRect(Rubber, Offset(edge + wall, from), Size(size.width - (edge + wall) * 2, size.height - from))
+}
+
+/** The far rim of the box, seen over what is in it. */
+private fun Modifier.boxBack() = drawBehind {
+    val edge = Side.toPx()
+    val wall = Wall.toPx()
+    val lip = 3.dp.toPx()
+    val corner = CornerRadius(12.dp.toPx())
+    val width = size.width - edge * 2
+    // Past its foot, so the rim's corners don't notch the sides: the first card paints over the rest.
+    val height = size.height + corner.y
+    drawRoundRect(Steel, Offset(edge, 0f), Size(width, height), corner)
+    drawRoundRect(SteelDark, Offset(edge, lip), Size(width, height - lip), corner)
+    drawRoundRect(Rubber, Offset(edge + wall, wall), Size(width - wall * 2, height - wall), CornerRadius(5.dp.toPx()))
+}
+
+/** A card standing in the box. Its top is drawn over the foot of the one behind, with the shadow that tells them apart. */
+private fun Modifier.standing() = drawBehind {
+    // Above this the card behind has drawn the box already, and shows past these corners.
+    inside(Overlap.toPx())
+    val left = Rest.toPx()
+    val corner = CornerRadius(CardCorner.toPx())
+    val card = Size(size.width - left * 2, size.height)
+    drawRoundRect(Quiet, Offset(left, -3.dp.toPx()), card, corner)
+    drawRoundRect(Paint, Offset(left, 0f), card, corner)
+}
+
+/** Part of the card that is out of the box: wider than those in it, over the sides. */
+private fun Modifier.lifted() = drawBehind {
+    inside(0f)
+    val left = Side.toPx()
+    drawRect(Paint, Offset(left, 0f), Size(size.width - left * 2, size.height))
+}
+
+/** The foot of the lifted card, and the black again before the next one. */
+private fun Modifier.liftedFoot() = drawBehind {
+    inside(0f)
+    val left = Side.toPx()
+    val corner = CornerRadius(CardCorner.toPx())
+    val foot = size.height - (Gap + Overlap).toPx()
+    val card = Size(size.width - left * 2, foot + corner.y)
+    clipRect {
+        drawRoundRect(Quiet, Offset(left, 4.dp.toPx() - corner.y), card, corner)
+        drawRoundRect(Paint, Offset(left, -corner.y), card, corner)
+    }
+}
+
+/** The front of the box, standing before the last card. */
+@Composable
+private fun BoxFront() = Spacer(
+    Modifier.fillMaxWidth().height(FrontUnit * 35).drawBehind {
+        val left = Side.toPx()
+        val width = size.width - left * 2
+        // The dark of the slot, between the front and the card standing behind it.
+        drawRect(Rubber, Offset(left + Wall.toPx(), -4.dp.toPx()), Size(width - Wall.toPx() * 2, 16.dp.toPx()))
+        boxFront(left, 0f, width, size.height, FrontUnit.toPx())
+    },
+)
+
 /** The fade under a name held at the top of the page, once its chats run beneath it. */
 @Composable
-private fun Modifier.fadeBelow(shown: () -> Boolean): Modifier {
-    val low = LocalBoard.current.low
-    return drawWithCache {
-        val fade = Brush.verticalGradient(listOf(low, low.copy(alpha = 0f)), size.height, size.height + BarFade.toPx())
-        onDrawWithContent {
-            drawContent()
-            if (shown()) drawRect(fade, Offset(0f, size.height), Size(size.width, BarFade.toPx()))
-        }
+private fun Modifier.fadeBelow(shown: () -> Boolean): Modifier = drawWithCache {
+    val fade = Brush.verticalGradient(listOf(Paint, Paint.copy(alpha = 0f)), size.height, size.height + BarFade.toPx())
+    val left = Side.toPx()
+    onDrawWithContent {
+        drawContent()
+        if (shown()) drawRect(fade, Offset(left, size.height), Size(size.width - left * 2, BarFade.toPx()))
     }
 }
 
 private fun line(m: StoredMessage, who: String?) = if (who == null) m.text else "$who: ${m.text}"
 
+/** One app's card in the box: who, the newest line and how many are waiting. */
+@Composable
+private fun AppCard(app: QuietApp, modifier: Modifier, toggle: () -> Unit) {
+    Box(modifier.fillMaxWidth().padding(horizontal = Rest).clip(CardTop).pressable(label = "Show more", onClick = toggle)) {
+        val text = CardText - (Rest - Side)
+        AppFace(app, false, Modifier.padding(start = text, end = text, top = 12.dp, bottom = 12.dp + Overlap))
+    }
+}
+
 /**
- * One app, set like a person on Home: 4 dp from name to line and 28 to the next name. Where Home has sockets
- * stands how many are waiting. Open, it heads a sunk panel of its chats and stays at the top while they scroll.
+ * The open app's card, drawn out of the box: it widens over the sides as it comes. It heads its chats and stays at the
+ * top while they scroll.
  */
 @Composable
-private fun AppRow(app: QuietApp, open: Boolean, modifier: Modifier, toggle: () -> Unit) {
+private fun LiftedCard(app: QuietApp, ground: Color, modifier: Modifier, toggle: () -> Unit) {
+    val rise = remember { Animatable(0f) }
+    val spec = moving(spring<Float>(0.8f, 500f))
+    LaunchedEffect(Unit) { rise.animateTo(1f, spec) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // Opaque all over: the chats pass beneath it.
+                drawRect(ground)
+                inside(0f)
+                val left = lerp(Rest, Side, rise.value).toPx()
+                val top = Gap.toPx()
+                val corner = CornerRadius(CardCorner.toPx())
+                val card = Size(size.width - left * 2, size.height - top + corner.y)
+                clipRect {
+                    drawRoundRect(Quiet, Offset(left, top - 3.dp.toPx()), card, corner)
+                    drawRoundRect(Paint, Offset(left, top), card, corner)
+                }
+            }
+            .padding(start = Side, end = Side, top = Gap)
+            .clip(CardTop)
+            .pressable(label = "Show less", onClick = toggle),
+    ) {
+        AppFace(app, true, Modifier.padding(start = CardText, end = CardText, top = 12.dp, bottom = 8.dp))
+    }
+}
+
+/** 4 dp from name to line, and how many as a large figure on the name's line. Open, the line gives way to the chats. */
+@Composable
+private fun AppFace(app: QuietApp, open: Boolean, modifier: Modifier) {
     val board = LocalBoard.current
     val name = appLabel(app.packageName)
     val newest = app.newest
-    val figure = MaterialTheme.typography.displayMedium
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(if (open) board.low else board.ground)
-            .pressable(label = if (open) "Show less" else "Show more", onClick = toggle)
-            .padding(start = Side, end = Side, top = 8.dp, bottom = if (open) 8.dp else 20.dp),
-    ) {
+    Row(modifier.fillMaxWidth()) {
         Column(Modifier.weight(1f).alignByBaseline()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(app.packageName, name, size = 28.dp)
@@ -281,11 +438,26 @@ private fun AppRow(app: QuietApp, open: Boolean, modifier: Modifier, toggle: () 
                 .padding(start = 16.dp)
                 .alignByBaseline()
                 .clearAndSetSemantics { contentDescription = messages(app.count) },
-            style = figure,
+            style = MaterialTheme.typography.displayMedium,
             color = board.ink,
             maxLines = 1,
         )
     }
+}
+
+/** At the foot of an open card: this app can stop coming to the box. What is already held stays. */
+@Composable
+private fun ShadeLine(app: String, done: Boolean, move: () -> Unit) {
+    if (done) Note(
+        "$app now goes to the shade",
+        Modifier.padding(start = CardText, end = CardText, top = 12.dp).heightIn(min = 48.dp).wrapContentHeight()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) else PlateButton(
+        "Move $app to the shade",
+        Modifier.padding(start = CardText - TextReach, end = CardText - TextReach, top = 12.dp),
+        ButtonTone.TEXT,
+        onClick = move,
+    )
 }
 
 /**
@@ -302,9 +474,9 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
     Column(
         modifier
             .fillMaxWidth()
-            .background(board.low)
+            .padding(horizontal = Side)
             .pressable(label = if (all) "Show less" else "Show more", onClick = toggle)
-            .padding(start = Side, end = Side, top = 20.dp, bottom = 8.dp),
+            .padding(start = CardText, end = CardText, top = 20.dp, bottom = 8.dp),
     ) {
         Row {
             Row(Modifier.weight(1f).alignByBaseline()) {
@@ -349,7 +521,7 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
 private fun Earlier(m: StoredMessage, modifier: Modifier) {
     val board = LocalBoard.current
     val large = LocalDensity.current.fontScale > 1.15f
-    Row(modifier.fillMaxWidth().background(board.low).padding(start = Side, end = Side, top = 12.dp)) {
+    Row(modifier.fillMaxWidth().padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
         Column(Modifier.weight(1f).alignByBaseline()) {
             Text(line(m, m.senderName.takeIf { m.groupName != null }), style = MaterialTheme.typography.bodyLarge, color = board.ink)
             if (large) Time(stamp(m.time), Modifier.padding(top = 4.dp))
