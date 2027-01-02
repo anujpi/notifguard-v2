@@ -55,6 +55,14 @@ object AppNames {
     /** Apps where a notification can be about a person without being a message from them. */
     val social = chat + phone + GMAIL
 
+    /**
+     * Whether a name shown here is taken to be the person's: an app known to be about people, or one a chat of somebody in
+     * [contacts] was linked from. Any app can put any name on a notification.
+     */
+    fun namesPeople(packageName: String, contacts: List<Contact>): Boolean =
+        packageName in social || packageName in sms || packageName in mail ||
+            contacts.any { contact -> contact.handles.any { h -> h.packageName?.let { samePackage(it, packageName) } == true } }
+
     fun label(packageName: String): String =
         labels[packageName] ?: packageName.substringAfterLast('.').replaceFirstChar(Char::uppercase)
 

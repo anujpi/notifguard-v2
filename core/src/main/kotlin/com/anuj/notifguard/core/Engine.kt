@@ -20,6 +20,11 @@ data class Decision(
     val hit: ParsedMessage? = null,
     /** More to do for the same notification: what others wrote in it, when a private person's messages are in it too. */
     val asides: List<Decision> = emptyList(),
+    /**
+     * Only the name says it is a private person, in an app that isn't known to be about people. It is hidden all the same,
+     * but its words are not shown and nothing leads back into that notification.
+     */
+    val posed: Boolean = false,
 ) {
     /** The first of [asides]. */
     val aside: Decision? get() = asides.firstOrNull()
@@ -29,8 +34,11 @@ interface NotificationParser {
     fun parse(raw: RawNotification): ParsedNotification
 }
 
-/** [inGroup] = the contact spoke inside a group that is not itself the match. */
-data class Match(val contact: Contact, val via: HandleType, val inGroup: Boolean)
+/**
+ * [inGroup] = the contact spoke inside a group that is not itself the match. [nameOnly] = nothing but a name or number not
+ * tied to any app, shown by an app that isn't known to be about people; only ever for a private person.
+ */
+data class Match(val contact: Contact, val via: HandleType, val inGroup: Boolean, val nameOnly: Boolean = false)
 
 interface IdentityMatcher {
     fun match(parsed: ParsedNotification, contacts: List<Contact>): Match?
