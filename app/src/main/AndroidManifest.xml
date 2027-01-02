@@ -35,10 +35,12 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.NotifGuard">
 
+        <!-- No affinity, so that no other app can slip a screen of its own into the task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
