@@ -153,6 +153,74 @@ class RepositoryTest {
         assertEquals(listOf("b"), at().debugLog().first().map { it.raw.title })
     }
 
+    private val prefs get() = context.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
+    private fun inTheClear() = prefs.all.values.joinToString()
+
+    @Test
+    fun `words and quick answers are not in the clear`() = runBlocking {
+        val first = open()
+        first.updateSettings { it.copy(words = listOf("scholarship"), answers = listOf("see you at nine")) }
+        assertTrue("scholarship" !in inTheClear() && "see you at nine" !in inTheClear())
+        first.close()
+        val again = open()
+        assertEquals(listOf("scholarship"), again.settings.value.words)
+        assertEquals(listOf("see you at nine"), again.settings.value.answers)
+        again.updateSettings { it.copy(words = emptyList(), answers = emptyList()) }
+        again.close()
+        assertEquals(GuardSettings(words = emptyList(), answers = emptyList()), open().settings.value)
+    }
+
+    @Test
+    fun `what an older version left in the clear is sealed once`() = runBlocking {
+        prefs.edit().putString("settings", """{"words":["scholarship"],"answers":["see you at nine"]}""").commit()
+        val repository = open()
+        assertEquals(listOf("scholarship"), repository.settings.value.words)
+        assertEquals(listOf("see you at nine"), repository.settings.value.answers)
+        assertTrue("scholarship" !in inTheClear() && "see you at nine" !in inTheClear())
+        repository.close()
+        assertEquals(listOf("scholarship"), open().settings.value.words)
+    }
+
+    @Test
+    fun `without the key they read as nothing and are not written over`() = runBlocking {
+        open().apply {
+            updateSettings { it.copy(words = listOf("scholarship"), answers = listOf("see you at nine")) }
+            close()
+        }
+        val crypto = WatchedCrypto(key).apply { withheld = true }
+        val locked = open(crypto)
+        assertTrue(locked.settings.value.words.isEmpty() && locked.settings.value.answers.isEmpty())
+        locked.updateSettings { it.copy(guardOn = false, words = listOf("other")) }
+        locked.close()
+        val back = open()
+        assertEquals(listOf("scholarship"), back.settings.value.words)
+        assertEquals(listOf("see you at nine"), back.settings.value.answers)
+        assertEquals(false, back.settings.value.guardOn)
+    }
+
+    @Test
+    fun `without the key what was never sealed is kept as it was`() = runBlocking {
+        prefs.edit().putString("settings", """{"words":["scholarship"]}""").commit()
+        val locked = open(WatchedCrypto(key).apply { withheld = true })
+        locked.updateSettings { it.copy(guardOn = false) }
+        locked.close()
+        assertEquals(listOf("scholarship"), open().settings.value.words)
+    }
+
+    @Test
+    fun `sealed under a key that is gone, they are damage and set aside`() = runBlocking {
+        open().apply {
+            updateSettings { it.copy(words = listOf("scholarship")) }
+            close()
+        }
+        val other = open(FakeCrypto())
+        assertTrue(other.damaged.value)
+        assertTrue(other.settings.value.words.isEmpty())
+        assertTrue(File(context.noBackupFilesDir, "damaged").walk().any { it.name == "guard_settings.xml" })
+        other.updateSettings { it.copy(words = listOf("new")) }
+        assertEquals(listOf("new"), other.settings.value.words)
+    }
+
     @Test
     fun `a copy brought back under somebody private leaves its messages in their vault`() = runBlocking {
         val repository = open()

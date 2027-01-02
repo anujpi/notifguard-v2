@@ -1,6 +1,7 @@
 package com.anuj.notifguard.data
 
 import android.content.Context
+import android.util.Base64
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.anuj.notifguard.core.AppNames
@@ -62,6 +63,10 @@ private class SeenPayload(val packageName: String, val name: String, val isGroup
 @Serializable
 private class DebugPayload(val raw: RawNotification, val reason: String, val sample: Sample? = null)
 
+/** What he typed into the settings. Sealed, unlike the rest of them. */
+@Serializable
+private class Typed(val words: List<String>, val answers: List<String>)
+
 private val json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
@@ -91,9 +96,13 @@ class RoomGuardRepository(
     private val readSettings = savedSettings?.let { decode(GuardSettings.serializer(), it) }
     /** Saved once and now gone or unreadable. */
     private val settingsLost = readSettings == null && (savedSettings != null || damage.marker?.settings == true)
+    /** Whether the words and quick answers in [settings] are the saved ones, and may be written back. */
+    private var typedRead = false
     private val settingsState = MutableStateFlow(
         // Setup is not asked for again: the note on Home comes first.
-        readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false),
+        (readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false))
+            // Until the key opens them they are as empty as everyone else.
+            .let { if (prefs.contains(TYPED)) it.copy(words = emptyList(), answers = emptyList()) else it },
     )
     private val keyMissing = MutableStateFlow(false)
     private val damagedState = MutableStateFlow(damage.marker?.damaged == true)
@@ -136,6 +145,7 @@ class RoomGuardRepository(
                 }
                 writing.withLock {
                     val whole = inspect()
+                    readTyped()
                     contactState.value = loadContacts()
                     noteSaved()
                     setKeyMissing(false)
@@ -228,9 +238,43 @@ class RoomGuardRepository(
 
     /** The first time it is on disk before the marker says it was saved. */
     private fun store(settings: GuardSettings) {
-        val edit = prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), settings))
+        val edit = prefs.edit()
+        var plain = settings
+        // Unread, what is sealed stays as it is. With nothing sealed yet, they are in the clear until the key is here.
+        if (typedRead || prefs.contains(TYPED)) {
+            if (typedRead) edit.putString(TYPED, sealed(Typed(settings.words, settings.answers)))
+            val unset = GuardSettings()
+            plain = settings.copy(words = unset.words, answers = unset.answers)
+        }
+        edit.putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), plain))
         if (damage.marker?.settings == true) edit.apply() else edit.commit()
         damage.mark { it.copy(settings = true, setup = settings.setupDone) }
+    }
+
+    private fun sealed(typed: Typed) = Base64.encodeToString(seal(Typed.serializer(), typed), Base64.NO_WRAP)
+
+    /** With the key at hand: opens what was typed, or seals what an earlier version left in the clear. */
+    private fun readTyped() {
+        val saved = prefs.getString(TYPED, null)
+        val now = settingsState.value
+        if (saved == null) {
+            typedRead = true
+            val unset = GuardSettings()
+            if (now.words != unset.words || now.answers != unset.answers) store(now)
+            return
+        }
+        val typed = runCatching { open(Typed.serializer(), Base64.decode(saved, Base64.NO_WRAP)) }.getOrNull()
+        if (typed != null) {
+            typedRead = true
+            settingsState.value = now.copy(words = typed.words, answers = typed.answers)
+        } else if (damage.keepSettings(PREFS)) {
+            // Sealed under a key that is gone. Lost, like anything else from then, and he is told.
+            typedRead = true
+            val next = now.copy(words = emptyList(), answers = GuardSettings().answers)
+            store(next)
+            settingsState.value = next
+            flag()
+        }
     }
 
     fun close() = db.close()
@@ -340,9 +384,12 @@ class RoomGuardRepository(
     }
 
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
+        ready.await()
         writing.withLock {
             val before = settingsState.value
-            val next = change(before)
+            var next = change(before)
+            // What can't be seen can't be changed, or what is sealed would be written over.
+            if (!typedRead && prefs.contains(TYPED)) next = next.copy(words = before.words, answers = before.answers)
             store(next)
             settingsState.value = next
             if (before.debugLogging && !next.debugLogging) forgetLog()
@@ -536,6 +583,7 @@ class RoomGuardRepository(
         private const val DEBUG_KEPT_MILLIS = 7 * 24 * 60 * 60_000L
         private const val KEY_TRIES = 15
         private const val SETTINGS = "settings"
+        private const val TYPED = "typed"
         private const val PREFS = "guard_settings"
         private const val MARK = "marker"
     }

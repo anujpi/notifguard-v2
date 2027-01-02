@@ -70,9 +70,10 @@ internal class Damage(private val context: Context, private val databaseName: St
         return listOf("", "-wal", "-shm", "-journal").map { File(path + it) }.filter { it.exists() }
     }
 
-    fun keepSettings(name: String) {
+    /** False if they could not be copied, and then nothing of them may be dropped. */
+    fun keepSettings(name: String): Boolean {
         val saved = File(context.dataDir, "shared_prefs/$name.xml")
-        if (saved.exists()) runCatching { saved.copyTo(File(aside, saved.name), overwrite = true) }
+        return !saved.exists() || runCatching { saved.copyTo(File(aside, saved.name), overwrite = true) }.isSuccess
     }
 
     /** False if they could not all be copied, and then nothing of them may be cleared. */
