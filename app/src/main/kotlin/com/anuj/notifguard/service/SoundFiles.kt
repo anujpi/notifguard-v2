@@ -1,5 +1,6 @@
 package com.anuj.notifguard.service
 
+import android.content.ContentResolver
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -38,6 +39,14 @@ class SoundFiles(context: Context) {
     private val dir = File(context.filesDir, "sounds")
 
     fun uri(name: String): Uri = Uri.fromFile(File(dir, name))
+
+    /**
+     * Where the sound a contact names is, or null if it may not be played: one of the phone's is an address the phone
+     * hands out, and a file is one of the copies here.
+     */
+    fun chosen(sound: PingSound, ref: String): Uri? =
+        if (sound == PingSound.FILE) ref.takeIf(plain::matches)?.let(::uri)
+        else Uri.parse(ref).takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
 
     /** The name it was kept under, or null if it is longer than [MAX_BYTES] or empty. */
     fun keep(from: InputStream): String? {
@@ -83,5 +92,6 @@ class SoundFiles(context: Context) {
     companion object {
         const val MAX_BYTES = 5L * 1024 * 1024
         const val DAY = 24 * 60 * 60_000L
+        private val plain = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }

@@ -8,6 +8,7 @@ import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
+import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Tier
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
@@ -89,6 +90,23 @@ class BackupTest {
     @Test fun `an impossible night hour refuses the whole file`() {
         val bad = BackupFormat.seal(Backup(listOf(Demo.rahul, Demo.aman.copy(nightFrom = 99)), settings), password)
         assertEquals(BackupFormat.DAMAGED, said(bad))
+    }
+
+    @Test fun `more people or links than anyone has refuses the whole file`() {
+        fun seal(contacts: List<Contact>) = BackupFormat.seal(Backup(contacts, settings), password)
+        fun links(n: Int) = Demo.rahul.copy(handles = List(n) { Handle(null, HandleType.NAME, "r$it") })
+        assertEquals(1000, BackupFormat.open(seal(List(1000) { Demo.rahul }), password).contacts.size)
+        assertEquals(BackupFormat.DAMAGED, said(seal(List(1001) { Demo.rahul })))
+        assertEquals(1, BackupFormat.open(seal(listOf(links(200))), password).contacts.size)
+        assertEquals(BackupFormat.DAMAGED, said(seal(listOf(links(201)))))
+    }
+
+    @Test fun `this phone keeps its debug log and what a private banner shows`() = runBlocking {
+        val repository = FakeRepository()
+        repository.settings.value = GuardSettings(privateReveal = PrivateReveal.ANIMATION_ONLY)
+        repository.bringBack(Backup(emptyList(), settings.copy(debugLogging = true, privateReveal = PrivateReveal.SHOW_MESSAGE)))
+        assertFalse(repository.settings.value.debugLogging)
+        assertEquals(PrivateReveal.ANIMATION_ONLY, repository.settings.value.privateReveal)
     }
 
     @Test fun `bringing back twice doubles nobody and leaves the others`() = runBlocking {
