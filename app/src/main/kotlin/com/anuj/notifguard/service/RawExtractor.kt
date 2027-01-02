@@ -3,6 +3,7 @@ package com.anuj.notifguard.service
 import android.app.Notification
 import android.app.Person
 import android.content.res.Resources
+import android.os.LocaleList
 import android.graphics.Bitmap
 import android.graphics.drawable.Icon
 import android.os.Bundle
@@ -23,10 +24,16 @@ object RawExtractor {
         Notification.EXTRA_HISTORIC_MESSAGES, Notification.EXTRA_PEOPLE_LIST, Notification.EXTRA_TEMPLATE,
     )
 
+    /** By the phone's languages: looking a system text up by its name is too slow to do for every notification. */
+    @Volatile private var redacted: Pair<LocaleList, String?>? = null
+
     /** What Android 15 puts in place of words it holds back from listeners, in the phone's language. Null before that. */
     private fun redactedText(): String? = runCatching {
         val system = Resources.getSystem()
+        val languages = system.configuration.locales
+        redacted?.takeIf { it.first == languages }?.let { return it.second }
         system.getIdentifier("redacted_notification_message", "string", "android").takeIf { it != 0 }?.let(system::getString)
+            .also { redacted = languages to it }
     }.getOrNull()
 
     /** [rankedShortcutId] is the conversation shortcut Android ranked it under, for apps that omit it. */
