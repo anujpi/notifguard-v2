@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 class TestGuardApp : GuardApp() {
-    override fun createGraph() = RealAppGraph(this, FakeCrypto())
+    override fun createGraph() = RealAppGraph(this, FakeCrypto(), com.anuj.notifguard.FakeUpdates())
 }
 
 private fun settle(tries: Int = 300, done: () -> Boolean) {
@@ -37,7 +37,7 @@ private fun settle(tries: Int = 300, done: () -> Boolean) {
 
 class WithheldGuardApp : GuardApp() {
     val crypto = WatchedCrypto().apply { withheld = true }
-    override fun createGraph() = RealAppGraph(this, crypto)
+    override fun createGraph() = RealAppGraph(this, crypto, com.anuj.notifguard.FakeUpdates())
 }
 
 @RunWith(RobolectricTestRunner::class)

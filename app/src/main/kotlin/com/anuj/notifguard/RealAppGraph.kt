@@ -17,11 +17,13 @@ import com.anuj.notifguard.service.AndroidSaveNote
 import com.anuj.notifguard.service.AndroidSystemAccess
 import com.anuj.notifguard.service.ContactPhones
 import com.anuj.notifguard.service.Flight
+import com.anuj.notifguard.service.GitHubUpdates
 import com.anuj.notifguard.service.GuardProcessor
 import com.anuj.notifguard.service.KeptUrgentKeys
 import com.anuj.notifguard.service.PingAgain
 import com.anuj.notifguard.service.Reminders
 import com.anuj.notifguard.service.SoundFiles
+import com.anuj.notifguard.service.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +31,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) : AppGraph {
+class RealAppGraph(
+    context: Context,
+    crypto: Crypto = KeystoreCrypto(context),
+    override val updates: Updates = GitHubUpdates(context),
+) : AppGraph {
     private val app = context.applicationContext
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 

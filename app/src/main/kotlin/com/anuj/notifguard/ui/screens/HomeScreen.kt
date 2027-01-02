@@ -173,6 +173,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val scroll = rememberScrollState()
     val board = LocalBoard.current
     val guarding = settings.guardOn && status.guards
+    val update by graph.updates.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { graph.updates.lookNowAndThen() }
     val mode = modeNow(settings)?.takeIf { guarding }
     // With nobody picked there is one spare cord, and its plug hangs by the empty socket.
     val cords = remember(people) {
@@ -263,6 +265,9 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         }
         if (people.isNotEmpty()) {
             SmallRow("Add someone", "Add someone", { adding = true }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
+        }
+        update.release?.let { new ->
+            SmallRow("NotifGuard ${new.version} is out", null, { go(Routes.FEEDBACK) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 5.dp), board.sub, 20.dp) }
         }
         if (low) QuietFront(quietCount) { go(Routes.QUIET) }
         Spacer(Modifier.height(TabBarSpace))

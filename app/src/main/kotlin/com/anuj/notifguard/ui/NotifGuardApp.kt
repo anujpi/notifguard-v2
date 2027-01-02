@@ -333,7 +333,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.EDITOR, null) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
             screen(Routes.PROOF) { ProofScreen(graph, back) }
-            screen(Routes.FEEDBACK) { FeedbackScreen(back) }
+            screen(Routes.FEEDBACK) { FeedbackScreen(graph, back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
             screen(Routes.BRING) { BackupScreen(graph, vault, back, start = BackupStep.BRING) }

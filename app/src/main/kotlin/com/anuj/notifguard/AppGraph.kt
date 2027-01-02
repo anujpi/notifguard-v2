@@ -5,6 +5,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.content.Intent
+import com.anuj.notifguard.service.Updates
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
@@ -22,6 +23,7 @@ interface AppGraph {
     val banners: BannerPresenter
     val chats: ChatOpener
     val pings: PingPlayer
+    val updates: Updates
 }
 
 data class AccessStatus(

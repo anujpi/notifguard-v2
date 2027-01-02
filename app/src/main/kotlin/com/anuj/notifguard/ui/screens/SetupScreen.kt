@@ -308,7 +308,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 if (status.notificationAccess) {
                     Note(if (status.connecting) "Connecting…" else "Android cut it off. $TURN_AGAIN")
                 } else {
-                    Note("Lets NotifGuard see who is writing. Nothing leaves your phone.")
+                    Note("Lets NotifGuard see who is writing. None of it leaves your phone.")
                 }
                 val refusedOnce = restricted && tried && !status.notificationAccess
                 if (refusedOnce) {
@@ -349,7 +349,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         add(
             StepSpec("Contacts", status.contacts, optional = !byNumber) { next ->
-                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. Nothing leaves your phone.")
+                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. None of it leaves your phone.")
                 if (refused) Note("If Android no longer asks, open App info, then Permissions, and allow Contacts.", color = LocalBoard.current.ink)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlateButton("Allow contacts", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {

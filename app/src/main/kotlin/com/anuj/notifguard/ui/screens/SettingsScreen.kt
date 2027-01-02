@@ -53,6 +53,7 @@ private fun Section(title: String) {
 @Composable
 fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val newer by graph.updates.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     fun update(change: (GuardSettings) -> GuardSettings) {
         scope.launch { graph.repository.updateSettings(change) }
@@ -110,7 +111,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         LinkRow("Run setup again", ProofRecord(LocalContext.current).line() ?: "Access, other apps, and proof that it works") { go(Routes.SETUP) }
         LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
         ShortRow("Debug log", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
-        ShortRow("Feedback") { go(Routes.FEEDBACK) }
+        ShortRow("Updates and feedback", newer.release?.version) { go(Routes.FEEDBACK) }
         Spacer(Modifier.height(TabBarSpace))
     }
 }

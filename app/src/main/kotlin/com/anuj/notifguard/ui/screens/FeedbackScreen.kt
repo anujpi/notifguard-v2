@@ -31,9 +31,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Glyph
 import com.anuj.notifguard.ui.components.GlyphIcon
+import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.RowText
@@ -60,15 +62,15 @@ internal fun ShortRow(title: String, value: String? = null, onClick: () -> Unit)
     }
 }
 
-/** What to say about the phone. Only ever shown and copied: the app itself sends nothing. */
+/** What to say about the phone. Only ever shown and copied, never sent. */
 internal fun aboutPhone(context: Context): String {
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
     return "NotifGuard $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}"
 }
 
-/** Ways to say something about the app, all of them in the browser. */
+/** New versions, and ways to say something about the app, those in the browser. */
 @Composable
-fun FeedbackScreen(back: () -> Unit, form: String = FORM) {
+fun FeedbackScreen(graph: AppGraph, back: () -> Unit, form: String = FORM) {
     val context = LocalContext.current
     val about = remember { aboutPhone(context) }
     var copied by remember { mutableStateOf(false) }
@@ -79,9 +81,11 @@ fun FeedbackScreen(back: () -> Unit, form: String = FORM) {
     Column(Modifier.fillMaxSize()) {
         TopBar(back)
         Column(Modifier.weight(1f).navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-            ScreenTitle("Feedback")
+            ScreenTitle("Updates and feedback")
+            UpdateSection(graph.updates)
+            Heading("Feedback", Modifier.padding(start = Side, end = Side, top = 32.dp, bottom = 4.dp))
             Column(Modifier.padding(horizontal = Side, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Note("These open in your browser. NotifGuard itself sends nothing.")
+                Note("Opens in your browser. Nothing is filled in for you.")
                 if (form.isNotEmpty()) PlateButton("Send feedback", Modifier.fillMaxWidth()) { open(form) }
                 PlateButton("Report on GitHub", Modifier.fillMaxWidth(), if (form.isEmpty()) ButtonTone.SOLID else ButtonTone.FLAT) { open(ISSUES) }
                 Note("GitHub needs an account, and everyone can read what you post there.")

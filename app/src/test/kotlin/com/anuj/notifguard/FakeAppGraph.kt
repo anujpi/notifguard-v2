@@ -26,6 +26,8 @@ import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
+import com.anuj.notifguard.service.UpdateState
+import com.anuj.notifguard.service.Updates
 import com.anuj.notifguard.ui.VaultLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -130,7 +132,29 @@ class FakeVault(var hasLock: Boolean = true, var succeeds: Boolean = false) : Va
     }
 }
 
+class FakeUpdates : Updates {
+    override val state = MutableStateFlow<UpdateState>(UpdateState.Unknown)
+    override val auto = MutableStateFlow(true)
+    val did = mutableListOf<String>()
+    var allowed = true
+    override fun setAuto(on: Boolean) {
+        auto.value = on
+    }
+    override fun look() {
+        did += "look"
+    }
+    override fun lookNowAndThen() {
+        did += "now and then"
+    }
+    override fun download() {
+        did += "download"
+    }
+    override fun installIntent() = Intent(if (allowed) "fake.install" else "fake.allow")
+    override fun mayInstall() = allowed
+}
+
 class FakeGraph : AppGraph {
+    override val updates = FakeUpdates()
     override val repository = FakeRepository()
     override val access = FakeAccess()
     val shown = mutableListOf<Banner>()
