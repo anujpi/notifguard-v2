@@ -207,6 +207,8 @@ data class GuardSettings(
     /** Getting through for whoever wasn't picked: several tries close together, and one-time codes. */
     val urgentThrough: Boolean = false,
     val codesThrough: Boolean = false,
+    /** Exam dates and deadlines are taken out of messages and reminded of. */
+    val dueDates: Boolean = true,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

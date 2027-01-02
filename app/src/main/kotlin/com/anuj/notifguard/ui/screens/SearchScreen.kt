@@ -154,7 +154,7 @@ private fun FoundRow(hit: Found, contact: Contact?, onOpen: () -> Unit) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).semantics(mergeDescendants = true) {}
+        Modifier.fillMaxWidth().remindable(m).pressable(label = "Open chat", onClick = onOpen).semantics(mergeDescendants = true) {}
             .padding(start = Side, end = Side, top = 8.dp, bottom = 20.dp),
     ) {
         // Nothing connects here, so the face stands alone, level with the name.

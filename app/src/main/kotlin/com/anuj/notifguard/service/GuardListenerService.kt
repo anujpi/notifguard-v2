@@ -67,6 +67,7 @@ class GuardListenerService : NotificationListenerService() {
             repository.settings.map { it.guardOn }.combine(repository.locked) { on, locked -> on && !locked }.distinctUntilChanged().collect(::silence)
         }
         scope.launch { repository.keepTime() }
+        scope.launch { runCatching { graph.reminders.tick() } }
         scope.launch {
             repository.awaitReady()
             repository.nextBack().collect { runCatching { BackOn.setFor(applicationContext, it) } }

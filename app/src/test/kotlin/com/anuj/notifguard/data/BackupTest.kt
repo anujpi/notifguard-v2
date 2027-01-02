@@ -40,6 +40,12 @@ class BackupTest {
         assertEquals(BackupFormat.ITERATIONS, ByteBuffer.wrap(file, 5, 4).int)
     }
 
+    @Test fun `due dates switched off stay off, and an older file has them on`() {
+        val off = BackupFormat.seal(Backup(people, settings.copy(dueDates = false)), password)
+        assertFalse(BackupFormat.open(off, password).settings.dueDates)
+        assertTrue(kotlinx.serialization.json.Json.decodeFromString(Backup.serializer(), """{"contacts":[],"settings":{}}""").settings.dueDates)
+    }
+
     @Test fun `no name or chat can be read in the file`() {
         val text = file.toString(Charsets.ISO_8859_1)
         listOf("Rahul", "Priya", "College", "919812345210", "whatsapp", "contacts").forEach { assertFalse(it, it in text) }

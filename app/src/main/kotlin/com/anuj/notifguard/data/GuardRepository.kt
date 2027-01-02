@@ -134,6 +134,9 @@ interface GuardRepository {
     suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen? = null)
     suspend fun clearDebugLog()
 
+    /** Due dates and reminders. */
+    val dues: Dues get() = NoDues
+
     /** Switches back on whoever, and the guard itself, if it was only off until [now]. */
     suspend fun plugBack(now: Long) {
         if (settings.value.at(now) != settings.value) updateSettings { it.at(now) }

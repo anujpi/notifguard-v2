@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 // Anything that could name a person lives inside the encrypted `data` blob of its row.
@@ -27,6 +29,10 @@ class MessageRow(
     val time: Long,
     val read: Boolean,
     val data: ByteArray,
+    /** When what it tells of is due; see [Dues]. */
+    val due: Long? = null,
+    /** When he asked to be reminded of it. */
+    val remind: Long? = null,
 )
 
 @Entity(tableName = "seen", indices = [Index("fingerprint", unique = true)])
@@ -39,6 +45,9 @@ class SeenRow(
 
 @Entity(tableName = "debug")
 class DebugRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val time: Long, val data: ByteArray)
+
+/** Still to come: trimming and clearing leave it. */
+private const val NOT_COMING = "remind IS NULL AND (due IS NULL OR due <= CAST(strftime('%s', 'now') AS INTEGER) * 1000)"
 
 @Dao
 interface GuardDao {
@@ -85,10 +94,10 @@ interface GuardDao {
     @Query("DELETE FROM messages WHERE id IN (:ids)")
     suspend fun deleteMessages(ids: List<Long>)
 
-    @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId)")
+    @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND $NOT_COMING")
     suspend fun clear(box: String, contactId: Long?)
 
-    @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep)")
+    @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep) AND $NOT_COMING")
     suspend fun trimMessages(box: String, keep: Int)
 
     @Query("SELECT * FROM seen ORDER BY lastSeen DESC, id DESC")
@@ -124,9 +133,17 @@ interface GuardDao {
 
 @Database(
     entities = [ContactRow::class, MessageRow::class, SeenRow::class, DebugRow::class],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class GuardDatabase : RoomDatabase() {
     abstract fun dao(): GuardDao
+    abstract fun due(): DueDao
+}
+
+val ONE_TO_TWO = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE messages ADD COLUMN due INTEGER")
+        db.execSQL("ALTER TABLE messages ADD COLUMN remind INTEGER")
+    }
 }

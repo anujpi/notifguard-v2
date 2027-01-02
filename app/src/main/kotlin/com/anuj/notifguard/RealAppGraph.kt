@@ -17,10 +17,12 @@ import com.anuj.notifguard.service.AndroidSystemAccess
 import com.anuj.notifguard.service.ContactPhones
 import com.anuj.notifguard.service.GuardProcessor
 import com.anuj.notifguard.service.PingAgain
+import com.anuj.notifguard.service.Reminders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) : AppGraph {
@@ -33,6 +35,12 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     val actions = ActionStore(app)
     override val chats: ChatOpener = actions
     override val pings: PingPlayer = Alerter(app)
+
+    val reminders = Reminders(app, repository, ping = { pings.pingDefault() })
+
+    init {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { reminders.follow() } }
+    }
 
     private val contactPhones = ContactPhones(app)
 

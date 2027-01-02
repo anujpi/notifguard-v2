@@ -518,6 +518,7 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
         modifier
             .fillMaxWidth()
             .padding(horizontal = Side)
+            .remindable(newest)
             .pressable(label = if (all) "Show less" else "Show more", onClick = toggle)
             .padding(start = CardText, end = CardText, top = 20.dp, bottom = 8.dp),
     ) {
@@ -564,7 +565,7 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
 private fun Earlier(m: StoredMessage, modifier: Modifier) {
     val board = LocalBoard.current
     val large = LocalDensity.current.fontScale > 1.15f
-    Row(modifier.fillMaxWidth().padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
+    Row(modifier.fillMaxWidth().remindable(m).padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
         Column(Modifier.weight(1f).alignByBaseline()) {
             Text(line(m, m.senderName.takeIf { m.groupName != null }), style = MaterialTheme.typography.bodyLarge, color = board.ink)
             if (large) Time(stamp(m.time), Modifier.padding(top = 4.dp))

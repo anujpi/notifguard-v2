@@ -87,6 +87,9 @@ import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.data.Box as MessageBox
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.screens.LocalRemind
+import com.anuj.notifguard.ui.screens.RemindHost
 import kotlinx.coroutines.flow.first
 import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.LocalCamera
@@ -267,7 +270,8 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     }
     // Whether or not the guard itself is running to do it.
     LaunchedEffect(graph) { graph.repository.keepTime() }
-    CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }) { Box(Modifier.fillMaxSize()) {
+    var reminding by remember { mutableStateOf<StoredMessage?>(null) }
+    CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }, LocalRemind provides { reminding = it }) { Box(Modifier.fillMaxSize()) {
         // A page is pulled in from the right, where the cords go, and let back out the same way.
         // Tabs lie side by side in the bar's order.
         NavHost(
@@ -341,6 +345,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         CameraSocket { ring.value }
         Box(Modifier.fillMaxSize().clearOfSides()) {
             AnswerSheet(graph, sheet.answering, people.firstOrNull { it.id == sheet.answering?.contactId }?.name.orEmpty()) { sheet.answering = null }
+            RemindHost(graph, reminding) { reminding = null }
         }
     }
 }
