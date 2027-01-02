@@ -39,8 +39,15 @@ class DefaultIdentityMatcher : IdentityMatcher {
     }
 
     override fun match(parsed: ParsedNotification, contacts: List<Contact>): Match? {
+        val found = among(parsed, contacts.filter { it.enabled })
+        if (found?.contact?.tier != Tier.PRIVATE || contacts.none { it.resting }) return found
+        // A mode changes nothing for a private person: what went to somebody resting doesn't become theirs.
+        val before = among(parsed, contacts.mapNotNull { if (it.resting) it.copy(enabled = true) else it.takeIf { c -> c.enabled } })
+        return found.takeIf { before?.contact?.tier == Tier.PRIVATE }
+    }
+
+    private fun among(parsed: ParsedNotification, enabled: List<Contact>): Match? {
         if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) return null
-        val enabled = contacts.filter { it.enabled }
         val people = enabled.filter { it.kind == ContactKind.PERSON }
         if (parsed.kind != ConversationKind.GROUP) {
             return best(people, parsed.raw.packageName, party(parsed), inGroup = false)

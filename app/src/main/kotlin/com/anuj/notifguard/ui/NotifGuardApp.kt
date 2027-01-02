@@ -104,6 +104,7 @@ import com.anuj.notifguard.ui.screens.EditorScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
 import com.anuj.notifguard.ui.screens.ProofScreen
+import com.anuj.notifguard.ui.screens.ModesScreen
 import com.anuj.notifguard.ui.screens.QuietScreen
 import com.anuj.notifguard.ui.screens.RepliesScreen
 import com.anuj.notifguard.ui.screens.SearchScreen
@@ -150,6 +151,7 @@ object Routes {
     const val APPS = "apps"
     const val WORDS = "words"
     const val THROUGH = "through"
+    const val MODES = "modes"
     const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
@@ -321,6 +323,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.SEARCH) { SearchScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.THROUGH) { ThroughScreen(graph, back, nav::navigate) }
+            screen(Routes.MODES) { ModesScreen(graph, back) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.WORDS) { WordsScreen(graph, back) }
             screen(Routes.REPLIES) { RepliesScreen(graph, back) }

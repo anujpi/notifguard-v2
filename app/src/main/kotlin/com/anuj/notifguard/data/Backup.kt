@@ -192,6 +192,8 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 neverSleeps = phone.neverSleeps,
                 guardOn = phone.guardOn,
                 guardBackAt = phone.guardBackAt,
+                modeRun = phone.modeRun,
+                modeEndedAt = phone.modeEndedAt,
             )
         }
         clearDamaged()

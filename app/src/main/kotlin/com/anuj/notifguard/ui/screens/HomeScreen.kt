@@ -173,6 +173,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val scroll = rememberScrollState()
     val board = LocalBoard.current
     val guarding = settings.guardOn && status.guards
+    val mode = modeNow(settings)?.takeIf { guarding }
     // With nobody picked there is one spare cord, and its plug hangs by the empty socket.
     val cords = remember(people) {
         if (people.isEmpty()) listOf(PatchCord(SPARE, WhiteCord, plugged = false))
@@ -214,13 +215,14 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             guardOn = settings.guardOn,
             status = status,
             locked = locked,
-            chats = people.count { it.enabled },
+            chats = people.count { it.enabled && (mode == null || mode.mode in it.modes) },
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.guard(on) } } },
             backAt = settings.guardBackAt,
             onBackAt = { at -> scope.launch { graph.repository.updateSettings { if (it.guardOn) it else it.guard(false, at) } } },
             onFix = { go(Routes.SETUP) },
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
+        if (mode != null) ModeLine(graph, mode, Clear)
         if (locked) Alert("NotifGuard can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
         else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }

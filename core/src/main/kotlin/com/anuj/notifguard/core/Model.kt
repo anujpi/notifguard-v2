@@ -3,6 +3,7 @@ package com.anuj.notifguard.core
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
 @Serializable
@@ -148,6 +149,10 @@ data class Contact(
     val soundTitle: String? = null,
     /** He chose a sound for this private person. Without it they make none, whatever [sound] says. */
     val privateSound: Boolean = false,
+    /** The modes they still get through in. Only for PICKED. */
+    val modes: Set<ModeId> = emptySet(),
+    /** Off only because a mode is on. Never saved. */
+    @Transient val resting: Boolean = false,
 ) {
     val heardSound: PingSound get() = if (tier == Tier.PRIVATE && !privateSound) PingSound.NONE else sound
 
@@ -230,6 +235,12 @@ data class GuardSettings(
     /** Can't wait: a delivery or cab arriving, and money leaving an account. */
     val atDoor: Boolean = false,
     val moneyOut: Boolean = false,
+    /** What he changed about Lecture, Exam and Sleep. */
+    val modes: Map<ModeId, ModeRules> = emptyMap(),
+    val modeRun: ModeRun? = null,
+    /** When he last ended one by hand. */
+    val modeEndedAt: Long? = null,
+    val lastMode: ModeId = ModeId.LECTURE,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

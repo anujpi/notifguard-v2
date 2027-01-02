@@ -24,6 +24,7 @@ import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
+import com.anuj.notifguard.core.inMode
 import com.anuj.notifguard.core.instagramSender
 import com.anuj.notifguard.core.touchesPrivate
 import com.anuj.notifguard.core.withPhones
@@ -295,9 +296,9 @@ class GuardProcessor(
         // Nobody is known and nothing can be stored, so it stays where Android put it. Swept once the key is back.
         if (repository.locked.value) return
         // Somebody's time to come back may have passed a moment ago.
-        val contacts = repository.contacts.value.map { it.standing(arrived) }
+        // A mode that is on rests whoever it doesn't name.
+        val (contacts, settings) = repository.settings.value.at(arrived).inMode(repository.contacts.value.map { it.standing(arrived) }, arrived)
         val raw = known(listOf(posted), contacts).single()
-        val settings = repository.settings.value.at(arrived)
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {

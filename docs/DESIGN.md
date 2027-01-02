@@ -294,6 +294,9 @@ Private messages, This app; two screens in all at 411 x 891. `PickOne` for each 
 controls end at 24 dp.
 **App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved; the rest are one row until it is opened. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
 
+**Modes.** Reached from underlined words beside the Settings title. Lecture, Exam and Sleep in one `Segmented`; for the chosen one: lengths as chips that start it at once, who of the picked people gets through as ticks,
+then the weekly times. Nobody private is listed or hinted at. While one is on, Home says "Lecture until 11:30 am" with End, and the sentence counts only who gets through.
+
 **Pulling plugs**: every plug that means something comes out: a person's on Home and on their page (off and on), everyone else's in Settings, an app's in App by app. A tap or a screen reader action does the same. One line on Home and in Settings says so until the first pull. When somebody writes while Home is open, a light runs down their cord; the message doesn't wait for it.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 
