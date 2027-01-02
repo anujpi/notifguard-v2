@@ -58,7 +58,8 @@ NotifGuard works by person. Plug in the few who matter, across all their apps, a
 - What can't wait can still get through, if you switch it on: your own words, one-time codes, someone who keeps trying, a delivery at the door.
 
 **Private people**
-- Gone from the shade, and kept in a vault behind your fingerprint or PIN. All the phone shows is a small animation at the camera, with no name.
+- Gone from the shade, and kept in a vault behind your fingerprint or PIN. On screen there is a small animation at the camera, with no name;
+  the words come with a tap. Unread ones leave a first letter and a count in the shade, and the lock screen says only "Private message". Both can be switched off.
 
 <img src="docs/images/private.png" width="720" alt="The private animation: a cord that plugs into the camera hole">
 
