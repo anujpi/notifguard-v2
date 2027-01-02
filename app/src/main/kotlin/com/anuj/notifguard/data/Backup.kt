@@ -2,6 +2,7 @@ package com.anuj.notifguard.data
 
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.PingSound
 import com.anuj.notifguard.core.Tier
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -123,7 +124,7 @@ fun InputStream.readBackup(): ByteArray {
 
 suspend fun GuardRepository.backup(): Backup {
     awaitReady()
-    return Backup(contacts.value.sortedBy { it.id }.map { it.copy(id = 0) }, settings.value)
+    return Backup(contacts.value.sortedBy { it.id }.map { it.copy(id = 0).forAnotherPhone() }, settings.value)
 }
 
 /**
@@ -170,14 +171,14 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             )
             // Switched off they aren't hidden, so a file that has them picked doesn't get to say whether they are on.
             if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) {
-                next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups, enabled = old.enabled, backAt = old.backAt)
+                next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups, enabled = old.enabled, backAt = old.backAt, privateSound = false)
             }
             namesakes.forEach { tuck(it.id) }
             val id = saveContact(next)
             check(id != 0L) { "Nothing can be saved now" }
             copies.forEach { fold(it.id, id) }
-            namesakes.forEach { check(saveContact(it.copy(tier = Tier.PRIVATE)) != 0L) { "Nothing can be saved now" } }
-            here.replaceAll { if (it in namesakes) it.copy(tier = Tier.PRIVATE) else it }
+            namesakes.forEach { check(saveContact(it.copy(tier = Tier.PRIVATE, privateSound = false)) != 0L) { "Nothing can be saved now" } }
+            here.replaceAll { if (it in namesakes) it.copy(tier = Tier.PRIVATE, privateSound = false) else it }
             val gone = copies.map { it.id } + listOfNotNull(old?.id)
             here.removeAll { it.id in gone }
             here.add(next.copy(id = id))
@@ -196,6 +197,11 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
         clearDamaged()
     }
 }
+
+/** One of the phone's sounds or a file means nothing on another phone: the phone's sound, or none for a private one. */
+private fun Contact.forAnotherPhone() =
+    if (sound != PingSound.PHONE && sound != PingSound.FILE) this
+    else copy(sound = PingSound.DEFAULT, soundRef = null, soundTitle = null, privateSound = false)
 
 private fun Contact.same(other: Contact) = kind == other.kind && name == other.name && handles.toSet() == other.handles.toSet()
 

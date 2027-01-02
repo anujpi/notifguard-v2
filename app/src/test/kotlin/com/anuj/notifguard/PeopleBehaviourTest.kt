@@ -290,7 +290,7 @@ class PeopleBehaviourTest {
         assertEquals(PrivateStyle.SLOTH, shown.contact.privateStyle)
         assertTrue(shown.sample)
         compose.tap("When they write", scroll = true)
-        compose.onNodeWithText("Never a sound, only vibration.").assertExists()
+        compose.onNodeWithText("Only vibration, unless you pick a sound.").assertExists()
         compose.onNodeWithText("Play it at the top").assertDoesNotExist()
         compose.onNodeWithText("Keep them hidden").assertExists()
     }

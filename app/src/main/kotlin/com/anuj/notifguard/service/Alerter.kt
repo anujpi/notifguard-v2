@@ -26,6 +26,13 @@ import com.anuj.notifguard.core.Tier
 /** The speaker and the motor. */
 interface AlertOutput {
     fun sound(sound: PingSound)
+
+    /** His own choice for somebody, [ref] saying which. [otherwise] is heard if it can't be played any more. */
+    fun chosen(sound: PingSound, ref: String?, otherwise: PingSound) = sound(sound)
+
+    /** Cuts off a chosen sound that is still playing. */
+    fun stopSound() = Unit
+
     fun vibrate(vibration: PingVibration)
     fun ring() {}
     fun hush() {}
@@ -64,26 +71,41 @@ class Alerter(
         output.hush()
     }
 
-    override fun ping(contact: Contact) {
-        val sound = if (contact.tier == Tier.PRIVATE) PingSound.NONE else contact.sound
-        play(contact.id, sound, contact.vibration)
+    override fun ping(contact: Contact) = play(contact.id, contact.vibration) { hear(contact) }
+
+    override fun preview(contact: Contact) = play(null, contact.vibration) {
+        output.stopSound()
+        hear(contact)
     }
 
-    override fun pingDefault() = play(DEFAULT_ID, PingSound.DEFAULT, PingVibration.DOUBLE)
+    override fun pingDefault() = play(DEFAULT_ID, PingVibration.DOUBLE) { output.sound(PingSound.DEFAULT) }
 
+    private fun hear(contact: Contact) = when (val sound = contact.heardSound) {
+        PingSound.NONE -> Unit
+        PingSound.PHONE, PingSound.FILE -> output.chosen(
+            sound,
+            contact.soundRef,
+            if (contact.tier == Tier.PRIVATE) PingSound.NONE else PingSound.DEFAULT,
+        )
+        else -> output.sound(sound)
+    }
+
+    /** [id] is who it is for, whose pings are kept apart in time; null is a try he asked for, which always plays. */
     @Synchronized
-    private fun play(id: Long, sound: PingSound, vibration: PingVibration) {
+    private fun play(id: Long?, vibration: PingVibration, hear: () -> Unit) {
         val filter = notifications.currentInterruptionFilter
         val disturb = filter == NotificationManager.INTERRUPTION_FILTER_ALL ||
             filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN
         val ringer = audio.ringerMode
         if (!disturb || ringer == AudioManager.RINGER_MODE_SILENT) return
         val now = clock()
-        val previous = last[id]
-        if (previous != null && now - previous < MIN_GAP) return
-        last[id] = now
+        if (id != null) {
+            val previous = last[id]
+            if (previous != null && now - previous < MIN_GAP) return
+            last[id] = now
+        }
         val inCall = audio.mode != AudioManager.MODE_NORMAL
-        if (ringer == AudioManager.RINGER_MODE_NORMAL && !inCall && sound != PingSound.NONE) output.sound(sound)
+        if (ringer == AudioManager.RINGER_MODE_NORMAL && !inCall) hear()
         if (vibration != PingVibration.NONE) output.vibrate(vibration)
     }
 
@@ -111,7 +133,14 @@ class DeviceAlertOutput internal constructor(
         .setUsage(AudioAttributes.USAGE_NOTIFICATION)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
-    private val handler = Handler(Looper.getMainLooper())
+    private val files = SoundFiles(context)
+    /** How a chosen sound is got ready, or null if it can't be. */
+    internal var chosenTone: (Uri) -> Tone? = { soundTone(context, it, attributes) }
+    private var own: Tone? = null
+    private val stopOwn = Runnable {
+        own?.stop()
+        own = null
+    }
     private val tones = HashMap<PingSound, ShortArray>()
     /** Getting a ringtone ready reads the media store, which is too slow for the main thread. */
     private val thread = HandlerThread("ping").apply { start() }
@@ -151,19 +180,48 @@ class DeviceAlertOutput internal constructor(
         }
 
     override fun sound(sound: PingSound) {
-        runCatching {
-            when (sound) {
-                PingSound.DEFAULT -> player.post {
-                    runCatching {
-                        ready()?.let {
-                            it.stop()
-                            it.play()
-                        }
-                    }
-                }
-                PingSound.SOFT, PingSound.BELL -> playTone(tones.getOrPut(sound) { Tones.render(sound) })
-                PingSound.NONE -> Unit
+        player.post {
+            runCatching {
+                stopOwn()
+                play(sound)
             }
+        }
+    }
+
+    override fun chosen(sound: PingSound, ref: String?, otherwise: PingSound) {
+        player.post {
+            runCatching {
+                stopOwn()
+                val uri = ref?.let { if (sound == PingSound.FILE) files.uri(it) else Uri.parse(it) }
+                val tone = uri?.let { runCatching { chosenTone(it)?.also(Tone::play) }.getOrNull() }
+                if (tone == null) {
+                    play(otherwise)
+                } else {
+                    own = tone
+                    player.postDelayed(stopOwn, CHOSEN_MILLIS)
+                }
+            }
+        }
+    }
+
+    override fun stopSound() {
+        player.post { runCatching { stopOwn() } }
+    }
+
+    private fun stopOwn() {
+        player.removeCallbacks(stopOwn)
+        stopOwn.run()
+    }
+
+    private fun play(sound: PingSound) {
+        if (sound == PingSound.DEFAULT) {
+            ready()?.let {
+                it.stop()
+                it.play()
+            }
+        } else if (sound != PingSound.NONE) {
+            val pcm = tones.getOrPut(sound) { Tones.render(sound) }
+            if (pcm.isNotEmpty()) playTone(pcm)
         }
     }
 
@@ -181,7 +239,7 @@ class DeviceAlertOutput internal constructor(
             .build()
         track.write(pcm, 0, pcm.size)
         track.play()
-        handler.postDelayed({ track.release() }, pcm.size * 1000L / Tones.RATE + 200)
+        player.postDelayed({ track.release() }, pcm.size * 1000L / Tones.RATE + 200)
     }
 
     override fun vibrate(vibration: PingVibration) {
@@ -200,6 +258,7 @@ class DeviceAlertOutput internal constructor(
 }
 
 private const val RING_MILLIS = 20_000L
+private const val CHOSEN_MILLIS = 6_000L
 
 /** Milliseconds of each step and how hard the motor runs in it, 0..255. The editor draws the same numbers. */
 val PingVibration.waveform: Pair<LongArray, IntArray>?
