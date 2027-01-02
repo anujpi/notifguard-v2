@@ -162,7 +162,8 @@ fun LinkedNote(said: String, undo: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun rememberUnheard(graph: AppGraph, contacts: List<Contact>, heard: Set<Long?>?, held: Int?): Map<Long, SeenSender?> {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
-    val quiet = if (heard == null) emptyList() else contacts.filter { it.tier == Tier.PICKED && it.id !in heard }
+    // Not before the count is there as well, or the box is looked through twice.
+    val quiet = if (heard == null || held == null) emptyList() else contacts.filter { it.tier == Tier.PICKED && it.id !in heard }
     val found = remember(graph, contacts, quiet, settings.notThem, held) {
         if (quiet.isEmpty()) flowOf(emptyMap())
         else graph.repository.seenSenders().map { unheard(graph.repository, contacts, quiet, it, settings) }

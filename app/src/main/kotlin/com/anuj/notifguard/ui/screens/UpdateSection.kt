@@ -48,10 +48,10 @@ internal fun UpdateSection(updates: Updates) {
                 UpdateState.Unknown -> "New versions come from GitHub."
                 UpdateState.Looking -> "Looking"
                 UpdateState.Newest -> "There is nothing newer than what you have."
-                is UpdateState.Found -> "NotifGuard ${now.release.version} is out"
+                is UpdateState.Found -> "Raku ${now.release.version} is out"
                 is UpdateState.Loading -> "Downloading ${now.release.version}, ${now.percent} %"
                 is UpdateState.Ready ->
-                    if (asked && !updates.mayInstall()) "Allow NotifGuard to install apps, then come back and tap Install." else "NotifGuard ${now.release.version} is ready"
+                    if (asked && !updates.mayInstall()) "Allow Raku to install apps, then come back and tap Install." else "Raku ${now.release.version} is ready"
                 is UpdateState.Failed -> now.why
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -71,7 +71,7 @@ internal fun UpdateSection(updates: Updates) {
     }
     ToggleRow("Check once a day", "When you open the app", auto) { updates.setAuto(it) }
     Note(
-        "This is all NotifGuard uses the internet for. It only asks GitHub, which sees your internet address as any site does. Nothing about your people, messages or phone is sent.",
+        "This is all Raku uses the internet for. It only asks GitHub, which sees your internet address as any site does. Nothing about your people, messages or phone is sent.",
         Modifier.padding(horizontal = Side, vertical = 8.dp),
     )
 }

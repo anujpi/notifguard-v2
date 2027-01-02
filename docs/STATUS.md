@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.5.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.5.1 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -40,6 +40,9 @@ drawn.
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
 
+1.5.1: now called Raku. The package name `com.anuj.notifguard`, the key's alias and the backup format keep the old name on purpose: changing them would cut off
+installed copies, saved data and backup files. The same app but for a lookup on Home that ran twice, and the first release signed with its own key.
+
 1.5.0. Three new permissions, all asked for first: starting after a restart, the internet, and offering an update to install.
 - **Starts after a restart** of the phone by itself, once it has been unlocked.
 - **Catch up**: when a mode ends, Home says how many messages waited. One line a chat, questions and urgent ones first. The Quiet box offers the same when
@@ -72,7 +75,7 @@ editor says why a sound can't be heard right now.
 New in 1.4.0:
 - **Due**: exam dates and deadlines found in messages, in a strip on top of the Inbox, with a reminder the evening before and 2 hours ahead. "Cancelled" or "postponed"
   later in that chat marks it Changed. Never from anybody private.
-- **Remind me**: hold a message in the Inbox, Quiet box or search, or share text to NotifGuard from any app.
+- **Remind me**: hold a message in the Inbox, Quiet box or search, or share text to Raku from any app.
 - **Modes**: Lecture, Exam and Sleep, by a tap, a tile or a weekly timetable, always with an end. Private people are hidden exactly as before.
 - **A sound for each person**, private ones too if he chooses one. Silent until then.
 - **Ring if they call twice**, even on silent, per picked person. Off at first. **At the door** and **Money out**, off at first.
@@ -104,14 +107,14 @@ says the phone's animation speed when it isn't the usual one.
 - A notification takes 0.4 ms to turn into a banner again; 1.2.0 had made it 1.6.
 
 1.2.0, reliability, and what was still lost. No new permission.
-- **A stopped guard is noticed.** When Samsung or an update cuts the listener off, NotifGuard binds it again (on opening the app, on
+- **A stopped guard is noticed.** When Samsung or an update cuts the listener off, Raku binds it again (on opening the app, on
   the tile, after an update, and about every two hours). If that fails it says so in the shade, and the tile says "Stopped".
 - **The key can't be read.** Then nothing is hidden, muted or thrown away, Home says so, and the shade is gone over once the key is back.
   A key that Android has wiped for good still looks like an empty app.
 - **Save and bring back** (Settings, This app): who he picked and the settings, in a file locked with a password. Never messages.
 - **Missed calls** on a phone in Hindi are read, and in any other language either line may name the caller.
 - **A picked group where somebody private wrote** ("groups too" on) pings for the others again, and only hers go to the vault.
-- **Codes that Android 15 holds back** from NotifGuard are left in the shade, where the real one is.
+- **Codes that Android 15 holds back** from Raku are left in the shade, where the real one is.
 - **Someone keeps trying** and **One-time codes** (Settings, both off at first) ping for people he didn't pick.
 - A private banner the screen went off on comes back at unlock. The reply sheet keeps its words when the phone turns or it is closed.
 - TalkBack says a banner as it comes; the private one waits as long as the phone asks and can be dismissed. Signal is called Signal.
@@ -135,7 +138,7 @@ reply is dropped as soon as its app has turned it to another chat. Picked people
 plugging somebody in by hand counts for that night.
 
 1.1.20, design round 10: a message can be answered from Home, the Inbox and the vault, through the reply its own app puts on its
-notification; a light runs up the cord as it goes. It needs no permission, and is only offered while NotifGuard still holds that reply,
+notification; a light runs up the cord as it goes. It needs no permission, and is only offered while Raku still holds that reply,
 so not after the phone restarts. Whether the app then delivered it, Android does not say. Somebody unplugged, or the whole guard, can come back
 after an hour or at 7 in the morning. Whoever waits in the Quiet box can be let through from there.
 
@@ -177,14 +180,14 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 1. Copy the APK to the phone and open it. If Samsung refuses: Settings > Security and privacy >
    **Auto Blocker** off, then allow installs from the app you opened it with.
-2. Open NotifGuard and follow the setup steps. If Android refuses notification access, open App
+2. Open Raku and follow the setup steps. If Android refuses notification access, open App
    info > ⋮ > **Allow restricted settings**, then try again. The menu entry only appears after the
    first refusal.
 3. If anyone is linked by phone number, allow **Contacts** in the setup steps, and keep that number saved
    in the phone's contacts.
 4. In WhatsApp's and Instagram's notification settings, turn off **Pop-up**. Otherwise her message
    can flash by before the app removes it, and picked people show two cards.
-5. Turn on Settings > **Debug log** in NotifGuard for the first day.
+5. Turn on Settings > **Debug log** in Raku for the first day.
 
 ## Check on the phone
 
@@ -208,11 +211,11 @@ In order of importance. If one fails, export that entry from the debug log; it b
 11. **Next morning** it still works: strangers silent, home screen shows no warning.
 12. Restart the phone, then repeat 1 to 3.
 13. **Speed.** With the debug log on, open the entry of a message that pinged. It says how long the chat app took to
-    post it, how long Android took to hand it over, how long NotifGuard took, and when the banner was on screen.
+    post it, how long Android took to hand it over, how long Raku took, and when the banner was on screen.
 14. **Private on Instagram.** With the debug log on, a private entry ends with what became of its notification: "is gone",
-    "is gone, after 2 tries" or "would not go". An entry that should be private and isn't shows a shape NotifGuard doesn't know yet.
+    "is gone, after 2 tries" or "would not go". An entry that should be private and isn't shows a shape Raku doesn't know yet.
 
-15. **The guard comes back.** Force stop NotifGuard, open it: within ten seconds Home is green and strangers are silent, without allowing
+15. **The guard comes back.** Force stop Raku, open it: within ten seconds Home is green and strangers are silent, without allowing
     access again. The tile says "Stopped" only while it isn't working.
 16. **Save and bring back**: save to a file, uninstall, install, bring it back.
 17. **Prove it on this phone** (Settings, Run setup again). Every line should pass. "Couldn't tell" means Samsung doesn't say when it sounded; answer by ear.
@@ -221,19 +224,17 @@ In order of importance. If one fails, export that entry from the debug log; it b
 20. **Due**: have someone write "maths test on friday 10 am". It is on top of the Inbox, and the reminder comes at 7 pm the evening before.
 21. **A clock alarm or reminder** from another app still sounds with the guard on.
 22. **Modes**: start Lecture for 45 minutes from the tile. Only whoever is ticked pings, and a private person is hidden as ever.
-23. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from NotifGuard; it should ping all the same.
+23. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from Raku; it should ping all the same.
 24. **Pings are heard** (1.4.1): guard on, ringer on, somebody picked writes. Their sound and vibration, as loud as the ringtone. The entry in the debug log has a line that starts with "Sound:".
 
-25. **Restart** the phone, unlock it, don't open NotifGuard: within a minute strangers are silent.
+25. **Restart** the phone, unlock it, don't open Raku: within a minute strangers are silent.
 26. **Catch up**: start a mode for a few minutes, have two people write, wait for its end, open Home.
 27. **Who to pick**: open one person's messages from the shade on three days. Home then asks. Answering from the shade should count too; that depends on the chat app.
 28. **Updates**: after publishing a release, "Check for a new version" finds it, and installing it keeps people and messages.
 
 ## Releasing
 
-- On GitHub, a release (not a draft or pre-release) with a tag such as `v1.6.0` and the APK attached. Raise `versionCode` and `versionName` first.
-- The same signing key each time, or the app turns the file down. A key of his own has to come before others install it: changing it later means uninstalling.
-- The forms in `.github/ISSUE_TEMPLATE` show once they are on `main`.
+See RELEASING.md. The forms in `.github/ISSUE_TEMPLATE` are live.
 
 ## Known limits
 
@@ -271,13 +272,6 @@ In order of importance. If one fails, export that entry from the debug log; it b
 - The same text from the same person within 3 seconds counts as one. Edited messages ping.
 - Silent mode and Do Not Disturb win over everything.
 
-## Git
-
-- All work is on one feature branch. The GitHub repository starts empty, so `main` has to be created
-  from the first commit before a PR can be opened:
-  `git push origin e3c73ba:refs/heads/main`, then push the feature branch, then open the PR.
-- If the repository is public, the commit email is visible to everyone.
-
 ## When design work resumes
 
 - Open from the last review: Settings looks like any app's, and could show where everyone else's messages go; the
@@ -287,6 +281,6 @@ In order of importance. If one fails, export that entry from the debug log; it b
 ## Notes for whoever resumes
 
 - Needs Android SDK 36 (`local.properties` with `sdk.dir`) and JDK 17 or 21. Commands are in NOTES.md.
-- The release APK is signed with the debug key of the machine that built it. A build from another
-  machine won't install over it: uninstall first, which also deletes the contacts and the vault.
+- Releases are signed on GitHub with their own key. A local build gets the machine's debug key and won't install over a
+  release: uninstall first, which also deletes the contacts and the vault.
 - Every commit is authored and committed by Anuj Pandita only, on this branch, never on main.

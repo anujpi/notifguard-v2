@@ -63,7 +63,7 @@ class AndroidProofBench(
         val heard = ProofLine.expect(++id)
         val note = NotificationCompat.Builder(context, ProofLine.CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle("NotifGuard test")
+            .setContentTitle("Raku test")
             .setContentText("Only a test")
             .setTimeoutAfter(GONE_MILLIS)
             .setLocalOnly(true)

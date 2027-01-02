@@ -55,7 +55,7 @@ class TestExportTest {
             "Zebedee", "marmalade", "Priya", "Rahul", "Quillon", "CSE", "2027", "otp", "482913", "9876543210", "9812300000",
             "65500000000001", "3069r1", "priya_x",
         ).forEach { assertFalse("$it in $out", out.contains(it, ignoreCase = true)) }
-        assertTrue(""""decision": "private-direct"""" in out && "NotifGuard: " in out)
+        assertTrue(""""decision": "private-direct"""" in out && "Raku: " in out)
 
         val samples = RawJson.decodeSamples(out)
         val engine = DefaultGuardEngine()

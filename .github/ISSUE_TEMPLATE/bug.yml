@@ -26,9 +26,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: NotifGuard version
-      description: In the app, under Settings, Feedback. "Copy" there gives you all three of these.
-      placeholder: 1.5.0
+      label: Raku version
+      description: In the app, under Settings, Updates and feedback. "Copy" there gives you all three of these.
+      placeholder: 1.5.1
     validations:
       required: true
   - type: input

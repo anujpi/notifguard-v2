@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.anuj.notifguard.service.REPO
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Glyph
@@ -47,7 +48,7 @@ import com.anuj.notifguard.ui.theme.LocalBoard
 
 /** The form's address. While it is empty the page has no button for it. */
 private const val FORM = ""
-private const val ISSUES = "https://github.com/anujpi/notifguard-v2/issues/new/choose"
+private const val ISSUES = "https://github.com/$REPO/issues/new/choose"
 
 /** One line high, so that Settings stays two screens. */
 @Composable
@@ -65,7 +66,7 @@ internal fun ShortRow(title: String, value: String? = null, onClick: () -> Unit)
 /** What to say about the phone. Only ever shown and copied, never sent. */
 internal fun aboutPhone(context: Context): String {
     val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "unknown"
-    return "NotifGuard $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}"
+    return "Raku $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER.replaceFirstChar(Char::uppercase)} ${Build.MODEL}"
 }
 
 /** New versions, and ways to say something about the app, those in the browser. */
@@ -95,7 +96,7 @@ fun FeedbackScreen(graph: AppGraph, back: () -> Unit, form: String = FORM) {
                 Note("If something doesn't work, add this line:")
                 Note(about, color = LocalBoard.current.ink)
                 PlateButton(if (copied) "Copied" else "Copy", tone = ButtonTone.FLAT) {
-                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("NotifGuard", about))
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Raku", about))
                     copied = true
                 }
             }

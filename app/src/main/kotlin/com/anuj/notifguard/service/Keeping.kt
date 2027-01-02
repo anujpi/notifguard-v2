@@ -69,7 +69,7 @@ class AndroidSaveNote(private val context: Context) : SaveNote {
         val text = "Nothing is tucked out of the shade until saving works again. Check that the phone has free space."
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle("NotifGuard couldn't save a message")
+            .setContentTitle("Raku couldn't save a message")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)

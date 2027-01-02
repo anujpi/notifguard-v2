@@ -16,10 +16,10 @@ import com.anuj.notifguard.core.linkedByNumber
 
 /** A grant that something he set up depends on. */
 enum class Grant(val title: String, val text: String) {
-    CONTACTS("NotifGuard can't read contacts", "People linked by number aren't recognised. Tap to allow it again."),
-    OVERLAY("NotifGuard can't show banners", "Show over other apps is off. Tap to allow it again."),
-    BATTERY("The phone may close NotifGuard", "Battery use is restricted. Tap to set it to Unrestricted again."),
-    NOTIFICATIONS("NotifGuard's notifications are off", "Tap to allow them again."),
+    CONTACTS("Raku can't read contacts", "People linked by number aren't recognised. Tap to allow it again."),
+    OVERLAY("Raku can't show banners", "Show over other apps is off. Tap to allow it again."),
+    BATTERY("The phone may close Raku", "Battery use is restricted. Tap to set it to Unrestricted again."),
+    NOTIFICATIONS("Raku's notifications are off", "Tap to allow them again."),
 }
 
 /** The grants that are off and that a current contact or setting needs. */

@@ -45,7 +45,7 @@ fun DamagedScreen(graph: AppGraph, bring: () -> Unit) {
                 style = MaterialTheme.typography.displayMedium.copy(lineBreak = LineBreak.Heading),
                 color = ink,
             )
-            Text("What NotifGuard saved is damaged", Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = ink)
+            Text("What Raku saved is damaged", Modifier.padding(top = 20.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = ink)
             Note((if (open) "It can't be read, so nothing is held back." else "Somebody you picked or hid may be gone. The rest works as before.") + " It is set aside on this phone, not deleted.", Modifier.padding(top = 4.dp))
             PlateButton("Bring back from a file", Modifier.fillMaxWidth().padding(top = 28.dp), onClick = bring)
             PlateButton("Start over", Modifier.padding(top = 12.dp), ButtonTone.FLAT) { asking = true }

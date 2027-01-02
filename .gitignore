@@ -8,3 +8,6 @@ captures/
 *.keystore
 *.jks
 .DS_Store
+*.p12
+/raku-v*.apk
+/signer.txt

@@ -24,6 +24,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "NotifGuard"
+rootProject.name = "Raku"
 include(":core")
 include(":app")

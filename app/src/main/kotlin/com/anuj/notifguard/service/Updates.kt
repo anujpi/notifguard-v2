@@ -29,6 +29,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
+/** Where the app lives on GitHub. Copies already installed keep the old one after a rename, and GitHub sends them on. */
+const val REPO = "anujpi/notifguard-v2"
+
 /** A version on GitHub that is newer than this one. [sha256] is GitHub's own, where it gives one. */
 data class Release(val version: String, val apk: String, val size: Long, val sha256: String? = null)
 
@@ -88,7 +91,7 @@ class GitHubUpdates(
 ) : Updates {
     private val app = context.applicationContext
     private val kept = app.getSharedPreferences("updates", Context.MODE_PRIVATE)
-    private val file = File(app.cacheDir, "update/NotifGuard.apk")
+    private val file = File(app.cacheDir, "update/raku.apk")
     private val installed = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull().orEmpty()
     private val current = MutableStateFlow<UpdateState>(UpdateState.Unknown)
     private val allowed = MutableStateFlow(kept.getBoolean(AUTO, true))
@@ -196,7 +199,7 @@ class GitHubUpdates(
     }
 
     companion object {
-        private const val LATEST = "https://api.github.com/repos/anujpi/notifguard-v2/releases/latest"
+        private const val LATEST = "https://api.github.com/repos/$REPO/releases/latest"
         private val HOSTS = setOf("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
         private const val AUTO = "auto"
         private const val LOOKED = "looked"
@@ -273,7 +276,7 @@ class GitHubUpdates(
             connection.connectTimeout = 10_000
             connection.readTimeout = 20_000
             // Android's own would name the phone's model.
-            connection.setRequestProperty("User-Agent", "NotifGuard")
+            connection.setRequestProperty("User-Agent", "Raku")
             val code = connection.responseCode
             return Answer(code, connection.getHeaderField("Location"), if (code < 400) connection.inputStream else "".byteInputStream(), connection::disconnect)
         }

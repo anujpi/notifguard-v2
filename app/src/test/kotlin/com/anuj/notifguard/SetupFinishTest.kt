@@ -73,7 +73,7 @@ class SetupFinishTest {
         compose.onNodeWithText("Hide the originals").assertDoesNotExist()
         compose.onNodeWithText("Set Lock screen to hide content", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Turn off Pop-up in WhatsApp").assertExists()
-        compose.onNodeWithText("Chats muted inside WhatsApp itself send NotifGuard nothing.").assertExists()
+        compose.onNodeWithText("Chats muted inside WhatsApp itself send Raku nothing.").assertExists()
     }
 
     @Test fun `Done waits for someone to be picked`() {

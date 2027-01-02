@@ -170,7 +170,7 @@ private fun Added(name: String?, locked: Boolean, undo: () -> Unit) {
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = Side, end = Side - 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (locked) Note("NotifGuard can't read what it saved, so this can't be saved yet.", color = LocalBoard.current.ink)
+        if (locked) Note("Raku can't read what it saved, so this can't be saved yet.", color = LocalBoard.current.ink)
         else if (name != null) {
             Note("$name can reach you", Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = LocalBoard.current.ink)
             PlateButton("Undo", tone = ButtonTone.TEXT, onClick = undo)

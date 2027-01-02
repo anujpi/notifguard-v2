@@ -1,0 +1,13 @@
+# How merged pull requests are grouped in patch notes. Closed issues go by the same labels: see scripts/patch-notes.sh.
+changelog:
+  exclude:
+    labels: [skip-notes]
+  categories:
+    - title: Security
+      labels: [security]
+    - title: Features
+      labels: [enhancement, feature]
+    - title: Fixes
+      labels: [bug]
+    - title: Other
+      labels: ["*"]

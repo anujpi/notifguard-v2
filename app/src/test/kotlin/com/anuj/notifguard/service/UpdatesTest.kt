@@ -28,7 +28,7 @@ import org.robolectric.shadows.ShadowSigningInfo
 @RunWith(RobolectricTestRunner::class)
 class UpdatesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val file = File(context.cacheDir, "update/NotifGuard.apk")
+    private val file = File(context.cacheDir, "update/raku.apk")
     private val apk = "an apk".toByteArray()
     private val sum = MessageDigest.getInstance("SHA-256").digest(apk).joinToString("") { "%02x".format(it) }
     private val asked = mutableListOf<URL>()
@@ -43,10 +43,10 @@ class UpdatesTest {
     )
 
     private val latest = "https://api.github.com/repos/anujpi/notifguard-v2/releases/latest"
-    private val download = "https://github.com/anujpi/notifguard-v2/releases/download/v9.1.0/NotifGuard.apk"
+    private val download = "https://github.com/anujpi/notifguard-v2/releases/download/v9.1.0/Raku.apk"
     private fun answer(code: Int, body: ByteArray = ByteArray(0), moved: String? = null) = { Answer(code, moved, body.inputStream()) }
 
-    private fun release(tag: String = "v9.1.0", digest: String? = "sha256:$sum", name: String = "NotifGuard.apk") = """
+    private fun release(tag: String = "v9.1.0", digest: String? = "sha256:$sum", name: String = "Raku.apk") = """
         {"tag_name":"$tag","body":"words","assets":[
           {"name":"notes.txt","size":1,"browser_download_url":"https://github.com/notes"},
           {"name":"$name","size":${apk.size},"digest":${digest?.let { "\"$it\"" }},"browser_download_url":"$download"}]}
@@ -70,6 +70,13 @@ class UpdatesTest {
             web[latest] = answer(200, it)
             assertEquals(UpdateState.Newest, updates().also { u -> u.look() }.state.value)
         }
+    }
+
+    @Test fun `a repository that was renamed is still found`() {
+        val moved = "https://api.github.com/repositories/42/releases/latest"
+        web[latest] = answer(301, moved = moved)
+        web[moved] = answer(200, release())
+        assertTrue(updates().also { it.look() }.state.value is UpdateState.Found)
     }
 
     @Test fun `versions are compared number by number`() {

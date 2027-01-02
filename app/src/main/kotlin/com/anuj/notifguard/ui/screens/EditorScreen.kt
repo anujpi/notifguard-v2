@@ -530,7 +530,7 @@ private fun Form(
                 Column(
                     Modifier.fillMaxWidth().background(board.low).navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
                 ) {
-                    if (locked) Note("NotifGuard can't read what it saved, so this can't be saved yet.", Modifier.padding(bottom = 10.dp), color = board.ink)
+                    if (locked) Note("Raku can't read what it saved, so this can't be saved yet.", Modifier.padding(bottom = 10.dp), color = board.ink)
                     else if (problem != null) Note("To save, ${problem.replaceFirstChar(Char::lowercase)}", Modifier.padding(bottom = 10.dp), color = board.ink)
                     PlateButton(
                         "Save",
@@ -1193,7 +1193,7 @@ private fun ManualSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, 
                     Note("A number needs at least 7 digits.")
                     Spacer(Modifier.height(8.dp))
                 }
-                Note("WhatsApp hides numbers, so save this one in your contacts. NotifGuard looks it up there.", Modifier.padding(bottom = 12.dp))
+                Note("WhatsApp hides numbers, so save this one in your contacts. Raku looks it up there.", Modifier.padding(bottom = 12.dp))
             }
             val clean = value.trim().let { if (type == HandleType.USERNAME) it.removePrefix("@") else it }
             val valid = clean.isNotEmpty() && (type != HandleType.PHONE || clean.count(Char::isDigit) >= 7)
