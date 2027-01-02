@@ -46,6 +46,10 @@ fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
                 update { it.copy(allowReminders = on) }
             }
+            // Here and not in Settings, which keeps to two screens.
+            ToggleRow("Due date reminders", "Exams and deadlines found in messages", settings.dueDates) { on ->
+                update { it.copy(dueDates = on) }
+            }
         }
     }
 }

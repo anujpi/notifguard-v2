@@ -40,8 +40,20 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
+/** The last four go with [MessageRow.due]. */
 @Serializable
-private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String, val mine: Boolean = false)
+internal data class MessagePayload(
+    val group: String?,
+    val sender: String,
+    val text: String,
+    val key: String,
+    val mine: Boolean = false,
+    val allDay: Boolean = false,
+    val topic: String? = null,
+    val changed: Boolean = false,
+    /** When it was last reminded of. */
+    val told: Long = 0,
+)
 
 @Serializable
 private class SeenPayload(val packageName: String, val name: String, val isGroup: Boolean, val handles: List<Handle>)
@@ -62,7 +74,7 @@ class RoomGuardRepository(
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
-    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).build()
+    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).addMigrations(ONE_TO_TWO).build()
     private val dao = db.dao()
     private val prefs = context.applicationContext.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
     private val ready = CompletableDeferred<Unit>()
@@ -77,6 +89,8 @@ class RoomGuardRepository(
     override val contacts: StateFlow<List<Contact>> = contactState
     override val locked: StateFlow<Boolean> = lockedState
     override val settings: StateFlow<GuardSettings> = settingsState
+    private val roomDues = RoomDues(db.due(), crypto, lockedState, { contactState.value }, { settingsState.value })
+    override val dues: Dues = roomDues
 
     init {
         scope.launch(Dispatchers.IO) {
@@ -145,7 +159,10 @@ class RoomGuardRepository(
 
     override suspend fun tuck(id: Long): Unit = withContext(NonCancellable) {
         awaitReady()
-        writing.withLock { dao.hand(id, id, Box.VAULT.name) }
+        writing.withLock {
+            dao.hand(id, id, Box.VAULT.name)
+            db.due().forgetVault()
+        }
     }
 
     override suspend fun fold(from: Long, into: Long): Unit = withContext(NonCancellable) {
@@ -155,6 +172,7 @@ class RoomGuardRepository(
             db.withTransaction {
                 dao.hand(from, into, Box.VAULT.name)
                 dao.deleteContact(from)
+                db.due().forgetVault()
             }
             contactState.value = loadContacts()
         }
@@ -175,6 +193,7 @@ class RoomGuardRepository(
                 }
             }
             rows.map { it.id }.chunked(500).forEach { dao.move(it, Box.VAULT.name, contact.id) }
+            db.due().forgetVault()
             val seen = dao.allSeen().filter { row ->
                 open(SeenPayload.serializer(), row.data)?.let(names::matches) == true
             }
@@ -216,23 +235,23 @@ class RoomGuardRepository(
 
     override suspend fun addMessages(messages: List<StoredMessage>) {
         if (messages.isEmpty()) return
-        val rows = messages.map {
-            val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
-            MessageRow(
-                hash = crypto.fingerprint(hash.joinToString("\u0000")),
-                box = it.box.name,
-                contactId = it.contactId,
-                packageName = it.packageName,
-                time = it.time,
-                read = it.read,
-                data = seal(
-                    MessagePayload.serializer(),
-                    MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine),
-                ),
-            )
-        }
         db.withTransaction {
-            dao.insertMessages(rows)
+            // One at a time: "the test is cancelled" must find the test that came with it.
+            messages.forEach {
+                val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
+                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine))
+                val row = MessageRow(
+                    hash = crypto.fingerprint(hash.joinToString("\u0000")),
+                    box = it.box.name,
+                    contactId = it.contactId,
+                    packageName = it.packageName,
+                    time = it.time,
+                    read = it.read,
+                    data = seal(MessagePayload.serializer(), payload),
+                    due = due,
+                )
+                dao.insertMessages(listOf(row))
+            }
             messages.map { it.box }.distinct().forEach { box ->
                 when (box) {
                     Box.QUIET -> dao.trimMessages(box.name, QUIET_CAP)

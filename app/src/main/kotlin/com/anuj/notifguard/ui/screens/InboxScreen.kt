@@ -182,6 +182,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                         item { Chip("All", chosen == null) { filter = null } }
                         items(newest, key = { it.id }) { c -> Chip(c.name.short(), chosen?.id == c.id) { filter = if (chosen?.id == c.id) null else c.id } }
                     }
+                    DueStrip(graph, Modifier.padding(start = edge, end = Side - TextReach))
                 }
             }
             if (stored != null && visible.isEmpty()) item {
@@ -373,7 +374,7 @@ private fun InboxRow(
     ) {
         Column {
             BoxWithConstraints(
-                Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen)
+                Modifier.fillMaxWidth().remindable(m).pressable(label = "Open chat", onClick = onOpen)
                     .semantics(mergeDescendants = true) {
                         if (unread) stateDescription = "Unread"
                         // Its name stands only on the first of the block.

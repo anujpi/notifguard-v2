@@ -209,6 +209,8 @@ data class GuardSettings(
     val codesThrough: Boolean = false,
     /** Chats he said are not a picked person's, as "contact id:chat id". No names: these settings are kept in the clear. */
     val notThem: Set<String> = emptySet(),
+    /** Exam dates and deadlines are taken out of messages and reminded of. */
+    val dueDates: Boolean = true,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 
