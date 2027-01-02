@@ -12,6 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -24,7 +27,10 @@ import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
+import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Choice
+import com.anuj.notifguard.ui.components.PlateButton
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
@@ -48,6 +54,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         scope.launch { graph.repository.updateSettings(change) }
     }
     val scroll = rememberScrollState()
+    var originals by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
         // Where the Inbox has its title, in the same size: both tabs say their word below already.
         Text(
@@ -90,6 +97,8 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         ToggleRow("Show on the lock screen", "Says one came, not from whom", settings.privateOnLock) { on ->
             update { it.copy(privateOnLock = on) }
         }
+        // Underlined words and not a row: the page is to stay two screens.
+        PlateButton("Hide the originals", Modifier.padding(start = Side - TextReach).height(48.dp), ButtonTone.TEXT) { originals = true }
 
         Section("This app")
         StopsRow { go(Routes.SETUP) }
@@ -98,4 +107,5 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
         Spacer(Modifier.height(TabBarSpace))
     }
+    OriginalsSheet(graph, originals) { originals = false }
 }

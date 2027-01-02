@@ -43,6 +43,7 @@ class LockedScreenTest {
         val graph = FakeGraph()
         compose.launch(graph)
         compose.tap("Add someone", scroll = true)
+        compose.tap("Type it in")
         compose.field("Name").performTextInput("Neha")
         graph.repository.locked.value = true
         compose.waitForIdle()

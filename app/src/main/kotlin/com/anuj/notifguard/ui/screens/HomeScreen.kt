@@ -184,6 +184,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val hint = remember { !graph.repository.settings.value.pulledOne }
     // Whoever was unplugged last can be given a time to come back.
     var unplugged by rememberSaveable { mutableStateOf<Long?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answer = LocalAnswer.current
     fun plug(c: Contact, on: Boolean, backAt: Long? = null) {
@@ -252,20 +253,21 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         }
         if (people.isEmpty() && !locked) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
-            FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
+            FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { adding = true }) { adding = true }
         }
         Spacer(Modifier.height(8.dp))
         if (private) {
             SmallRow("Private", "Open private messages", { go(Routes.VAULT) }) { SocketMark(Patch.SocketSize, covered = true) }
         }
         if (people.isNotEmpty()) {
-            SmallRow("Add someone", "Add someone", { go(Routes.editor(0)) }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
+            SmallRow("Add someone", "Add someone", { adding = true }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
         }
         if (low) QuietFront(quietCount) { go(Routes.QUIET) }
         Spacer(Modifier.height(TabBarSpace))
     }
     if (!low) QuietFront(quietCount, Modifier.onSizeChanged { front = it.height }) { go(Routes.QUIET) }
     }
+    AddSheet(graph, adding, { adding = false }, go)
 }
 
 /** [fadeIntoBoard], but not over the left margin [from] the edge: the cord there runs whole into the box. */

@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import com.anuj.notifguard.AccessStatus
@@ -40,7 +41,13 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
         )
     }
 
-    override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+    // Android 11 can open our own switch. Older ones only have the list of every app.
+    override fun notificationAccessIntent() =
+        if (Build.VERSION.SDK_INT < 30) Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+        else Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(
+            Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+            ComponentName(context, GuardListenerService::class.java).flattenToString(),
+        )
 
     override fun appInfoIntent() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, self)
 

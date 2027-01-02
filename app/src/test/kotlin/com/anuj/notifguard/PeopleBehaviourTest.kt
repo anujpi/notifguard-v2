@@ -69,7 +69,7 @@ class PeopleBehaviourTest {
     @Test fun `a person is added by linking someone who already wrote`() {
         val graph = Demo.graph(privateContact = false)
         compose.launch(graph)
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.tap("Link a recent chat", scroll = true)
         compose.tap("Sneha Iyer")
         compose.tap("Link 1 chat")
@@ -83,7 +83,7 @@ class PeopleBehaviourTest {
     @Test fun `saving needs a name and a way to recognise them`() {
         val graph = Demo.graph()
         compose.launch(graph)
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.field("Name").performTextInput("Dev")
         // Save stays found as "Save", can't be pressed, and says what is missing, as does the chats section.
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a chat")).performClick()
@@ -152,7 +152,7 @@ class PeopleBehaviourTest {
         fun secure() = compose.activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
         compose.launch(Demo.graph(privateContact = false))
         assertFalse(secure())
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.tap("Private")
         assertTrue(secure())
         compose.tapLabel("Back")
@@ -163,7 +163,7 @@ class PeopleBehaviourTest {
     @Test fun `a second private person can be added`() {
         val graph = Demo.graph()
         compose.launch(graph)
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.tap("Private")
         // The symbol picker offers every emoji, so only the name is meaningful here.
         assertEquals(0, count("Priya"))
@@ -238,7 +238,7 @@ class PeopleBehaviourTest {
 
     @Test fun `the button says why it can't save`() {
         compose.launch(Demo.graph())
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.onNodeWithContentDescription("Save").assertIsNotEnabled().assert(says("Link a recent chat, or add a name and a chat"))
         compose.onNodeWithText("To save, link a recent chat, or add a name and a chat").assertIsDisplayed()
         compose.onNodeWithText("Type a name").assertIsDisplayed()
@@ -387,7 +387,7 @@ class PeopleBehaviourTest {
 
     @Test fun `a number's hint waits until something is typed`() {
         compose.launch(Demo.graph())
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.tap("Type it in", scroll = true)
         compose.onNodeWithContentDescription("Name exactly as the app shows it").performTextInput("Sneha I")
         compose.tap("Number")
