@@ -98,6 +98,9 @@ interface GuardRepository {
 
     /** [from] turned out to be [into], who is private: everything kept of theirs goes to the vault under [into], and [from] goes. */
     suspend fun fold(from: Long, into: Long)
+
+    /** Everything filed under [id] goes to the vault, still theirs, before a namesake is saved and takes it by name. */
+    suspend fun tuck(id: Long)
     suspend fun updateSettings(change: (GuardSettings) -> GuardSettings)
 
     /** Newest first. VAULT rows are decrypted on read. */

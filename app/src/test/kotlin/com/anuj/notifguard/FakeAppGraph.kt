@@ -50,6 +50,7 @@ class FakeRepository : GuardRepository {
         return id
     }
     override suspend fun deleteContact(id: Long) = contacts.update { list -> list.filter { it.id != id } }
+    override suspend fun tuck(id: Long) = stored.update { all -> all.map { if (it.contactId == id) it.copy(box = Box.VAULT) else it } }
     override suspend fun fold(from: Long, into: Long) {
         stored.update { all -> all.map { if (it.contactId == from) it.copy(contactId = into, box = Box.VAULT) else it } }
         deleteContact(from)

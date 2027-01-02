@@ -143,6 +143,11 @@ class RoomGuardRepository(
         }
     }
 
+    override suspend fun tuck(id: Long): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock { dao.hand(id, id, Box.VAULT.name) }
+    }
+
     override suspend fun fold(from: Long, into: Long): Unit = withContext(NonCancellable) {
         awaitReady()
         writing.withLock {

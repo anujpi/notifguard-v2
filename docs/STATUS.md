@@ -40,7 +40,7 @@ drawn.
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
 
-1.3.0, design round 13 (91.4), on top of 1.2.0. No new permission.
+1.3.0, design round 13 (91.85), on top of 1.2.0. No new permission.
 - **Home** shows the other half too: a dark cord down the left into the front of the Quiet box, with how many are in it.
 - **Inbox** starts with what is new, then goes by day. A long run from one chat folds into "5 earlier".
 - **Reply on a banner**: pull a friend's or group's banner open and tap Reply. Never on a private one, never while locked.

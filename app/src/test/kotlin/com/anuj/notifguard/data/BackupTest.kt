@@ -197,6 +197,16 @@ class BackupTest {
         assertEquals(listOf(other), repository.contacts.value.single { it.id == 7L }.handles)
     }
 
+    @Test fun `two of one name in the file stay two, whichever comes first`() = runBlocking {
+        val two = listOf(Demo.private.copy(id = 0), open.copy(handles = listOf(other)))
+        listOf(two, two.reversed()).forEach { filed ->
+            val repository = FakeRepository()
+            repeat(2) { repository.bringBack(Backup(filed, settings)) }
+            assertEquals(setOf(Tier.PRIVATE to Demo.private.handles, Tier.PICKED to listOf(other)), repository.contacts.value.map { it.tier to it.handles }.toSet())
+            assertEquals(2, repository.contacts.value.size)
+        }
+    }
+
     @Test fun `a file with them switched off does not stop hiding them`() = runBlocking {
         val repository = FakeRepository()
         repository.saveContact(hidden)

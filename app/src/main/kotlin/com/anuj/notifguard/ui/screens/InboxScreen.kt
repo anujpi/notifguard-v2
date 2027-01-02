@@ -383,7 +383,7 @@ private fun InboxRow(
             ) {
                 val large = density.fontScale > 1.15f
                 val time = if (said.day) "${dayLabel(dayOf(m.time))}, ${clock(m.time)}" else clock(m.time)
-                val under = large || (said.first && !fitsBeside(name, time, type.titleLarge, constraints.maxWidth))
+                val under = large || said.day || (said.first && !fitsBeside(name, time, type.titleLarge, constraints.maxWidth))
                 val words: @Composable (Modifier) -> Unit = {
                     Text(
                         m.line,

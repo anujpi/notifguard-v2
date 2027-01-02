@@ -69,6 +69,16 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a namesake hidden by a file keeps their own messages`() = runBlocking {
+        val repository = open()
+        val namesake = repository.saveContact(RAHUL.copy(name = PRIYA.name))
+        repository.addMessages(listOf(message(1, Box.INBOX).copy(contactId = namesake, senderName = PRIYA.name)))
+        repository.bringBack(Backup(listOf(PRIYA), repository.settings.value))
+        assertEquals(2, repository.contacts.value.count { it.tier == Tier.PRIVATE })
+        assertEquals(listOf(namesake), repository.messages(Box.VAULT).first().map { it.contactId })
+    }
+
+    @Test
     fun `what somebody sent before they were private is in their vault after`() = runBlocking {
         val repository = open()
         val handle = PRIYA.handles.first { it.type == com.anuj.notifguard.core.HandleType.NAME }

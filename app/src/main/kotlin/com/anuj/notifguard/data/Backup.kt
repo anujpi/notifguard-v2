@@ -143,7 +143,10 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             var old = here.firstOrNull { it.same(filed) }
             val private = {
                 val all = here.filter { it.tier == Tier.PRIVATE } + were
-                val found = all.firstOrNull { it.sharesLink(filed) } ?: all.firstOrNull { it.namesake(filed) }
+                val found = all.firstOrNull { it.sharesLink(filed) } ?: all.firstOrNull { mine ->
+                    // Not by name where the file holds the private one as well, as somebody else.
+                    mine.namesake(filed) && backup.contacts.none { it !== filed && it.tier == Tier.PRIVATE && it.namesake(filed) && it.sharesLink(mine) }
+                }
                 here.firstOrNull { it.id == found?.id }
             }
             var copies = emptyList<Contact>()
@@ -169,6 +172,7 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) {
                 next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups, enabled = old.enabled, backAt = old.backAt)
             }
+            namesakes.forEach { tuck(it.id) }
             val id = saveContact(next)
             check(id != 0L) { "Nothing can be saved now" }
             copies.forEach { fold(it.id, id) }
