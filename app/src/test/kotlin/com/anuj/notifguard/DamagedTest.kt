@@ -39,6 +39,7 @@ class DamagedTest {
         compose.launch(damaged(FakeGraph()))
         compose.onNodeWithText("What NotifGuard saved is damaged").assertIsDisplayed()
         compose.onNodeWithText("Bring back from a file").assertIsDisplayed()
+        compose.shot("damaged")
         assertEquals(0, count("Pick who can reach you"))
     }
 

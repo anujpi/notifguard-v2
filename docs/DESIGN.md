@@ -174,11 +174,12 @@ _|___________________________
 - Someone switched off: plug hanging beside the socket, and "Switched off" where the message goes.
 - Private and Add someone end on the 24 dp edge, because no cord runs beside them.
 - The Quiet box front (`QuietFront`) is 8 dp from both sides: a steel body with a `Paint` lip, its name, and the number on a
-  `Rubber` plate ("999+" above 999; no plate when empty or still loading). It never says what was left out of the number. The
+  `Rubber` plate ("999+" above 999; no plate when empty or still loading). The number is only what is new since he last looked; no plate when nothing is. It never says what was left out of the number. The
   plate jumps once when the number grows while Home is open; nothing else on it moves. On yellow it has an edge in `line`.
   Its cord is 5 dp, the strangers' dark rubber edged in `line`, its centre 14 dp from the left; the bend moves with the
   scroll and the straight run always reaches the box. The page fades into the board above the box, but not over the cord.
 - A phone on its side (under 560 dp high): the front is the last thing in the scroll, and there is no left cord.
+- Never heard from: "Not heard from yet". When a chat in the Quiet box may be them: `Is "Rahul S" in the Quiet box Rahul?` with Yes and No under the row, never about anybody private.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
 - Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the
@@ -203,6 +204,15 @@ words. Up to three people have a lane each; from four, two do and everyone else 
 words above text scale 1.15). Of more than 6, the last 5 show, with "12 earlier" between the name and them, which opens the rest in place. Words are regular, up to 4
 lines, ink when new and `sub` when not; only the name and a new time are strong. The app is named once, after the block, and only when it isn't the one that person usually
 writes from. A message after the first is read out with the name.
+
+**Due.** On top of the Inbox, above New, only when something is to come: three lines at most, then "2 more". Each has the day in words, the message's words and a cross. "Changed"
+in place of the day when a later message cancelled or moved it. Holding a message down, here, in the Quiet box or in search, offers "Remind me".
+
+**Damaged.** In Home's place, on yellow: what is the matter, "Bring back from a file", "Start over". It may not claim more than is so: with somebody left to read it says
+"Something is missing", with nobody "Everyone can reach you".
+
+**Add someone.** A sheet, the same from Home, from the spare plug and at the end of setup. Recent chats by app first, one tap each, with "Sneha can reach you" and Undo under them; then From your
+contacts, Type it in and Someone private. The editor is for changing a person afterwards.
 
 **Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
 don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, since nothing connects here. Every
@@ -236,7 +246,10 @@ bottom, day headings between. No bubbles. A few messages start under the name; m
 **Setup.** One white cord from the camera down through a socket per step, one path however far it is scrolled. Steps done are short
 and the cord runs through them; it ends plugged into the first step still open, and the later sockets are empty. Notification access
 is one step that explains Android's first refusal in the order he will meet it. The line at the end names what is still open and
-what won't work without it.
+what won't work without it. The last step is "Pick who can reach you": Done is there once somebody is picked, or after one "Skip for now". Run again from Settings, its foot also
+has "Hide the originals" and "Prove it on this phone".
+
+**Prove it.** One plate that starts it, then a line per check with Pass, Fail or Couldn't tell, never by colour alone, and a plate to the page that fixes it. What only he can know it asks: "Did you hear it?"
 
 **Welcome.** The idea in one picture, and it fills everything the words leave: three cords from the camera, each straight down into
 its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, "Set it up", and in underlined words
@@ -256,7 +269,8 @@ of it picked: whoever shares a link or a name with them becomes one with them, a
 steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It
 answers who, how many and what last, in one look: the app's real icon, its name in headlineLarge, how many as a large figure at the
 right, and the newest line under it. A tap lifts a card out, wider than the box's inside, and opens it in place to its chats. At its
-foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
+foot, underlined words move that app to the shade from then on; what is held stays. Cards with something new come first, their figure is the new
+count with "new" under it, and the head says "3 new, 214 held". Under each chat in an open card: "Let them reach you", "It's someone I picked", and "Is this Rahul?" when a name is alike. All save at once, with Undo. Emptying the box is one tap, and can be undone
 for a few seconds.
 
 **Words that get through.** Reached from "What else gets through", whose row on Settings says what is on ("4 words, repeats, codes, reminders", or "Nothing").

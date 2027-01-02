@@ -57,6 +57,7 @@ class DueScreenTest {
         val (graph, fake) = graph("Test tomorrow")
         open(graph)
         await("Due")
+        compose.shot("due-1-strip")
         compose.onNodeWithText("Tomorrow").performClick()
         assertEquals(listOf("k1"), fake.opened)
         compose.onNodeWithContentDescription("Drop CSE B: Test tomorrow").performClick()
@@ -71,6 +72,7 @@ class DueScreenTest {
         compose.onNodeWithText("Sneha: bring the charger", substring = true, useUnmergedTree = true).performTouchInput { longClick() }
         await("Remind me")
         compose.onNodeWithText("Tomorrow morning").assertIsDisplayed()
+        compose.shot("due-2-remind")
         compose.onNodeWithText("In 1 hour").performClick()
         compose.waitUntil(5_000) { runBlocking { real.dues.all().first().size == 1 } }
         // The hold was not a tap too.

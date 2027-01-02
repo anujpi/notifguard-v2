@@ -113,7 +113,7 @@ interface GuardDao {
 | Persistence context, dirty checking | None. Changing an object changes nothing until you call an update |
 | `@OneToMany`, lazy loading | None. Join or query yourself |
 | `save()` | `@Upsert` |
-| `ddl-auto`, Flyway | `version = 1`. When a table changes, raise it and write a `Migration` |
+| `ddl-auto`, Flyway | `version = 2`. When a table changes, raise it and write a `Migration` |
 
 Queries worth reading, because JPA would have hidden them:
 
@@ -122,7 +122,7 @@ Queries worth reading, because JPA would have hidden them:
 - `insertMessages` ignores a row whose `hash` exists. That is how the same message is stored once.
 
 **Four tables**: `contacts`, `messages`, `seen` (people who wrote lately, for tap-to-link) and
-`debug`. `messages.box` is INBOX, QUIET or VAULT. Settings are one JSON string in
+`debug`. `messages.box` is INBOX, QUIET, VAULT, or NOTE for shared text to be reminded of. `due` and `remind` say when. Settings are one JSON string in
 `SharedPreferences`, a small key-value file.
 
 **Encryption.** Names, texts and handles are turned into JSON, encrypted with AES-256-GCM, and saved
@@ -130,6 +130,9 @@ in the `data` column. App name, time, box and read state stay readable, because 
 filter on them. That is why there is no `WHERE name = ...`: the app decrypts and compares in Kotlin.
 The AES key is random and itself encrypted by a key inside Android's Keystore, which never hands
 that key out. `hash` is an HMAC, so duplicates are found without storing what they say.
+
+**Damage.** `Damage` keeps a small marker outside the database: a hash of the key and a few yes or no. If the key, the database or the settings are
+not what it says, the repository is `damaged`; with nobody left to read it is `locked` too, and the guard mutes nobody.
 
 `RoomGuardRepository` sits on top, and the rest of the app only knows the `GuardRepository`
 interface.
@@ -149,6 +152,8 @@ again when needed. Four parts matter:
   - `onListenerDisconnected`: asks to be connected again.
 - **`MainActivity`**: the window with our screens. The guard works without it.
 - **`GuardTileService`**: the on/off tile in quick settings.
+- **`ModeTileService`**: starts the last mode or ends the one that is on.
+- **`DueAlarm`**: wakes `Reminders` for the next due date or "Remind me".
 - **`Watchdog`**: looks whether Android still has the listener bound, and gets it back or says that it has stopped.
 
 Samsung puts apps to sleep to save battery, so setup asks for unrestricted battery and the
@@ -178,7 +183,7 @@ Rahul, a picked person, writes in WhatsApp.
 7. **`DefaultGuardEngine.decide`** returns a `Decision`: keep in the shade, ping as picked, show a
    banner, store in the inbox.
 8. **`GuardProcessor`** carries it out: `Alerter` plays Rahul's sound, unless the phone is on silent
-   or Do Not Disturb. `OverlayBannerPresenter` shows the banner. The message is queued for Room.
+   or Do Not Disturb. `OverlayBannerPresenter` shows the banner. The message was queued for Room before that; `Keeping` tries a failed write again.
 9. **The inbox**, if open, updates itself. It watches the query's `Flow`; nobody tells it to reload.
 
 If it was **the private person**, step 7 says cancel, vibrate, animate, store in the vault, and the
@@ -238,6 +243,9 @@ Entries recorded before this button existed have no such copy, and what was mask
 A sample is a notification plus `cases`: who is picked or private, and the expected reason, shade, sound, banner, box
 and person. **Copy JSON** and **Share all** give the log as it reads on screen, where only private people are masked,
 so read those before committing them.
+
+`SelfTest` is the proof he can run on the phone: pure logic, with `ProofBench` for the phone and a fake one in tests. `Flight` writes down faults,
+the kind of error and our own lines only, never what a message said.
 
 ## 11. If you want to change something
 
