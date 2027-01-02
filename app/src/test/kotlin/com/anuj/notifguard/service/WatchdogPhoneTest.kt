@@ -80,11 +80,20 @@ class WatchdogPhoneTest {
     }
 
     @Test
-    fun `an update arms the alarms again`() {
+    fun `an update arms the alarms again`() = armsAgainAfter(Intent.ACTION_MY_PACKAGE_REPLACED)
+
+    @Test
+    fun `so does a restart of the phone, which the app is told of`() {
+        armsAgainAfter(Intent.ACTION_BOOT_COMPLETED)
+        val told = app.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_BOOT_COMPLETED).setPackage(app.packageName), 0)
+        assertEquals(listOf(WatchdogReceiver::class.java.name), told.map { it.activityInfo.name })
+    }
+
+    private fun armsAgainAfter(what: String) {
         setUp(granted = true)
         val later = System.currentTimeMillis() + 3_600_000
         runBlocking { app.graph.repository.updateSettings { it.guard(false, later) } }
-        WatchdogReceiver().onReceive(app, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        WatchdogReceiver().onReceive(app, Intent(what))
         val all = shadowOf(app.getSystemService(AlarmManager::class.java))
         for (i in 1..200) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))

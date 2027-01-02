@@ -1,6 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -12,6 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -24,14 +29,19 @@ import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
+import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Choice
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
+import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.coverStatusBar
+import com.anuj.notifguard.service.ProofRecord
+import androidx.compose.ui.platform.LocalContext
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
 
@@ -43,6 +53,7 @@ private fun Section(title: String) {
 @Composable
 fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val newer by graph.updates.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     fun update(change: (GuardSettings) -> GuardSettings) {
         scope.launch { graph.repository.updateSettings(change) }
@@ -50,12 +61,16 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
         // Where the Inbox has its title, in the same size: both tabs say their word below already.
-        Text(
-            "Settings",
-            Modifier.padding(start = Side, top = 19.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-            color = LocalBoard.current.ink,
-        )
+        Row(Modifier.fillMaxWidth().padding(end = Side - TextReach)) {
+            Text(
+                "Settings",
+                Modifier.weight(1f).alignByBaseline().padding(start = Side, top = 19.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                color = LocalBoard.current.ink,
+            )
+            // Beside the title, as the Quiet box is in the Inbox: a row of its own would push Settings past two screens.
+            PlateButton("Modes", Modifier.alignByBaseline(), ButtonTone.TEXT) { go(Routes.MODES) }
+        }
         Section("Everyone else")
         Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp)) { update { it.copy(pulledRest = true) } }
         if (!settings.pulledRest) Note("Pull the plug across, or tap a place.", Modifier.padding(start = Side, end = Side, top = 12.dp))
@@ -92,9 +107,11 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         }
 
         Section("This app")
-        LinkRow("Run setup again", "Access, battery and other apps") { go(Routes.SETUP) }
+        StopsRow { go(Routes.SETUP) }
+        LinkRow("Run setup again", ProofRecord(LocalContext.current).line() ?: "Access, other apps, and proof that it works") { go(Routes.SETUP) }
         LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
-        LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
+        ShortRow("Debug log", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
+        ShortRow("Updates and feedback", newer.release?.version) { go(Routes.FEEDBACK) }
         Spacer(Modifier.height(TabBarSpace))
     }
 }

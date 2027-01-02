@@ -174,11 +174,12 @@ _|___________________________
 - Someone switched off: plug hanging beside the socket, and "Switched off" where the message goes.
 - Private and Add someone end on the 24 dp edge, because no cord runs beside them.
 - The Quiet box front (`QuietFront`) is 8 dp from both sides: a steel body with a `Paint` lip, its name, and the number on a
-  `Rubber` plate ("999+" above 999; no plate when empty or still loading). It never says what was left out of the number. The
+  `Rubber` plate ("999+" above 999; no plate when empty or still loading). The number is only what is new since he last looked; no plate when nothing is. It never says what was left out of the number. The
   plate jumps once when the number grows while Home is open; nothing else on it moves. On yellow it has an edge in `line`.
   Its cord is 5 dp, the strangers' dark rubber edged in `line`, its centre 14 dp from the left; the bend moves with the
   scroll and the straight run always reaches the box. The page fades into the board above the box, but not over the cord.
 - A phone on its side (under 560 dp high): the front is the last thing in the scroll, and there is no left cord.
+- Never heard from: "Not heard from yet". When a chat in the Quiet box may be them: `Is "Rahul S" in the Quiet box Rahul?` with Yes and No under the row, never about anybody private.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
 - Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the
@@ -204,6 +205,15 @@ words above text scale 1.15). Of more than 6, the last 5 show, with "12 earlier"
 lines, ink when new and `sub` when not; only the name and a new time are strong. The app is named once, after the block, and only when it isn't the one that person usually
 writes from. A message after the first is read out with the name.
 
+**Due.** On top of the Inbox, above New, only when something is to come: three lines at most, then "2 more". Each has the day in words, the message's words and a cross. "Changed"
+in place of the day when a later message cancelled or moved it. Holding a message down, here, in the Quiet box or in search, offers "Remind me".
+
+**Damaged.** In Home's place, on yellow: what is the matter, "Bring back from a file", "Start over". It may not claim more than is so: with somebody left to read it says
+"Something is missing", with nobody "Everyone can reach you".
+
+**Add someone.** A sheet, the same from Home, from the spare plug and at the end of setup. Recent chats by app first, one tap each, with "Sneha can reach you" and Undo under them; then From your
+contacts, Type it in and Someone private. The editor is for changing a person afterwards.
+
 **Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
 don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, since nothing connects here. Every
 word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings. Each find has a 32 dp `Face` level
@@ -218,7 +228,8 @@ brings its part of the message into view. Searching marks nothing read.
    ticking one makes it a group; with a chat linked, or for a private person, only people are listed. With none linked this section says
    "Link a chat, so the guard knows it's them", once. It is the only place that says it.
 4. A closed line "When they write", with the current choices as its value ("Phone's own, Double"). Opens in place to
-   sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
+   sound and vibration. Built-in sounds are chips that wrap; "From your phone" and "A sound file" are a line each. One line says who has the same sound, never naming
+   anybody private except on a private person's own page. For a private person Silent is chosen until he picks another, and then it says others near him hear it too. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch; for picked ones "Ping again if I miss it" (on: chips 5, 10 and 30 min under it, and while exact alarms are not allowed a line saying it can be late, with "Make it on time") above "Off at night"; on/off switch, Delete.
@@ -236,7 +247,10 @@ bottom, day headings between. No bubbles. A few messages start under the name; m
 **Setup.** One white cord from the camera down through a socket per step, one path however far it is scrolled. Steps done are short
 and the cord runs through them; it ends plugged into the first step still open, and the later sockets are empty. Notification access
 is one step that explains Android's first refusal in the order he will meet it. The line at the end names what is still open and
-what won't work without it.
+what won't work without it. The last step is "Pick who can reach you": Done is there once somebody is picked, or after one "Skip for now". Run again from Settings, its foot also
+has "Hide the originals" and "Prove it on this phone".
+
+**Prove it.** One plate that starts it, then a line per check with Pass, Fail or Couldn't tell, never by colour alone, and a plate to the page that fixes it. What only he can know it asks: "Did you hear it?"
 
 **Welcome.** The idea in one picture, and it fills everything the words leave: three cords from the camera, each straight down into
 its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, "Set it up", and in underlined words
@@ -256,7 +270,8 @@ of it picked: whoever shares a link or a name with them becomes one with them, a
 steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It
 answers who, how many and what last, in one look: the app's real icon, its name in headlineLarge, how many as a large figure at the
 right, and the newest line under it. A tap lifts a card out, wider than the box's inside, and opens it in place to its chats. At its
-foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
+foot, underlined words move that app to the shade from then on; what is held stays. Cards with something new come first, their figure is the new
+count with "new" under it, and the head says "3 new, 214 held". Under each chat in an open card: "Let them reach you", "It's someone I picked", and "Is this Rahul?" when a name is alike. All save at once, with Undo. Emptying the box is one tap, and can be undone
 for a few seconds.
 
 **Words that get through.** Reached from "What else gets through", whose row on Settings says what is on ("4 words, repeats, codes, reminders", or "Nothing").
@@ -278,6 +293,16 @@ The rest is plain, in this order: Everyone else (the switchboard, App by app, Wh
 Private messages, This app; two screens in all at 411 x 891. `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
 **App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved; the rest are one row until it is opened. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
+
+**Modes.** Reached from underlined words beside the Settings title. Lecture, Exam and Sleep in one `Segmented`; for the chosen one: lengths as chips that start it at once, who of the picked people gets through as ticks,
+then the weekly times. Nobody private is listed or hinted at. While one is on, Home says "Lecture until 11:30 am" with End, and the sentence counts only who gets through.
+
+**Catching up.** One line in the words of Home, where the mode's own line was, with "Catch up" and "Dismiss". The sheet has a chat to a row, six at most, then "and 3 more chats".
+
+**Who to pick.** One sentence under the people on Home with "Plug in" and "Not now", one chat at a time. In Add someone, "You open these most" comes first, three at most.
+
+**Updates and feedback.** One page under This app. What there is to know in one line, one button for what comes next, the daily look, and what the internet is used for. A new version is a row at the
+end of Home, never a dialog. This row and Debug log on Settings are one line each, to keep it at two screens.
 
 **Pulling plugs**: every plug that means something comes out: a person's on Home and on their page (off and on), everyone else's in Settings, an app's in App by app. A tap or a screen reader action does the same. One line on Home and in Settings says so until the first pull. When somebody writes while Home is open, a light runs down their cord; the message doesn't wait for it.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.

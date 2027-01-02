@@ -4,7 +4,7 @@ Pick 2-3 people. Only they ping you. Everyone else goes quiet, groups are announ
 their real name, and one private person is visible to nobody but you.
 
 Target: Anuj's Samsung phone (One UI, Android 12+; minSdk 29). Kotlin, Compose, Room. No
-server, no internet permission: "backend" means the on-device engine, database and service.
+server, and the internet only for new versions of the app (`Updates.kt`): "backend" means the on-device engine, database and service.
 
 ## 1. What Android allows, and what we do about it
 

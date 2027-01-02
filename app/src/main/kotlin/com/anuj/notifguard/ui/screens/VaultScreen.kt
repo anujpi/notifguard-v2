@@ -84,6 +84,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.ContactKind
+import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box as MessageBox
 import com.anuj.notifguard.data.StoredMessage
@@ -368,7 +371,7 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
                         }
                     }
                     // Straight after a group, words that were only between the two of them say so.
-                    Message(lanes, m, where = m.groupName ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
+                    Message(lanes, m, where = m.groupName?.let { contact.whereInGroup(it, m) } ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                 }
             }
         }
@@ -399,6 +402,13 @@ private fun Who(lanes: Lanes, contact: Contact) {
     ) {
         NameText(contact.name, Modifier.fillMaxWidth().padding(end = Side).semantics { heading() }, style = style)
     }
+}
+
+/** The group, and who wrote when that was somebody else: a hidden group keeps what others said too. */
+private fun Contact.whereInGroup(group: String, m: StoredMessage): String {
+    val names = (handles.filter { it.type == HandleType.NAME || it.type == HandleType.USERNAME }.map { it.value } + name)
+        .map { TextCleaner.key(it.removePrefix("@")) }
+    return if (m.mine || kind == ContactKind.GROUP || TextCleaner.key(m.senderName) in names) group else "${m.senderName} in $group"
 }
 
 @Composable

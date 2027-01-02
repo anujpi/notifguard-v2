@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.anuj.notifguard.core.inMode
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.PingPlayer
 import com.anuj.notifguard.core.AlertKind
@@ -111,8 +112,9 @@ class Again(
 
     private fun play(id: Long, it: Waiting) {
         val now = clock()
-        val contact = repository.contacts.value.firstOrNull { c -> c.id == id }?.standing(now) ?: return
+        val saved = repository.contacts.value.firstOrNull { c -> c.id == id }?.standing(now) ?: return
         val settings = repository.settings.value.at(now)
+        val contact = settings.inMode(listOf(saved), now).first.single()
         if (!contact.enabled || contact.tier != Tier.PICKED || contact.againAfter == null || !settings.guardOn) return
         pings.ping(contact)
         if (settings.bannersOn && it.decision.showBanner && !hidden(it.decision)) banner(it.decision, contact)

@@ -1,0 +1,17 @@
+name: An idea
+description: Something NotifGuard could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What gets in your way today
+      description: Leave out names, numbers and messages. Everyone can read this.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What should it do instead
+    validations:
+      required: true

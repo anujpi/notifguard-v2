@@ -65,7 +65,7 @@ class ThroughScreenTest {
         compose.onNodeWithText("Everyone else").performScrollTo()
         compose.tapLabel("Settings tab")
         compose.shot("settings${suffix}-top")
-        compose.onNodeWithText("Debug log").performScrollTo()
+        compose.onNodeWithText("Updates and feedback").performScrollTo()
         compose.waitForIdle()
         compose.shot("settings${suffix}-bottom")
     }

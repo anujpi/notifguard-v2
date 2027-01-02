@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,6 +73,8 @@ import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.linkedByNumber
+import com.anuj.notifguard.ui.LocalInstalledApps
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Camera
 import com.anuj.notifguard.ui.components.CordStroke
@@ -97,6 +101,7 @@ import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.flood
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
+import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.Rubber
 import com.anuj.notifguard.ui.theme.StrangerCord
@@ -108,7 +113,7 @@ import kotlinx.coroutines.launch
 
 /** [first] = the very first run: greet, then walk through. */
 @Composable
-fun SetupScreen(graph: AppGraph, first: Boolean, bring: () -> Unit = {}, done: () -> Unit) {
+fun SetupScreen(graph: AppGraph, first: Boolean, bring: () -> Unit = {}, go: (String) -> Unit = {}, done: () -> Unit) {
     var welcome by rememberSaveable { mutableStateOf(first && !graph.repository.settings.value.setupDone) }
     val scope = rememberCoroutineScope()
     val finish: () -> Unit = {
@@ -123,7 +128,7 @@ fun SetupScreen(graph: AppGraph, first: Boolean, bring: () -> Unit = {}, done: (
         transitionSpec = { slideInHorizontally(slide) { it } togetherWith slideOutHorizontally(slide) { -it / 4 } },
         label = "setup",
     ) { greeting ->
-        if (greeting) Welcome({ welcome = false }, bring) else Steps(graph, first, finish, done)
+        if (greeting) Welcome({ welcome = false }, bring) else Steps(graph, first, finish, done, go)
     }
 }
 
@@ -252,8 +257,9 @@ private fun Modifier.threePicked(camera: Camera, board: Board, out: () -> Float)
 }
 
 /** What the most important step still open costs him, or null when none is. */
-internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true, shade: Boolean = true): String? = when {
+internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean, sleepDone: Boolean, numbers: Boolean = true, shade: Boolean = true, picked: Boolean = true): String? = when {
     !listening -> "The guard can't work until notification access is allowed."
+    !picked -> "Nobody can reach you until you pick someone."
     !overlay -> "Banners won't show until this app may show over others."
     !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
@@ -267,23 +273,16 @@ private class StepSpec(val title: String, val done: Boolean?, val optional: Bool
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () -> Unit) {
+private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () -> Unit, go: (String) -> Unit) {
     val context = LocalContext.current
     val status = rememberAccess(graph)
-    var visited by rememberSaveable { mutableStateOf(emptyList<String>().toTypedArray()) }
-    var neverSleeps by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var originals by rememberSaveable { mutableStateOf(false) }
+    var skipped by rememberSaveable { mutableStateOf(false) }
     val sleepList = remember { graph.access.neverSleepingIntent() }
     fun open(intent: Intent) {
         runCatching { context.startActivity(intent) }
-    }
-    val originals = remember {
-        val installed = graph.access.launchableApps().map { it.packageName }.toSet()
-        listOfNotNull(
-            AppNames.WHATSAPP.takeIf { it in installed },
-            AppNames.WHATSAPP_BUSINESS.takeIf { it in installed },
-            AppNames.INSTAGRAM.takeIf { it in installed },
-            listOf(AppNames.SAMSUNG_DIALER, AppNames.GOOGLE_DIALER).firstOrNull { it in installed },
-        )
     }
     val restricted = Build.VERSION.SDK_INT >= 33
     val listening = status.notificationAccess && status.listenerConnected
@@ -291,6 +290,10 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     val byNumber = contacts.any { it.linkedByNumber }
     val numbers = status.contacts || !byNumber
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val neverSleeps = settings.neverSleeps
+    val picked = contacts.any { it.tier == Tier.PICKED }
+    val installed = LocalInstalledApps.current
+    val whatsApp = listOf(AppNames.WHATSAPP, AppNames.WHATSAPP_BUSINESS).firstOrNull { app -> installed.any { it.packageName == app } }
     val counts = (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE }
     val ready = listening && status.overlay && status.unrestrictedBattery && numbers
     var refused by rememberSaveable { mutableStateOf(false) }
@@ -305,18 +308,25 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 if (status.notificationAccess) {
                     Note(if (status.connecting) "Connecting…" else "Android cut it off. $TURN_AGAIN")
                 } else {
-                    Note("Lets NotifGuard see who is writing. Nothing leaves your phone.")
-                    if (restricted && tried) {
-                        Note("Android refused? It does that once to apps installed from a file. Open App info, tap ⋮ at the top right, choose Allow restricted settings, and try again.", color = LocalBoard.current.ink)
-                    }
+                    Note("Lets NotifGuard see who is writing. None of it leaves your phone.")
+                }
+                val refusedOnce = restricted && tried && !status.notificationAccess
+                if (refusedOnce) {
+                    val ink = LocalBoard.current.ink
+                    Note("Android refused? It does that once to apps installed from a file.", color = ink)
+                    Note("1. Open App info", color = ink)
+                    Note("2. Tap ⋮ at the top right, then Allow restricted settings", color = ink)
+                    Note("3. Come back here and tap Allow access", color = ink)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlateButton("Allow access", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
-                        tried = true
-                        open(graph.access.notificationAccessIntent())
+                    if (refusedOnce) {
+                        PlateButton("Open App info", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { open(graph.access.appInfoIntent()) }
                     }
-                    if (restricted && tried && !status.notificationAccess) {
-                        PlateButton("Open App info", tone = ButtonTone.TEXT) { open(graph.access.appInfoIntent()) }
+                    PlateButton("Allow access", tone = if (next && !refusedOnce) ButtonTone.SOLID else ButtonTone.FLAT) {
+                        tried = true
+                        // Some phones have no page for one app alone.
+                        runCatching { context.startActivity(graph.access.notificationAccessIntent()) }
+                            .onFailure { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
                     }
                 }
             },
@@ -339,7 +349,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         add(
             StepSpec("Contacts", status.contacts, optional = !byNumber) { next ->
-                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. Nothing leaves your phone.")
+                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. None of it leaves your phone.")
                 if (refused) Note("If Android no longer asks, open App info, then Permissions, and allow Contacts.", color = LocalBoard.current.ink)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlateButton("Allow contacts", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
@@ -360,21 +370,14 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 Note("In Samsung's list of Never sleeping apps, tap + and add NotifGuard.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlateButton("Open the list", tone = if (next && !ready) ButtonTone.SOLID else ButtonTone.FLAT) { open(sleepList) }
-                    PlateButton("I've added it", tone = ButtonTone.TEXT) { neverSleeps = true }
+                    PlateButton("I've added it", tone = ButtonTone.TEXT) { scope.launch { graph.repository.updateSettings { it.copy(neverSleeps = true) } } }
                 }
             },
         )
-        if (originals.isNotEmpty()) add(
-            StepSpec("Hide the originals", null) {
-                Note("In each app below, open its message notifications and turn off Pop-up. Set Lock screen to hide content. Then a private message can't flash past before it is taken away. Android's Notification history, if on in your phone's settings, may still keep what they wrote.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    originals.forEach { app ->
-                        PlateButton(AppNames.label(app), tone = ButtonTone.FLAT, glyph = if (app in visited) Glyph.CHECK else null) {
-                            visited = (visited + app).distinct().toTypedArray()
-                            open(graph.access.notificationSettingsIntent(app))
-                        }
-                    }
-                }
+        add(
+            StepSpec("Pick who can reach you", picked) { next ->
+                Note("Once access is allowed, everyone you haven't picked goes quiet.")
+                PlateButton("Add someone", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) { adding = true }
             },
         )
     }
@@ -383,7 +386,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         .let { if (it < 0) steps.lastIndex else it }
     val scroll = rememberScrollState()
     val cord = remember { SetupCord() }
-    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps, numbers, status.notifications || !counts)
+    val open = openStepLine(listening, status.overlay, status.unrestrictedBattery, sleepList == null || neverSleeps, numbers, status.notifications || !counts, picked)
 
     Column(Modifier.fillMaxSize()) {
         Column(
@@ -403,15 +406,27 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                     socket = if (i == next) Modifier.onGloballyPositioned(cord::socket) else Modifier,
                 )
             }
+            Column(Modifier.padding(start = Lanes.Single, end = Side, top = 20.dp)) {
+                if (whatsApp != null) PlateButton("Turn off Pop-up in WhatsApp", Modifier.offset(x = -TextReach), ButtonTone.TEXT) {
+                    open(graph.access.notificationSettingsIntent(whatsApp))
+                }
+                Note("Chats muted inside WhatsApp itself send NotifGuard nothing.")
+                if (!first) PlateButton("Hide the originals", Modifier.offset(x = -TextReach).padding(top = 8.dp), ButtonTone.TEXT) { originals = true }
+            }
+            if (!first) ProofRow { go(Routes.PROOF) }
             Spacer(Modifier.height(16.dp))
         }
+        // With nobody picked everyone is silenced, so finishing like that has to be asked for first.
+        val finished = ready && (picked || skipped)
         PlateButton(
-            if (ready) "Done" else "Skip for now",
+            if (finished) "Done" else "Skip for now",
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = Side, vertical = 12.dp),
-            tone = if (ready) ButtonTone.SOLID else ButtonTone.TEXT,
-            onClick = finish,
+            tone = if (finished) ButtonTone.SOLID else ButtonTone.TEXT,
+            onClick = { if (ready && !finished) skipped = true else finish() },
         )
     }
+    AddSheet(graph, adding, { adding = false }, go)
+    OriginalsSheet(graph, originals) { originals = false }
 }
 
 private val CordWidth = 4.dp

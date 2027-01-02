@@ -23,19 +23,29 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /** Wires Android's callbacks to [GuardProcessor]; it holds no policy. */
 class GuardListenerService : NotificationListenerService() {
     private val graph: RealAppGraph get() = (application as GuardApp).graph
     private var scope: CoroutineScope? = null
     private var tidying: Job? = null
+    /** Set while the whole shade is being gone over, with the keys that arrived meanwhile. */
+    private var sweeping: Snapshot? = null
+    private val arrived = HashSet<String>()
 
     private val shade = object : ShadeControl {
         override fun cancel(key: String) {
             runCatching { cancelNotification(key) }
         }
 
-        override fun active(): List<RawNotification> = current().map(::extract)
+        override fun active(): List<RawNotification> = current().mapNotNull { runCatching { extract(it) }.getOrNull() }
+
+        // Sorted out before any of it is copied.
+        override fun siblings(of: RawNotification): List<RawNotification> = current().filter {
+            it.packageName == of.packageName && it.groupKey == of.groupKey && it.key != of.key &&
+                it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }.map(::extract)
 
         override fun shows(key: String, postTime: Long): Boolean =
             runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
@@ -55,9 +65,13 @@ class GuardListenerService : NotificationListenerService() {
         }
     }
     private var watchingScreen = false
+    private val alarms by lazy { AlarmSound(applicationContext) }
+
+    private val proof = ProofListener(::silence, { graph.repository.settings.value.guardOn && !graph.repository.locked.value }, ::alertedAt)
 
     override fun onListenerConnected() {
         GuardState.connected.value = true
+        ProofLine.listener = proof
         (application as GuardApp).watchdog.connected()
         watchScreen()
         scope?.cancel()
@@ -67,11 +81,13 @@ class GuardListenerService : NotificationListenerService() {
             repository.settings.map { it.guardOn }.combine(repository.locked) { on, locked -> on && !locked }.distinctUntilChanged().collect(::silence)
         }
         scope.launch { repository.keepTime() }
+        scope.launch { runCatching { graph.reminders.tick() } }
         scope.launch {
             repository.awaitReady()
             repository.nextBack().collect { runCatching { BackOn.setFor(applicationContext, it) } }
         }
         scope.launch { PrivateNotes(applicationContext, repository).follow() }
+        scope.launch { DamagedNote(applicationContext, repository).follow() }
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.
@@ -95,11 +111,21 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null) handle(sbn, replay = false)
+        if (sbn == null) return
+        sweeping?.let {
+            it.stale()
+            arrived += sbn.key
+        }
+        ProofLine.posted(sbn, packageName)
+        handle(sbn, replay = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
+        runCatching {
+            graph.processor.gone(sbn.key)
+            alarms.gone(sbn.key)
+        }
         // "Clear all" removes dozens at once, and each look reads the whole shade: one look for all.
         if (tidying?.isActive == true) return
         tidying = scope?.launch {
@@ -108,10 +134,19 @@ class GuardListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        // Goes on to the one above, as it did before this was here.
+        super.onNotificationRemoved(sbn, rankingMap, reason)
+        if (sbn != null) runCatching { graph.processor.left(sbn.key, reason == REASON_CLICK) }
+    }
+
     private fun stop() {
         GuardState.connected.value = false
+        proof.restore()
+        if (ProofLine.listener === proof) ProofLine.listener = null
         scope?.cancel()
         scope = null
+        alarms.muted = false
         if (watchingScreen) {
             unregisterReceiver(screen)
             watchingScreen = false
@@ -127,13 +162,31 @@ class GuardListenerService : NotificationListenerService() {
 
     /** Stops every app's sound and vibration while the guard is on; NotifGuard plays its own. */
     private fun silence(on: Boolean) {
+        alarms.muted = on
         runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
     }
 
-    private fun sweep() {
-        // Children before summaries, so a summary is judged after its chats.
-        current().sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }
-            .forEach { handle(it, replay = true) }
+    /** With a breath between one and the next, so a full shade doesn't stall the phone when a plug is pulled. */
+    private suspend fun sweep() {
+        val snapshot = Snapshot(shade)
+        sweeping = snapshot
+        arrived.clear()
+        try {
+            // Children before summaries, so a summary is judged after its chats.
+            current().sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }.forEach {
+                // One that has been posted again meanwhile was dealt with then.
+                if (it.key !in arrived) handle(it, replay = true, through = snapshot)
+                yield()
+            }
+        } finally {
+            if (sweeping === snapshot) sweeping = null
+        }
+    }
+
+    private fun alertedAt(key: String): Long {
+        val ranking = Ranking()
+        val found = runCatching { currentRanking?.getRanking(key, ranking) == true }.getOrDefault(false)
+        return if (found) ranking.lastAudiblyAlertedMillis.coerceAtLeast(0) else 0
     }
 
     private fun current(): List<StatusBarNotification> =
@@ -152,14 +205,37 @@ class GuardListenerService : NotificationListenerService() {
         return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut)
     }
 
-    private fun handle(sbn: StatusBarNotification, replay: Boolean) {
+    private fun handle(sbn: StatusBarNotification, replay: Boolean, through: ShadeControl = shade) {
         if (sbn.packageName == packageName) return
         // A crash here would unbind the listener and let everything through.
+        // Apart, so that a tap action that can't be kept doesn't stop the rest.
         runCatching {
             graph.actions.remember(sbn.key, sbn.notification.contentIntent)
             graph.actions.offer(sbn.key, sbn.postTime, sbn.notification)
-            graph.processor.process(extract(sbn), shade, replay)
-        }.onFailure { android.util.Log.e("NotifGuard", "Could not handle a notification", it) }
+        }.onFailure { Flight.of(this).record(it) }
+        runCatching { graph.processor.process(extract(sbn), through, replay) }.onFailure {
+            // Only the kind of error: what it says may quote the notification.
+            android.util.Log.e("NotifGuard", "Could not handle a notification: ${it.javaClass.name}")
+            val quiet = sbn.notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY) != 0
+            // What it held is not known, so it may have been a conversation.
+            graph.processor.failed(it, sbn.packageName, conversation = true, audible = !replay && !quiet)
+        }
+        if (replay) alarms.old(sbn.key) else soundAlarm(sbn)
+    }
+
+    /** The mute takes other apps' alarm sounds with it, so those are played from here. */
+    private fun soundAlarm(sbn: StatusBarNotification) {
+        val ranking = Ranking()
+        if (currentRanking?.getRanking(sbn.key, ranking) != true) return
+        val channel = ranking.channel
+        if (!AlarmSound.isAlarm(channel)) return
+        scope?.launch {
+            graph.repository.awaitReady()
+            runCatching {
+                val private = graph.processor.mayBePrivate(extract(sbn))
+                alarms.posted(sbn, channel, ranking.importance, ranking.matchesInterruptionFilter(), private)
+            }
+        }
     }
 
     companion object {

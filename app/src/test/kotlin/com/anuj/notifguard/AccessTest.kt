@@ -49,7 +49,7 @@ class AccessTest {
     private val clickable = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
 
     private fun add() {
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
     }
 
     private fun name() = compose.onNodeWithContentDescription("Name")
@@ -91,7 +91,7 @@ class AccessTest {
         graph.repository.contacts.value = listOf(Demo.rahul, Demo.aman.copy(enabled = false), Contact(9, "Dev"))
         compose.launch(graph)
         compose.onNodeWithContentDescription("Edit Aman").assert(says("Switched off"))
-        compose.onNodeWithContentDescription("Edit Dev").assert(says("No messages yet"))
+        compose.onNodeWithContentDescription("Edit Dev").assert(says("Not heard from yet"))
         compose.onNodeWithContentDescription("Edit Rahul").assert(SemanticsMatcher("says a time") { node ->
             node.config.getOrNull(SemanticsProperties.StateDescription)?.let { it.endsWith("am") || it.endsWith("pm") } == true
         })

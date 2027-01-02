@@ -87,6 +87,9 @@ import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
 import com.anuj.notifguard.data.Box as MessageBox
+import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.ui.screens.LocalRemind
+import com.anuj.notifguard.ui.screens.RemindHost
 import kotlinx.coroutines.flow.first
 import com.anuj.notifguard.ui.components.CameraSocket
 import com.anuj.notifguard.ui.components.LocalCamera
@@ -94,11 +97,15 @@ import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.BackupScreen
 import com.anuj.notifguard.ui.screens.BackupStep
+import com.anuj.notifguard.ui.screens.DamagedScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
+import com.anuj.notifguard.ui.screens.FeedbackScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
+import com.anuj.notifguard.ui.screens.ProofScreen
+import com.anuj.notifguard.ui.screens.ModesScreen
 import com.anuj.notifguard.ui.screens.QuietScreen
 import com.anuj.notifguard.ui.screens.RepliesScreen
 import com.anuj.notifguard.ui.screens.SearchScreen
@@ -145,11 +152,14 @@ object Routes {
     const val APPS = "apps"
     const val WORDS = "words"
     const val THROUGH = "through"
+    const val MODES = "modes"
     const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
     const val BACKUP = "backup"
     const val BRING = "bring"
+    const val PROOF = "proof"
+    const val FEEDBACK = "feedback"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
@@ -195,7 +205,7 @@ fun NotifGuardApp(
             // Ahead of the pages that list them, so none shows a blank tile first. Waiting messages' apps come first.
             LaunchedEffect(icons, apps) {
                 if (apps.isEmpty()) return@LaunchedEffect
-                val waiting = graph.repository.messages(MessageBox.QUIET).first().map { it.packageName }
+                val waiting = graph.repository.apps(MessageBox.QUIET).first()
                 withContext(Dispatchers.IO) { icons.warm(waiting + apps.map { it.packageName }) }
             }
             CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, answerOf, privatePreview) }
@@ -235,7 +245,8 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     // Only Home shows the board's state, so only Home is ever yellow.
     val access = rememberAccess(graph)
-    val home = if (settings.guardOn && access.guards) GreenBoard else YellowBoard
+    val damaged by graph.repository.damaged.collectAsStateWithLifecycle()
+    val home = if (settings.guardOn && access.guards && !damaged) GreenBoard else YellowBoard
     val board = when (route) {
         Routes.HOME -> home
         Routes.VAULT -> VaultBoard
@@ -267,7 +278,8 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     }
     // Whether or not the guard itself is running to do it.
     LaunchedEffect(graph) { graph.repository.keepTime() }
-    CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }) { Box(Modifier.fillMaxSize()) {
+    var reminding by remember { mutableStateOf<StoredMessage?>(null) }
+    CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }, LocalRemind provides { reminding = it }) { Box(Modifier.fillMaxSize()) {
         // A page is pulled in from the right, where the cords go, and let back out the same way.
         // Tabs lie side by side in the bar's order.
         NavHost(
@@ -293,7 +305,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
-                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }) {
+                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }, go = nav::navigate) {
                     if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
                 }
             }
@@ -301,7 +313,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
                 CompositionLocalProvider(LocalBoard provides home) {
                     // The board floods from the camera over the whole screen; only what stands on it keeps off the sides.
                     Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar(fade = false)) {
-                        CompositionLocalProvider(LocalCamera provides pageCamera()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                        CompositionLocalProvider(LocalCamera provides pageCamera()) {
+                            if (damaged) DamagedScreen(graph) { nav.navigate(Routes.BRING) }
+                            else HomeScreen(graph, nav::navigate) { nav.tab(it) }
+                        }
                     }
                 }
             }
@@ -310,12 +325,15 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.SEARCH) { SearchScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
             screen(Routes.THROUGH) { ThroughScreen(graph, back, nav::navigate) }
+            screen(Routes.MODES) { ModesScreen(graph, back) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.WORDS) { WordsScreen(graph, back) }
             screen(Routes.REPLIES) { RepliesScreen(graph, back) }
             screen(Routes.VAULT, VaultBoard) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
             screen(Routes.EDITOR, null) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
+            screen(Routes.PROOF) { ProofScreen(graph, back) }
+            screen(Routes.FEEDBACK) { FeedbackScreen(graph, back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
             screen(Routes.BRING) { BackupScreen(graph, vault, back, start = BackupStep.BRING) }
@@ -341,6 +359,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         CameraSocket { ring.value }
         Box(Modifier.fillMaxSize().clearOfSides()) {
             AnswerSheet(graph, sheet.answering, people.firstOrNull { it.id == sheet.answering?.contactId }?.name.orEmpty()) { sheet.answering = null }
+            RemindHost(graph, reminding) { reminding = null }
         }
     }
 }

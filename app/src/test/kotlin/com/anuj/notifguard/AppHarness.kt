@@ -92,6 +92,12 @@ fun ComposeContentTestRule.tapLabel(label: String, scroll: Boolean = false) {
     waitForIdle()
 }
 
+/** Add someone, then Type it in: the editor with nobody in it. */
+fun ComposeContentTestRule.addByHand() {
+    tapLabel("Add someone", scroll = true)
+    tap("Type it in")
+}
+
 /** Brings the row with [label] into a lazy list's window. */
 fun ComposeContentTestRule.scrollToLabel(label: String) {
     onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription(label))

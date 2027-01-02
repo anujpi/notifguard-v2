@@ -17,6 +17,7 @@ import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
+import com.anuj.notifguard.core.privateIn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -40,8 +41,20 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
 
+/** The last four go with [MessageRow.due]. */
 @Serializable
-private class MessagePayload(val group: String?, val sender: String, val text: String, val key: String, val mine: Boolean = false)
+internal data class MessagePayload(
+    val group: String?,
+    val sender: String,
+    val text: String,
+    val key: String,
+    val mine: Boolean = false,
+    val allDay: Boolean = false,
+    val topic: String? = null,
+    val changed: Boolean = false,
+    /** When it was last reminded of. */
+    val told: Long = 0,
+)
 
 @Serializable
 private class SeenPayload(val packageName: String, val name: String, val isGroup: Boolean, val handles: List<Handle>)
@@ -59,41 +72,73 @@ class RoomGuardRepository(
     private val crypto: Crypto,
     scope: CoroutineScope,
     databaseName: String = "guard.db",
+    clock: () -> Long = System::currentTimeMillis,
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
-    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).build()
+    private val damage = Damage(context.applicationContext, databaseName)
+    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName)
+        .openHelperFactory(KeepCorrupt(::flag))
+        .addMigrations(ONE_TO_TWO, TWO_TO_THREE)
+        .build()
     private val dao = db.dao()
-    private val prefs = context.applicationContext.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val ready = CompletableDeferred<Unit>()
     private val writing = Mutex()
 
     private val contactState = MutableStateFlow<List<Contact>>(emptyList())
+    private val savedSettings = prefs.getString(SETTINGS, null)
+    private val readSettings = savedSettings?.let { decode(GuardSettings.serializer(), it) }
+    /** Saved once and now gone or unreadable. */
+    private val settingsLost = readSettings == null && (savedSettings != null || damage.marker?.settings == true)
     private val settingsState = MutableStateFlow(
-        prefs.getString(SETTINGS, null)?.let { decode(GuardSettings.serializer(), it) } ?: GuardSettings(),
+        // Setup is not asked for again: the note on Home comes first.
+        readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false),
     )
-    private val lockedState = MutableStateFlow(false)
+    private val keyMissing = MutableStateFlow(false)
+    private val damagedState = MutableStateFlow(damage.marker?.damaged == true)
+    private val lockedState = MutableStateFlow(damagedState.value)
     private val openedRows = Box.entries.associateWith { OpenedRows<MessagePayload>() }
     override val contacts: StateFlow<List<Contact>> = contactState
     override val locked: StateFlow<Boolean> = lockedState
+    override val damaged: StateFlow<Boolean> = damagedState
     override val settings: StateFlow<GuardSettings> = settingsState
+    private val roomDues = RoomDues(db.due(), crypto, lockedState, { contactState.value }, { settingsState.value })
+    override val dues: Dues = roomDues
+    private val roomHabits = RoomHabits(
+        db.habits(), crypto, writing, ready::await, { !lockedState.value && !damagedState.value && crypto.available() },
+        contactState, combine(lockedState, damagedState) { a, b -> a || b }, ::belongs, clock,
+    )
+    override val habits: Habits = roomHabits
 
     init {
+        if (settingsLost) {
+            damage.keepSettings(PREFS)
+            flag()
+            store(settingsState.value)
+        }
         scope.launch(Dispatchers.IO) {
             try {
+                if (damage.corrupt()) {
+                    damage.moveDatabase()
+                    flag()
+                }
                 // Without the key nobody loads, and private people would not be hidden. Wait a
                 // little for it; after that let the app start, and keep trying behind it.
                 var tries = 0
                 while (!crypto.available()) {
                     if (++tries == KEY_TRIES) {
-                        lockedState.value = true
+                        setKeyMissing(true)
                         ready.complete(Unit)
                     }
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
+                    inspect()
                     contactState.value = loadContacts()
-                    lockedState.value = false
+                    noteSaved()
+                    setKeyMissing(false)
+                    roomHabits.tidy()
                 }
             } finally {
                 ready.complete(Unit)
@@ -102,6 +147,68 @@ class RoomGuardRepository(
     }
 
     override suspend fun awaitReady() = ready.await()
+
+    private fun setKeyMissing(missing: Boolean) {
+        keyMissing.value = missing
+        // Whoever can still be read stays hidden or picked. With nobody left it would only silence everyone.
+        lockedState.value = missing || damagedState.value && contactState.value.isEmpty()
+    }
+
+    /** Something saved is lost. Held until [clearDamaged]. */
+    private fun flag() {
+        damage.mark { it.copy(damaged = true) }
+        damagedState.value = true
+        setKeyMissing(keyMissing.value)
+    }
+
+    /** Finds people who were saved and can't be had back, and sets aside what is left of them. */
+    private suspend fun inspect() {
+        val before = damage.marker
+        val rows = damage.contactRows() ?: return
+        val bad = rows.filter { open(Contact.serializer(), it.second) == null }
+        val newKey = before != null && before.key.isNotEmpty() && before.key != crypto.fingerprint(MARK)
+        when {
+            newKey && (before?.people == true || rows.isNotEmpty()) || rows.isNotEmpty() && bad.size == rows.size -> {
+                if (damage.copyDatabase()) db.clearAllTables()
+                flag()
+            }
+            bad.isNotEmpty() -> {
+                if (damage.copyDatabase()) bad.forEach { dao.deleteContact(it.first) }
+                // Before there was a marker, a row from a key long gone may have lain here unnoticed.
+                if (before != null) flag()
+            }
+            rows.isEmpty() && before?.people == true -> flag()
+        }
+    }
+
+    /** Only once what is there has been looked at, with the key at hand. */
+    private fun noteSaved() {
+        val settings = settingsState.value
+        damage.mark {
+            it.copy(
+                key = crypto.fingerprint(MARK),
+                people = contactState.value.isNotEmpty(),
+                settings = prefs.contains(SETTINGS),
+                setup = settings.setupDone,
+            )
+        }
+    }
+
+    override suspend fun clearDamaged(): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock {
+            damage.mark { it.copy(damaged = false, people = contactState.value.isNotEmpty()) }
+            damagedState.value = false
+            setKeyMissing(keyMissing.value)
+        }
+    }
+
+    /** The first time it is on disk before the marker says it was saved. */
+    private fun store(settings: GuardSettings) {
+        val edit = prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), settings))
+        if (damage.marker?.settings == true) edit.apply() else edit.commit()
+        damage.mark { it.copy(settings = true, setup = settings.setupDone) }
+    }
 
     fun close() = db.close()
 
@@ -125,11 +232,16 @@ class RoomGuardRepository(
         writing.withLock {
             if (!crypto.available()) return@withContext 0L
             val before = contactState.value.firstOrNull { it.id == contact.id }
-            val inserted = dao.upsertContact(ContactRow(contact.id, seal(Contact.serializer(), contact)))
-            val id = if (contact.id == 0L) inserted else contact.id
-            val saved = contact.copy(id = id)
+            // Switched off they weren't to be heard from; private, that would leave them in the open.
+            val next = if (contact.tier == Tier.PRIVATE && before != null && before.tier != Tier.PRIVATE) contact.switched(true) else contact
+            val inserted = dao.upsertContact(ContactRow(next.id, seal(Contact.serializer(), next)))
+            val id = if (next.id == 0L) inserted else next.id
+            val saved = next.copy(id = id)
             contactState.value = loadContacts()
-            lockedState.value = false
+            noteSaved()
+            setKeyMissing(false)
+            // Picked, there is nothing to suggest; private, nothing of theirs may stay.
+            roomHabits.forget(saved)
             if (saved.tier == Tier.PRIVATE) hideHistory(saved, newlyPrivate = before?.tier != Tier.PRIVATE)
             id
         }
@@ -138,6 +250,8 @@ class RoomGuardRepository(
     override suspend fun deleteContact(id: Long): Unit = withContext(NonCancellable) {
         awaitReady()
         writing.withLock {
+            // Ahead of the delete, so that stopping in between never reads as damage.
+            if (contactState.value.all { it.id == id }) damage.mark { it.copy(people = false) }
             dao.deleteContact(id)
             contactState.value = loadContacts()
         }
@@ -145,7 +259,10 @@ class RoomGuardRepository(
 
     override suspend fun tuck(id: Long): Unit = withContext(NonCancellable) {
         awaitReady()
-        writing.withLock { dao.hand(id, id, Box.VAULT.name) }
+        writing.withLock {
+            dao.hand(id, id, Box.VAULT.name)
+            db.due().forgetVault()
+        }
     }
 
     override suspend fun fold(from: Long, into: Long): Unit = withContext(NonCancellable) {
@@ -155,6 +272,7 @@ class RoomGuardRepository(
             db.withTransaction {
                 dao.hand(from, into, Box.VAULT.name)
                 dao.deleteContact(from)
+                db.due().forgetVault()
             }
             contactState.value = loadContacts()
         }
@@ -175,6 +293,7 @@ class RoomGuardRepository(
                 }
             }
             rows.map { it.id }.chunked(500).forEach { dao.move(it, Box.VAULT.name, contact.id) }
+            db.due().forgetVault()
             val seen = dao.allSeen().filter { row ->
                 open(SeenPayload.serializer(), row.data)?.let(names::matches) == true
             }
@@ -190,25 +309,40 @@ class RoomGuardRepository(
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
         writing.withLock {
             val next = change(settingsState.value)
-            prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), next)).apply()
+            store(next)
             settingsState.value = next
         }
     }
 
     override fun messages(box: Box): Flow<List<StoredMessage>> {
         val opened = openedRows.getValue(box)
-        // Read again once the key is there: nothing in the table changes to say so.
-        return dao.messages(box.name).combine(lockedState) { rows, _ -> rows }.map { rows ->
-            opened.retain(rows.mapTo(HashSet()) { it.id })
-            rows.mapNotNull { row ->
-                val message = opened.of(row.id) { open(MessagePayload.serializer(), row.data) } ?: return@mapNotNull null
-                StoredMessage(
-                    row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
-                    row.time, row.read, message.key, message.mine,
-                )
-            }
-        }.flowOn(Dispatchers.Default).onStart { opened.hold() }.onCompletion { opened.release() }
+        return read(box, dao.messages(box.name), opened)
     }
+
+    override fun latest(box: Box): Flow<List<StoredMessage>> = read(box, dao.latest(box.name), OpenedRows())
+
+    override fun unreadCount(box: Box, except: Set<Long>): Flow<Int> = dao.unread(box.name, except).distinctUntilChanged()
+
+    override suspend fun recent(box: Box, packageName: String, until: Long, limit: Int): List<StoredMessage> =
+        withContext(Dispatchers.Default) { dao.recent(box.name, packageName, until, limit).mapNotNull { stored(box, it) } }
+
+    private fun stored(box: Box, row: MessageRow, opened: OpenedRows<MessagePayload>? = null): StoredMessage? {
+        val load = { open(MessagePayload.serializer(), row.data) }
+        val message = (if (opened == null) load() else opened.of(row.id, load)) ?: return null
+        return StoredMessage(
+            row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
+            row.time, row.read, message.key, message.mine,
+        )
+    }
+
+    override fun apps(box: Box): Flow<List<String>> = dao.apps(box.name)
+
+    private fun read(box: Box, table: Flow<List<MessageRow>>, opened: OpenedRows<MessagePayload>): Flow<List<StoredMessage>> =
+        // Read again once the key is there: nothing in the table changes to say so.
+        table.combine(keyMissing) { rows, _ -> rows }.map { rows ->
+            opened.retain(rows.mapTo(HashSet()) { it.id })
+            rows.mapNotNull { stored(box, it, opened) }
+        }.flowOn(Dispatchers.Default).onStart { opened.hold() }.onCompletion { opened.release() }
 
     override fun unreadCount(box: Box): Flow<Int> = dao.unread(box.name)
 
@@ -216,23 +350,23 @@ class RoomGuardRepository(
 
     override suspend fun addMessages(messages: List<StoredMessage>) {
         if (messages.isEmpty()) return
-        val rows = messages.map {
-            val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
-            MessageRow(
-                hash = crypto.fingerprint(hash.joinToString("\u0000")),
-                box = it.box.name,
-                contactId = it.contactId,
-                packageName = it.packageName,
-                time = it.time,
-                read = it.read,
-                data = seal(
-                    MessagePayload.serializer(),
-                    MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine),
-                ),
-            )
-        }
         db.withTransaction {
-            dao.insertMessages(rows)
+            // One at a time: "the test is cancelled" must find the test that came with it.
+            messages.forEach {
+                val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
+                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine))
+                val row = MessageRow(
+                    hash = crypto.fingerprint(hash.joinToString("\u0000")),
+                    box = it.box.name,
+                    contactId = it.contactId,
+                    packageName = it.packageName,
+                    time = it.time,
+                    read = it.read,
+                    data = seal(MessagePayload.serializer(), payload),
+                    due = due,
+                )
+                dao.insertMessages(listOf(row))
+            }
             messages.map { it.box }.distinct().forEach { box ->
                 when (box) {
                     Box.QUIET -> dao.trimMessages(box.name, QUIET_CAP)
@@ -301,11 +435,18 @@ class RoomGuardRepository(
         }
     }
 
-    override suspend fun clearDebugLog() = dao.clearDebug()
+    override suspend fun clearDebugLog() {
+        dao.clearDebug()
+        writing.withLock { roomHabits.clear() }
+    }
 
     private fun shareable(seen: Seen, told: String) = Pseudonyms(crypto::fingerprint).sample(
         seen.raw, seen.contacts, seen.settings, seen.replay, seen.active, Expect.of(seen.decision), told,
     )
+
+    private fun belongs(contact: Contact, chat: SeenSender): Boolean =
+        Names(contact).matches(SeenPayload(chat.packageName, chat.displayName, chat.isGroup, chat.handles)) ||
+            privateIn(chat.packageName, chat.displayName, chat.isGroup, chat.handles, listOf(contact))
 
     /** Every way a contact can be written down, for matching what is already stored. */
     private class Names(private val contact: Contact) {
@@ -344,5 +485,7 @@ class RoomGuardRepository(
         const val SEEN_CAP = 200
         private const val KEY_TRIES = 15
         private const val SETTINGS = "settings"
+        private const val PREFS = "guard_settings"
+        private const val MARK = "marker"
     }
 }

@@ -4,7 +4,6 @@ import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.ui.standing
 import com.anuj.notifguard.core.Contact
-import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.data.SeenSender
 import androidx.compose.animation.AnimatedVisibility
@@ -134,17 +133,20 @@ class ClearedQuiet : ViewModel() {
     }
 }
 
-private class QuietChat(val title: String, /** Newest first. */ val messages: List<StoredMessage>)
+private class QuietChat(val title: String, /** Newest first. */ val messages: List<StoredMessage>) {
+    fun fresh(new: Set<Long>) = messages.count { !it.read || it.id in new }
+}
 
-private class QuietApp(val packageName: String, val chats: List<QuietChat>) {
+private class QuietApp(val packageName: String, val chats: List<QuietChat>, new: Set<Long>) {
     val count = chats.sumOf { it.messages.size }
+    val fresh = chats.sumOf { it.fresh(new) }
     val newest = chats.first().messages.first()
 }
 
-/** [messages] arrive newest first, so apps and the chats in them come out newest first too. */
-private fun byApp(messages: List<StoredMessage>) = messages.groupBy { it.packageName }.map { (app, all) ->
-    QuietApp(app, all.groupBy { it.groupName ?: it.senderName }.map { (title, chat) -> QuietChat(title, chat) })
-}
+/** [messages] arrive newest first, so apps and the chats in them come out newest first too, apps with something new before the rest. */
+private fun byApp(messages: List<StoredMessage>, new: Set<Long>) = messages.groupBy { it.packageName }.map { (app, all) ->
+    QuietApp(app, all.groupBy { it.groupName ?: it.senderName }.map { (title, chat) -> QuietChat(title, chat) }, new)
+}.sortedBy { it.fresh == 0 }
 
 private fun held(count: Int, cleared: Boolean) = when (count) {
     0 -> if (cleared) "Nothing held back" else "Nothing held back yet"
@@ -153,6 +155,8 @@ private fun held(count: Int, cleared: Boolean) = when (count) {
 }
 
 private fun messages(count: Int) = if (count == 1) "1 message" else "$count messages"
+
+private fun newMessages(count: Int) = if (count == 1) "1 new message" else "$count new messages"
 
 // The box the cards stand in. Its outer edge is the page's margin.
 private val Wall = 8.dp
@@ -187,15 +191,24 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     // The apps sent to the shade from here, which go on saying so.
     var moved by rememberSaveable { mutableStateOf(emptySet<String>()) }
     val scope = rememberCoroutineScope()
-    val apps = remember(stored, contacts) { byApp(discreet(stored.orEmpty(), contacts)) }
+    // Opening the box reads it, but what was new stays marked until he leaves.
+    var fresh by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val apps = remember(stored, contacts, fresh) { byApp(discreet(stored.orEmpty(), contacts), fresh) }
+    val linked = viewModel { LinkedChats() }
     // One app open at a time, and one chat in it.
     var openApp by rememberSaveable { mutableStateOf("") }
     var openChat by rememberSaveable { mutableStateOf("") }
     val openAt = apps.indexOfFirst { it.packageName == openApp }
     val list = rememberLazyListState()
     val board = LocalBoard.current
-    LaunchedEffect(stored?.size) {
-        if (stored?.any { !it.read } == true) graph.repository.markRead(MessageBox.QUIET)
+    val catchUp = remember(stored, contacts, fresh) { waiting(stored.orEmpty().filter { !it.read || it.id in fresh }, contacts) }
+    var catching by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(stored) {
+        val new = stored?.filter { !it.read }.orEmpty()
+        if (new.isNotEmpty()) {
+            fresh = fresh + new.map { it.id }
+            graph.repository.markRead(MessageBox.QUIET)
+        }
     }
 
     fun toggle(at: Int) {
@@ -230,7 +243,10 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                 Column {
                     Column(Modifier.padding(start = Side, end = Side, bottom = 20.dp)) {
                         Text("Quiet box", Modifier.semantics { heading() }, style = MaterialTheme.typography.displayMedium, color = board.ink)
-                        Note(held(apps.sumOf { it.count }, cleared.messages.isNotEmpty()), Modifier.padding(top = 4.dp))
+                        val total = apps.sumOf { it.count }
+                        val new = apps.sumOf { it.fresh }
+                        Note(if (new > 0) "$new new, $total held" else held(total, cleared.messages.isNotEmpty()), Modifier.padding(top = 4.dp))
+                        CatchUpWords(catchUp) { catching = true }
                         if (apps.isEmpty()) {
                             // The drawing is a tenth in from its own edge; this lines the box up with the words.
                             Canvas(Modifier.padding(top = 20.dp).offset((-20).dp).size(200.dp)) { quietBoxArt(empty = true) }
@@ -256,22 +272,32 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         val all = openChat == id
                         item(key = id) {
                             OnPaper {
-                                ChatHead(chat, all, moved().lifted(), toggle = { openChat = if (all) "" else id }) {
+                                ChatHead(chat, chat.fresh(fresh), all, moved().lifted(), toggle = { openChat = if (all) "" else id }) {
                                     graph.chats.open(chat.messages.first().notificationKey, key)
+                                    seen.of(key, chat)?.let { scope.launch(NonCancellable) { graph.repository.habits.signal(it, false, chat.messages.first().time) } }
                                 }
                             }
                         }
                         if (all) items(chat.messages.drop(1), key = { "$key#${it.id}" }) {
                             OnPaper { Earlier(it, moved().lifted()) }
                         }
-                        val sender = if (all) seen.of(key, chat) else null
-                        if (sender != null) item(key = "$id/let") {
+                        val sender = seen.of(key, chat)
+                        // Somebody private's chat shows what it always did: only once opened, and the way into the editor.
+                        val private = sender?.isPrivate(contacts) == true
+                        if (sender != null && (all || !private)) item(key = "$id/let") {
                             OnPaper {
                                 val owner = contacts.firstOrNull { c ->
                                     // Never somebody private: this box is open to anyone who holds the phone.
                                     c.tier == Tier.PICKED && (c.kind == ContactKind.GROUP) == sender.isGroup && sender.handles.any { it in c.handles }
                                 }
-                                LetThrough(sender, owner, moved().lifted()) {
+                                val done = linked.done[sender.id]
+                                val under = moved().lifted().fillMaxWidth().padding(horizontal = Side + CardText - TextReach)
+                                if (done != null && owner?.enabled == true) {
+                                    val who = if (done.before != null) done.name else if (sender.isGroup) "This group" else "They"
+                                    LinkedNote("$who can reach you now", { linked.undo(graph.repository, done) }, under)
+                                } else if (owner == null && !private) {
+                                    LinkChat(sender, contacts, settings, under) { linked.link(graph.repository, sender, it) }
+                                } else LetThrough(sender, owner, moved().lifted()) {
                                     if (owner == null) go(Routes.editorWith(sender.id))
                                     else scope.launch(NonCancellable) { saved.firstOrNull { it.id == owner.id }?.let { graph.repository.saveContact(it.turned(true, System.currentTimeMillis())) } }
                                 }
@@ -281,7 +307,9 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                     item(key = "$key/end") {
                         // The card ends 20 dp under its last line. A chat's head brings 8 of that itself, earlier messages none.
                         val last = app.chats.last()
-                        val own = if (openChat == "$key/${last.title}" && (last.messages.size > 1 || seen.of(key, last) != null)) 0.dp else 8.dp
+                        val opened = openChat == "$key/${last.title}"
+                        val let = seen.of(key, last)?.let { opened || !it.isPrivate(contacts) } == true
+                        val own = if (let || opened && last.messages.size > 1) 0.dp else 8.dp
                         val way = settings.way(key)
                         OnPaper {
                             Column(moved().fillMaxWidth().overlapped().liftedFoot().padding(horizontal = Side)) {
@@ -308,6 +336,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         }
         UndoBar(cleared, discreet(cleared.messages, contacts).size) { cleared.undo(graph.repository) }
     }
+    CatchUpSheet(graph, catching, catchUp, { catching = false })
 }
 
 /** A row that answers a tap by moving to its new place. */
@@ -471,21 +500,21 @@ private fun AppFace(app: QuietApp, open: Boolean, modifier: Modifier) {
                 line(newest, newest.senderName.takeIf { it != name }),
                 Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodyLarge,
-                color = board.sub,
+                color = if (app.fresh > 0) board.ink else board.sub,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            "${app.count}",
+        Column(
             Modifier
                 .padding(start = 16.dp)
                 .alignByBaseline()
-                .clearAndSetSemantics { contentDescription = messages(app.count) },
-            style = MaterialTheme.typography.displayMedium,
-            color = board.ink,
-            maxLines = 1,
-        )
+                .clearAndSetSemantics { contentDescription = if (app.fresh > 0) newMessages(app.fresh) else messages(app.count) },
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text("${if (app.fresh > 0) app.fresh else app.count}", style = MaterialTheme.typography.displayMedium, color = board.ink, maxLines = 1)
+            if (app.fresh > 0) Text("new", style = MaterialTheme.typography.bodySmall, color = board.sub)
+        }
     }
 }
 
@@ -508,7 +537,7 @@ private fun ShadeLine(app: String, done: Boolean, undo: () -> Unit, move: () -> 
  * shows the rest of what they sent.
  */
 @Composable
-private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: () -> Unit, openChat: () -> Unit) {
+private fun ChatHead(chat: QuietChat, fresh: Int, all: Boolean, modifier: Modifier, toggle: () -> Unit, openChat: () -> Unit) {
     val board = LocalBoard.current
     val newest = chat.messages.first()
     val count = chat.messages.size
@@ -518,6 +547,7 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
         modifier
             .fillMaxWidth()
             .padding(horizontal = Side)
+            .remindable(newest)
             .pressable(label = if (all) "Show less" else "Show more", onClick = toggle)
             .padding(start = CardText, end = CardText, top = 20.dp, bottom = 8.dp),
     ) {
@@ -527,8 +557,8 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
                 if (!large) Time(stamp(newest.time), Modifier.padding(start = 12.dp).alignByBaseline())
             }
             Text(
-                "$count",
-                Modifier.padding(start = 16.dp).alignByBaseline().clearAndSetSemantics { contentDescription = messages(count) },
+                if (fresh > 0) "$fresh new" else "$count",
+                Modifier.padding(start = 16.dp).alignByBaseline().clearAndSetSemantics { contentDescription = if (fresh > 0) newMessages(fresh) else messages(count) },
                 style = MaterialTheme.typography.titleLarge,
                 color = board.ink,
                 maxLines = 1,
@@ -564,7 +594,7 @@ private fun ChatHead(chat: QuietChat, all: Boolean, modifier: Modifier, toggle: 
 private fun Earlier(m: StoredMessage, modifier: Modifier) {
     val board = LocalBoard.current
     val large = LocalDensity.current.fontScale > 1.15f
-    Row(modifier.fillMaxWidth().padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
+    Row(modifier.fillMaxWidth().remindable(m).padding(start = Side + CardText, end = Side + CardText, top = 12.dp)) {
         Column(Modifier.weight(1f).alignByBaseline()) {
             Text(line(m, m.senderName.takeIf { m.groupName != null }), style = MaterialTheme.typography.bodyLarge, color = board.ink)
             if (large) Time(stamp(m.time), Modifier.padding(top = 4.dp))
@@ -574,10 +604,7 @@ private fun Earlier(m: StoredMessage, modifier: Modifier) {
 }
 
 /** Whoever wrote this chat, as the editor can link them. A shop or an app that only posts news is not among them. */
-private fun List<SeenSender>.of(app: String, chat: QuietChat) = filter {
-    it.packageName == app && it.isGroup == (chat.messages.first().groupName != null) && TextCleaner.key(it.displayName) == TextCleaner.key(chat.title) && it.handles.isNotEmpty()
-    // Of two with one name nobody can say which this was.
-}.singleOrNull()
+private fun List<SeenSender>.of(app: String, chat: QuietChat) = wrote(app, chat.title, chat.messages.first().groupName != null)
 
 /** Under an open chat: the way out of the box for good. */
 @Composable

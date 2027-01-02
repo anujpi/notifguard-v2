@@ -37,13 +37,19 @@ import org.robolectric.annotation.Config
 class HomeBoxTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    /** The plate counts what is unread. */
+    private fun unread(messages: List<StoredMessage>) = messages.map { if (it.box == Box.QUIET) it.copy(read = false) else it }
+
     private fun open(graph: FakeGraph, fontScale: Float? = null) =
-        compose.show(fontScale, width = 411f) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
+        run {
+            graph.repository.stored.value = unread(graph.repository.stored.value)
+            compose.show(fontScale, width = 411f) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
+        }
 
     private fun front(says: String) = compose.onNodeWithContentDescription(says)
 
     private fun quiet(id: Long, contact: Long?, sender: String) =
-        StoredMessage(id, Box.QUIET, contact, "com.whatsapp", null, sender, "hello", System.currentTimeMillis() - id * 1000, true, "q-$id")
+        StoredMessage(id, Box.QUIET, contact, "com.whatsapp", null, sender, "hello", System.currentTimeMillis() - id * 1000, false, "q-$id")
 
     private fun five(): FakeGraph {
         val graph = Demo.graph()
@@ -63,46 +69,46 @@ class HomeBoxTest {
 
     @Test fun `the front is there without scrolling, and opens the Quiet box`() {
         open(Demo.graph())
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
         compose.shot("home-box-three")
-        compose.tapLabel("Quiet box, 5 messages")
+        compose.tapLabel("Quiet box, 5 new messages")
         compose.onNodeWithText("Clear all").assertExists()
-        front("Quiet box, 5 messages").assertDoesNotExist()
+        front("Quiet box, 5 new messages").assertDoesNotExist()
     }
 
     @Test fun `with six it is there too`() {
         open(Demo.full())
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
     }
 
     @Test fun `a private person's rows are not counted, switched off or not`() {
         val held = listOf(quiet(30, Demo.private.id, Demo.PRIVATE_NAME), quiet(31, Demo.private.id, Demo.PRIVATE_NAME))
         val graph = Demo.graph()
-        graph.repository.stored.value = Demo.messages + held
+        graph.repository.stored.value = unread(Demo.messages + held)
         open(graph)
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
         graph.repository.contacts.value = graph.repository.contacts.value.map { if (it.id == Demo.private.id) it.copy(enabled = false) else it }
         compose.waitForIdle()
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
         // The same as when there is no such person and nothing of theirs.
         graph.repository.contacts.value = listOf(Demo.rahul, Demo.aman, Demo.college)
-        graph.repository.stored.value = Demo.messages
+        graph.repository.stored.value = unread(Demo.messages)
         compose.waitForIdle()
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
     }
 
     @Test fun `one message, many, and none`() {
         val graph = Demo.graph()
         graph.repository.stored.value = listOf(quiet(1, null, "Vivek"))
         open(graph)
-        front("Quiet box, 1 message").assertIsDisplayed()
+        front("Quiet box, 1 new message").assertIsDisplayed()
         graph.repository.stored.value = List(1200) { quiet(it + 1L, null, "Vivek") }
         compose.waitForIdle()
-        front("Quiet box, 1200 messages").assertIsDisplayed()
+        front("Quiet box, 1200 new messages").assertIsDisplayed()
         compose.onNodeWithText("999+", useUnmergedTree = true).assertExists()
         graph.repository.stored.value = emptyList()
         compose.waitForIdle()
-        front("Quiet box, empty").assertIsDisplayed()
+        front("Quiet box, nothing new").assertIsDisplayed()
         compose.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
         compose.shot("home-box-empty")
     }
@@ -111,7 +117,7 @@ class HomeBoxTest {
         val graph = Demo.graph()
         graph.repository.settings.value = GuardSettings(setupDone = true, guardOn = false)
         open(graph)
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
     }
 
     @Test fun `two unread and three read fit above it`() {
@@ -119,7 +125,7 @@ class HomeBoxTest {
         val graph = five()
         graph.repository.settings.value = GuardSettings(setupDone = true, pulledOne = true)
         open(graph)
-        val top = front("Quiet box, 5 messages").getUnclippedBoundsInRoot().top
+        val top = front("Quiet box, 5 new messages").getUnclippedBoundsInRoot().top
         val last = compose.onNodeWithText("before the site goes down again 4", substring = true).getUnclippedBoundsInRoot().bottom
         compose.shot("home-box-five")
         assertTrue("$last is below $top", last <= top)
@@ -127,14 +133,15 @@ class HomeBoxTest {
 
     @Test fun `five at large text`() {
         open(five(), fontScale = 1.5f)
-        front("Quiet box, 5 messages").assertIsDisplayed()
+        front("Quiet box, 5 new messages").assertIsDisplayed()
         compose.shot("home-box-five-large")
     }
 
     @Config(qualifiers = "w891dp-h411dp-land-420dpi")
     @Test fun `on its side the front is the last thing in the scroll`() {
-        compose.show(width = 891f) { NotifGuardApp(Demo.graph(), FakeVault()) { _, _, _, _ -> } }
-        val inScroll = compose.onNode(hasContentDescription("Quiet box, 5 messages") and hasAnyAncestor(hasScrollAction()))
+        val graph = Demo.graph().also { it.repository.stored.value = unread(it.repository.stored.value) }
+        compose.show(width = 891f) { NotifGuardApp(graph, FakeVault()) { _, _, _, _ -> } }
+        val inScroll = compose.onNode(hasContentDescription("Quiet box, 5 new messages") and hasAnyAncestor(hasScrollAction()))
         inScroll.assertExists()
         inScroll.performScrollTo().assertIsDisplayed()
         // On to the very end, where the air under it keeps it clear of the fade.

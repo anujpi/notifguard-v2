@@ -68,14 +68,14 @@ class PeopleScreenshotTest {
 
     @Test fun editorNewLarge() {
         compose.launch(Demo.graph(), fontScale = 1.5f)
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.onNodeWithText("Type it in").performScrollTo()
         compose.shot("editor-16-new-large")
     }
 
     @Test fun editorNewAndSheets() {
         compose.launch(Demo.graph())
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.shot("editor-6-new")
         compose.tap("Link a recent chat", scroll = true)
         compose.shot("sheet-1-link")
@@ -216,7 +216,7 @@ class PeopleScreenshotTest {
 
     @Test fun editorError() {
         compose.launch(Demo.graph(privateContact = false))
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
         compose.field("Name").performTextInput("Dev")
         compose.shot("editor-11-error")
     }

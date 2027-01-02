@@ -80,7 +80,7 @@ class HomeScreenshotTest {
         compose.shot("setup-2-steps")
         compose.tap("Allow access")
         compose.shot("setup-8-refused")
-        scrollTo("Instagram")
+        scrollTo("Pick who can reach you")
         compose.shot("setup-3-steps-bottom")
     }
 
@@ -162,7 +162,7 @@ class HomeScreenshotTest {
         compose.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 260.dp.toPx()), 2000) }
         compose.shot("home-2-scrolled")
         scrollTo("Add someone")
-        compose.onNodeWithContentDescription("Quiet box, 5 messages").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Quiet box, nothing new").assertIsDisplayed()
         compose.shot("home-2-scrolled-end")
     }
 

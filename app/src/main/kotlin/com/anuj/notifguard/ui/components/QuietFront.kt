@@ -53,7 +53,7 @@ import com.anuj.notifguard.ui.theme.StrangerCord
 /**
  * The Quiet box seen from the front, standing on whatever is below it.
  *
- * @param count messages in it, null while they are still being read
+ * @param count unread messages in it, null while they are still being read
  */
 @Composable
 fun QuietFront(count: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -72,9 +72,9 @@ fun QuietFront(count: Int?, modifier: Modifier = Modifier, onClick: () -> Unit) 
     }
     val says = when (count) {
         null -> "Quiet box"
-        0 -> "Quiet box, empty"
-        1 -> "Quiet box, 1 message"
-        else -> "Quiet box, $count messages"
+        0 -> "Quiet box, nothing new"
+        1 -> "Quiet box, 1 new message"
+        else -> "Quiet box, $count new messages"
     }
     Row(
         modifier

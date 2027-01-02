@@ -50,6 +50,9 @@ interface GuardPhone {
 
     /** Wakes the app to look again in a while. */
     fun arm()
+
+    /** Says which grant has been taken away that something he set up needs. Only while the guard is running. */
+    suspend fun checkGrants() {}
 }
 
 /**
@@ -119,6 +122,7 @@ class Watchdog(
         val wanted = stopped() != null && phone.wanted()
         // Looked at again: it may have connected while the settings were loading.
         phone.warn(stopped().takeIf { wanted })
+        if (stopped() == null && phone.wanted()) phone.checkGrants()
         // Taken away and allowed again, it starts afresh.
         gaveUp = stopped() == Stopped.DEAD
     }
@@ -204,6 +208,14 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
         runCatching { notifications.notify(TAG, ID, note) }
     }
 
+    override suspend fun checkGrants() {
+        val repository = repository()
+        // Without the key nobody is known, so nothing can be said to be needed.
+        if (repository.locked.value) return
+        val settings = repository.settings.value.at(System.currentTimeMillis())
+        GrantNotes(context).update(lacking(AndroidSystemAccess(context).status(), repository.contacts.value, settings))
+    }
+
     /** Inexact, so it needs no permission. Each call puts the last one off. */
     override fun arm() {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
@@ -222,19 +234,22 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
     }
 }
 
-/** The periodic look, and the one after an update, which unbinds the listener and drops every alarm. */
+/** The periodic look, and the one after an update or a restart of the phone: both unbind the listener and drop every alarm. */
 class WatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val app = context.applicationContext as GuardApp
         val checking = app.watchdog.check()
-        val updated = intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        val afresh = intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED || intent?.action == Intent.ACTION_BOOT_COMPLETED
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             withTimeoutOrNull(HOLD_MILLIS) {
-                if (updated) runCatching {
-                    val repository = app.graph.repository
-                    repository.awaitReady()
-                    BackOn.setFor(app, repository.nextBack().first())
+                if (afresh) {
+                    runCatching {
+                        val repository = app.graph.repository
+                        repository.awaitReady()
+                        BackOn.setFor(app, repository.nextBack().first())
+                    }
+                    runCatching { app.graph.reminders.tick() }
                 }
                 checking.join()
             }

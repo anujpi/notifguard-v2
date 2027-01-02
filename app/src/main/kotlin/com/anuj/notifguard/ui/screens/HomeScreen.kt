@@ -152,25 +152,31 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     // As it is at this hour: whoever is off at night hangs loose until morning.
     val contacts = standing(saved)
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
-    val inbox by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(emptyList())
-    val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
+    // Only the newest of each, and null until read: "No messages yet" must not show before that.
+    val inbox by remember(graph) { graph.repository.latest(MessageBox.INBOX) }.collectAsStateWithLifecycle(null)
+    val hidden = remember(saved) { saved.filter { it.tier == Tier.PRIVATE }.mapTo(HashSet()) { it.id } }
+    val quietCount by remember(graph, hidden) { graph.repository.unreadCount(MessageBox.QUIET, hidden) }.collectAsStateWithLifecycle(null)
     val status = rememberAccess(graph)
     val scope = rememberCoroutineScope()
 
     // The newest message of each chat. The private one is never among the rows, so never in here either.
     val latest = remember(inbox, contacts) {
-        discreet(inbox, contacts).groupBy { it.contactId }.mapValues { (_, all) -> all.maxBy { it.time } }
+        discreet(inbox.orEmpty(), contacts).associateBy { it.contactId }
     }
     val people = remember(contacts, latest) {
         contacts.filter { it.tier == Tier.PICKED }
             .sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id })
     }
     val private = contacts.any { it.tier == Tier.PRIVATE }
-    val quietCount = remember(quiet, contacts) { quiet?.let { discreet(it, contacts).size } }
+    val unheard = rememberUnheard(graph, contacts, latest.keys.takeIf { inbox != null }, quietCount)
     val large = LocalDensity.current.fontScale > 1.15f
     val scroll = rememberScrollState()
     val board = LocalBoard.current
     val guarding = settings.guardOn && status.guards
+    val update by graph.updates.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { graph.updates.lookNowAndThen() }
+    val mode = modeNow(settings)?.takeIf { guarding }
+    val catchUp = rememberCatchUp(graph, guarding && !locked)
     // With nobody picked there is one spare cord, and its plug hangs by the empty socket.
     val cords = remember(people) {
         if (people.isEmpty()) listOf(PatchCord(SPARE, WhiteCord, plugged = false))
@@ -182,6 +188,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val hint = remember { !graph.repository.settings.value.pulledOne }
     // Whoever was unplugged last can be given a time to come back.
     var unplugged by rememberSaveable { mutableStateOf<Long?>(null) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     val answerable by graph.chats.answerable.collectAsStateWithLifecycle()
     val answer = LocalAnswer.current
     fun plug(c: Contact, on: Boolean, backAt: Long? = null) {
@@ -211,18 +218,19 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             guardOn = settings.guardOn,
             status = status,
             locked = locked,
-            chats = people.count { it.enabled },
+            chats = people.count { it.enabled && (mode == null || mode.mode in it.modes) },
             onGuard = { on -> scope.launch { graph.repository.updateSettings { it.guard(on) } } },
             backAt = settings.guardBackAt,
             onBackAt = { at -> scope.launch { graph.repository.updateSettings { if (it.guardOn) it else it.guard(false, at) } } },
             onFix = { go(Routes.SETUP) },
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
+        if (mode != null) ModeLine(graph, mode, Clear) else CatchUpLine(catchUp, Clear)
         if (locked) Alert("NotifGuard can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
         else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
-        people.forEach { c ->
+        (if (inbox == null) emptyList() else people).forEach { c ->
             val message = latest[c.id]
             key(c.id) {
                 PersonRow(
@@ -243,25 +251,33 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                             scope.launch { graph.repository.markRead(MessageBox.INBOX, c.id) }
                         }
                     },
+                    unheard = c.id in unheard,
                 )
+                if (message == null && c.enabled) MaybeThem(graph, c, unheard[c.id], Modifier.padding(end = Patch.Room))
             }
         }
+        if (people.isNotEmpty() && guarding && !locked && mode == null) Suggestion(graph, contacts, Modifier.padding(end = Patch.Room))
         if (people.isEmpty() && !locked) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
-            FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { go(Routes.editor(0)) }) { go(Routes.editor(0)) }
+            FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { adding = true }) { adding = true }
         }
         Spacer(Modifier.height(8.dp))
         if (private) {
             SmallRow("Private", "Open private messages", { go(Routes.VAULT) }) { SocketMark(Patch.SocketSize, covered = true) }
         }
         if (people.isNotEmpty()) {
-            SmallRow("Add someone", "Add someone", { go(Routes.editor(0)) }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
+            SmallRow("Add someone", "Add someone", { adding = true }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
+        }
+        update.release?.let { new ->
+            SmallRow("NotifGuard ${new.version} is out", null, { go(Routes.FEEDBACK) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 5.dp), board.sub, 20.dp) }
         }
         if (low) QuietFront(quietCount) { go(Routes.QUIET) }
         Spacer(Modifier.height(TabBarSpace))
     }
     if (!low) QuietFront(quietCount, Modifier.onSizeChanged { front = it.height }) { go(Routes.QUIET) }
     }
+    AddSheet(graph, adding, { adding = false }, go)
+    HomeCatchUpSheet(graph, catchUp, go)
 }
 
 /** [fadeIntoBoard], but not over the left margin [from] the edge: the cord there runs whole into the box. */
@@ -367,7 +383,7 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
  * 4 dp from name to message and 24 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
-private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit) {
+private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit, unheard: Boolean = false) {
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
@@ -378,10 +394,11 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val room = with(density) { (LocalConfiguration.current.screenWidthDp.dp - Side - Patch.SocketRoom).roundToPx() } -
         sides.getLeft(density, LayoutDirection.Ltr) - sides.getRight(density, LayoutDirection.Ltr)
     val under = large || !fitsBeside(c.name, time, headline, room)
+    val nothing = if (unheard) "Not heard from yet" else "No messages yet"
     // The description stands in for everything inside, so what else is there to see is said as the state.
     val state = when {
         !c.enabled -> c.backAt?.let { "Switched off until ${clock(it)}" } ?: "Switched off"
-        open == null -> "No messages yet"
+        open == null -> nothing
         under -> null
         else -> time
     }
@@ -401,7 +418,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
             Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
         if (open == null) {
-            if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 16.dp else 0.dp).then(Clear))
+            if (c.backAt == null) Note(if (c.enabled) nothing else "Switched off", Modifier.padding(bottom = if (later == null) 16.dp else 0.dp).then(Clear))
             if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 2.dp else 0.dp).then(Clear), later)
         } else {
             val words = @Composable { modifier: Modifier ->

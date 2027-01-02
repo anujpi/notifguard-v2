@@ -103,6 +103,7 @@ class EditorWireTest {
     @Test fun `somebody new has nothing to pull`() {
         compose.launch(graph)
         compose.tap("Add someone", scroll = true)
+        compose.tap("Type it in")
         compose.onNodeWithContentDescription("Plug").assertDoesNotExist()
     }
 

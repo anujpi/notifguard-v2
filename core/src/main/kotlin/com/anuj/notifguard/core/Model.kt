@@ -3,6 +3,7 @@ package com.anuj.notifguard.core
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
 @Serializable
@@ -106,7 +107,8 @@ data class ParsedNotification(
 data class Handle(val packageName: String?, val type: HandleType, val value: String)
 
 @Serializable enum class Aura { EMBER, ROSE, GOLD, JADE, OCEAN, ORCHID, ICE, LIME }
-@Serializable enum class PingSound { DEFAULT, SOFT, BELL, NONE }
+/** PHONE is one of the phone's own sounds, FILE a copy of a file he chose; [Contact.soundRef] says which. */
+@Serializable enum class PingSound { DEFAULT, SOFT, BELL, DROP, KNOCK, CHIME, MARIMBA, RISE, FALL, PLUCK, BLIP, PHONE, FILE, NONE }
 @Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
 @Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST, MARBLE, CAT, SLOTH }
 
@@ -140,7 +142,24 @@ data class Contact(
     val upUntil: Long? = null,
     /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
     val againAfter: Int? = null,
+    /** Two calls close together ring even on silent. Only for a PICKED person: hiding somebody makes no sound. */
+    val ringTwice: Boolean = false,
+    /** PHONE: the sound's address. FILE: the name of the app's copy. */
+    val soundRef: String? = null,
+    val soundTitle: String? = null,
+    /** He chose a sound for this private person. Without it they make none, whatever [sound] says. */
+    val privateSound: Boolean = false,
+    /** The modes they still get through in. Only for PICKED. */
+    val modes: Set<ModeId> = emptySet(),
+    /** Off only because a mode is on. Never saved. */
+    @Transient val resting: Boolean = false,
 ) {
+    val heardSound: PingSound get() = if (tier == Tier.PRIVATE && !privateSound) PingSound.NONE else sound
+
+    /** The same with [sound] picked for them, which is what lets a private person be heard. */
+    fun chose(sound: PingSound, ref: String? = null, title: String? = null): Contact =
+        copy(sound = sound, soundRef = ref, soundTitle = title, privateSound = tier == Tier.PRIVATE && sound != PingSound.NONE)
+
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
     /** The same by his own hand at [now], which counts for the whole night it falls in, or that [backAt] falls in. */
@@ -198,6 +217,8 @@ data class GuardSettings(
     /** He has pulled a plug by hand on Home, and in Settings, so nothing there needs to tell him that he can. */
     val pulledOne: Boolean = false,
     val pulledRest: Boolean = false,
+    /** He says NotifGuard is on Samsung's list of apps never put to sleep. Android can't be asked. */
+    val neverSleeps: Boolean = false,
     /** The guard is off only until then. */
     val guardBackAt: Long? = null,
     /** A message with one of these gets through, whoever wrote it. */
@@ -207,6 +228,23 @@ data class GuardSettings(
     /** Getting through for whoever wasn't picked: several tries close together, and one-time codes. */
     val urgentThrough: Boolean = false,
     val codesThrough: Boolean = false,
+    /** Chats he said are not a picked person's, as "contact id:chat id". No names: these settings are kept in the clear. */
+    val notThem: Set<String> = emptySet(),
+    /** Exam dates and deadlines are taken out of messages and reminded of. */
+    val dueDates: Boolean = true,
+    /** Can't wait: a delivery or cab arriving, and money leaving an account. */
+    val atDoor: Boolean = false,
+    val moneyOut: Boolean = false,
+    /** What he changed about Lecture, Exam and Sleep. */
+    val modes: Map<ModeId, ModeRules> = emptyMap(),
+    val modeRun: ModeRun? = null,
+    /** When he last ended one by hand. */
+    val modeEndedAt: Long? = null,
+    val lastMode: ModeId = ModeId.LECTURE,
+    /** The last one he ended by hand, as it ran: [modeRun] and [modeEndedAt] no longer say when it began. */
+    val endedRun: ModeRun? = null,
+    /** When the mode ended that he has caught up on, or waved away. */
+    val caughtUp: Long? = null,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

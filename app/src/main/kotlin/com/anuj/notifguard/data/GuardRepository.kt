@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -76,6 +77,7 @@ data class Seen(
 /** How much of one contact's is unread, and when the newest of it came. */
 data class Unread(val contactId: Long, val count: Int, val newest: Long)
 
+private val NEVER_DAMAGED: StateFlow<Boolean> = MutableStateFlow(false)
 private val NEVER_LOCKED: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** The only door between the UI/service and storage. */
@@ -86,8 +88,15 @@ interface GuardRepository {
     /**
      * True while what is saved can't be read, because the phone hasn't given the key. [contacts] is empty then
      * and says nothing about who anyone is, so nothing may be held back on the strength of it.
+     *
+     * Also true while [damaged] with nobody left in [contacts] who could be read.
      */
     val locked: StateFlow<Boolean> get() = NEVER_LOCKED
+
+    /** Something that was saved is lost or can't be read, and he has not yet brought it back or started over. */
+    val damaged: StateFlow<Boolean> get() = NEVER_DAMAGED
+
+    suspend fun clearDamaged() {}
 
     /** Waits until contacts and settings are loaded from disk. */
     suspend fun awaitReady()
@@ -106,6 +115,19 @@ interface GuardRepository {
     /** Newest first. VAULT rows are decrypted on read. */
     fun messages(box: Box): Flow<List<StoredMessage>>
     fun unreadCount(box: Box): Flow<Int>
+
+    /** The newest message of each contact in [box], newest first. */
+    fun latest(box: Box): Flow<List<StoredMessage>> = messages(box).map { all -> all.filter { it.contactId != null }.distinctBy { it.contactId } }
+
+    /** [unreadCount] leaving out what is filed under [except]. */
+    fun unreadCount(box: Box, except: Set<Long>): Flow<Int> = messages(box).map { all -> all.count { !it.read && (it.contactId == null || it.contactId !in except) } }
+
+    /** The last [limit] from one app in [box] that are no later than [until], newest first. */
+    suspend fun recent(box: Box, packageName: String, until: Long, limit: Int): List<StoredMessage> =
+        messages(box).first().filter { it.packageName == packageName && it.time <= until }.take(limit)
+
+    /** The apps that anything in [box] came from. */
+    fun apps(box: Box): Flow<List<String>> = messages(box).map { all -> all.map { it.packageName }.distinct() }
 
     /** For whoever only counts: nothing has to be read to answer it. */
     fun unreadByContact(box: Box): Flow<List<Unread>> = messages(box).map { all ->
@@ -133,6 +155,12 @@ interface GuardRepository {
     /** [raw] has private people masked. [seen] is only turned into the shareable copy, and dropped. */
     suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen? = null)
     suspend fun clearDebugLog()
+
+    /** The chats he hasn't picked that he opens and answers. */
+    val habits: Habits get() = NoHabits
+
+    /** Due dates and reminders. */
+    val dues: Dues get() = NoDues
 
     /** Switches back on whoever, and the guard itself, if it was only off until [now]. */
     suspend fun plugBack(now: Long) {

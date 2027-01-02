@@ -1,9 +1,11 @@
 package com.anuj.notifguard
 
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
 import android.content.Intent
+import com.anuj.notifguard.service.Updates
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
@@ -21,6 +23,7 @@ interface AppGraph {
     val banners: BannerPresenter
     val chats: ChatOpener
     val pings: PingPlayer
+    val updates: Updates
 }
 
 data class AccessStatus(
@@ -113,4 +116,22 @@ interface PingPlayer {
     /** Plays the contact's sound and vibration, respecting silent, vibrate and Do Not Disturb. */
     fun ping(contact: Contact)
     fun pingDefault()
+
+    /** What they will sound and feel like, at once: he is choosing it. */
+    fun preview(contact: Contact) = ping(contact)
+
+    /** Why no sound can be heard right now, or null when one can. */
+    val quiet: String? get() = null
+
+    /** What came of the last ping, once, for the debug log. It names nobody. */
+    fun takeSaid(): Deferred<String>? = null
+
+    /** Rings as an alarm for a while, where the phone would otherwise have stayed quiet. [key] is what asked for it. */
+    fun ringThrough(key: String) {}
+
+    /** Stops that, if [key] is what asked for it, or whatever asked when null. */
+    fun hush(key: String? = null) {}
+
+    /** On a call, ringing not included. */
+    val inCall: Boolean get() = false
 }

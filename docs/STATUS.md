@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.3.2 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.5.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,51 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.5.0. Three new permissions, all asked for first: starting after a restart, the internet, and offering an update to install.
+- **Starts after a restart** of the phone by itself, once it has been unlocked.
+- **Catch up**: when a mode ends, Home says how many messages waited. One line a chat, questions and urgent ones first. The Quiet box offers the same when
+  5 or more are new. Nobody private is counted, named or quoted.
+- **Who to pick**: a chat he opens or answers often (4 times on 3 days within 14, an answer counting double) is suggested on Home and heads Add someone. "Not now" hides it
+  for 30 days, twice for good. Kept encrypted on the phone for 30 days, never of anybody private, and cleared with the debug log.
+- **Updates and feedback** (Settings, This app): looks for a new version on GitHub, when asked and once a day when the app is opened, which can be
+  switched off. The download is checked for this app's name, a higher version and the same signing key before Android is asked to install it. Nothing else uses the internet.
+  Feedback opens the browser; the form's address is `FORM` in `FeedbackScreen.kt`, and its button shows once that is filled in.
+
+1.4.0, a round on everything at once: bugs, never losing a message, speed, new features and setup. No new permission.
+
+Nothing lost, nobody in the open:
+- **Two watched people in one group**: each message now goes to whoever wrote it. Before, a second private person, or a picked one with "groups
+  too", was silent and filed under the first.
+- **A message is on its way to being saved before anything is shown.** A failed write is tried again, then said, and nothing but private
+  messages leaves the shade until saving works.
+- **Damaged data no longer looks like a fresh app.** Home says so and offers "Bring back from a file" or "Start over". Whoever can still be
+  read stays hidden or picked. Damaged files are set aside, not deleted.
+- Somebody switched off and then made Private is hidden. Before, they stayed in the open.
+- A stranger's "3 messages from 2 chats" line is kept in the Quiet box when it is taken from the shade.
+- Codes and urgent ones that got through stay in the shade after a restart. Channels, broadcasts and "VM-HDFCBK" senders don't count as somebody who keeps trying.
+- Settings says how often Android stopped the app, and a lost permission is said once, if somebody or something needs it.
+- Other apps' alarm-like notifications sound again. The guard's mute took their sound too.
+
+1.4.1: pings are heard and felt. The guard's mute takes every sound and vibration of the notification kind, this app's own too, so they are now a ring
+sound and a request to talk, which it leaves alone. They are as loud as the ringtone. The debug log says what came of each sound, or why there was none, and the
+editor says why a sound can't be heard right now.
+
+New in 1.4.0:
+- **Due**: exam dates and deadlines found in messages, in a strip on top of the Inbox, with a reminder the evening before and 2 hours ahead. "Cancelled" or "postponed"
+  later in that chat marks it Changed. Never from anybody private.
+- **Remind me**: hold a message in the Inbox, Quiet box or search, or share text to NotifGuard from any app.
+- **Modes**: Lecture, Exam and Sleep, by a tap, a tile or a weekly timetable, always with an end. Private people are hidden exactly as before.
+- **A sound for each person**, private ones too if he chooses one. Silent until then.
+- **Ring if they call twice**, even on silent, per picked person. Off at first. **At the door** and **Money out**, off at first.
+- **Prove it on this phone**: real tries of the mute, the ping and the banner, from the setup page.
+
+Fewer taps:
+- **Add someone** is two taps, from recent chats or the phone's contacts. Setup ends with somebody picked.
+- **In the Quiet box**, "Let them reach you" works on the spot, and "Is this Rahul?" joins a new number to a person he has.
+- The Quiet box says what is new; its tile does too. A picked person never heard from says so.
+
+Faster: opening Home reads about 30 messages instead of 3,000, a full shade is gone over in pieces, and the phone's sound is prepared off the main thread.
 
 1.3.2: on the phone, 2 private banners in 13 were not on screen within 2 seconds, and nothing told why. A private animation that
 Android has not drawn after about 0.7 seconds is now put up once more, and the debug log says so. The log also gives each private
@@ -112,7 +157,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 - One person linked across apps by name, number, username or chat id. Link by tapping recent senders.
 - Banners: person, or group with its real name plus who wrote. Each arrives as Marble (the default), Cat or Sloth,
   chosen under "On your screen", with a short version when more messages follow within 3 minutes.
-- Private people, as many as you like: removed from the shade, no sound, secret vibration, each with their own
+- Private people, as many as you like: removed from the shade, no sound unless you choose one, secret vibration, each with their own
   animation at the top (Plug in, Wind, Draw, Marble, Cat or Sloth), messages in a vault behind fingerprint or PIN. With more than
   one, the vault opens on a list. Home only ever says "Private", never who or how many.
 - Everyone else: silent, left in the shade or moved to the Quiet box.
@@ -120,7 +165,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 ## How it was tested
 
-- 821 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 1150 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
@@ -170,10 +215,30 @@ In order of importance. If one fails, export that entry from the debug log; it b
 15. **The guard comes back.** Force stop NotifGuard, open it: within ten seconds Home is green and strangers are silent, without allowing
     access again. The tile says "Stopped" only while it isn't working.
 16. **Save and bring back**: save to a file, uninstall, install, bring it back.
-17. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from NotifGuard; it should ping all the same.
+17. **Prove it on this phone** (Settings, Run setup again). Every line should pass. "Couldn't tell" means Samsung doesn't say when it sounded; answer by ear.
+18. **A sound for a private person**: choose one, lock the phone, have them write. That sound and the vibration, and no name anywhere.
+19. **Ring if they call twice**: on for one person, phone on silent, they call twice. The second call rings for up to 20 seconds. Then call them twice yourself: nothing rings.
+20. **Due**: have someone write "maths test on friday 10 am". It is on top of the Inbox, and the reminder comes at 7 pm the evening before.
+21. **A clock alarm or reminder** from another app still sounds with the guard on.
+22. **Modes**: start Lecture for 45 minutes from the tile. Only whoever is ticked pings, and a private person is hidden as ever.
+23. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from NotifGuard; it should ping all the same.
+24. **Pings are heard** (1.4.1): guard on, ringer on, somebody picked writes. Their sound and vibration, as loud as the ringtone. The entry in the debug log has a line that starts with "Sound:".
+
+25. **Restart** the phone, unlock it, don't open NotifGuard: within a minute strangers are silent.
+26. **Catch up**: start a mode for a few minutes, have two people write, wait for its end, open Home.
+27. **Who to pick**: open one person's messages from the shade on three days. Home then asks. Answering from the shade should count too; that depends on the chat app.
+28. **Updates**: after publishing a release, "Check for a new version" finds it, and installing it keeps people and messages.
+
+## Releasing
+
+- On GitHub, a release (not a draft or pre-release) with a tag such as `v1.6.0` and the APK attached. Raise `versionCode` and `versionName` first.
+- The same signing key each time, or the app turns the file down. A key of his own has to come before others install it: changing it later means uninstalling.
+- The forms in `.github/ISSUE_TEMPLATE` show once they are on `main`.
 
 ## Known limits
 
+- Updating was tried against made-up answers only: there was no release yet.
+- After modes that overlap and end at different times, the catch-up covers the last one's hours.
 - A banner can't come before the chat app posts its notification. If "Sent to posted" is the long part, that is the
   network or the chat app being held back to save battery: set WhatsApp and Instagram to Unrestricted battery.
 - The first banner after the app starts is rehearsed out of sight, and Android compiles the app's own code while the
@@ -186,6 +251,9 @@ In order of importance. If one fails, export that entry from the debug log; it b
 - A group's row in the shade stays as WhatsApp wrote it. Our banner carries the proper name.
 - With the guard off she is still hidden, but the phone's own sound may play first.
 - Missed calls are recognised by English wording.
+- Dates in messages are found next to a word such as "test" or "deadline", in English and some Hindi in Latin letters. It would rather miss one than make one up.
+- After a restart of the phone the app starts by itself once the phone has been unlocked for the first time. Until then Android hands it nothing.
+- "At the door" and "Money out" go by wording and app names that were not checked against real notifications.
 - Turning the phone while the fingerprint prompt is open cancels it. Tap Unlock again.
 - The person editor can't be screenshotted, for anyone, because her name may be typed there.
 - Android 15 and later may ask for "Allow restricted settings" for drawing over apps too.
@@ -194,7 +262,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 - Contacts are read only when someone is linked by a number, and only the contact that wrote. The looked-up
   number is used for matching, never stored, and only its last two digits reach the debug log.
-- Private: never a sound, only vibration. Text shows after a tap on the animation.
+- Private: no sound until one is chosen for them, only vibration. Text shows after a tap on the animation.
 - If she writes in a picked group, the banner says "Someone" wrote it. She is hidden there too only
   if "groups too" is on for her.
 - A picked person writing in some other group doesn't ping, unless "groups too" is on.

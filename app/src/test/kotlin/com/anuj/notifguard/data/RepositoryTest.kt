@@ -258,4 +258,34 @@ class RepositoryTest {
         repository.saveContact(PRIYA.copy(id = id))
         assertTrue(!shared.exists())
     }
+
+    @Test
+    fun `switched off and then made private, they are hidden`() = runBlocking {
+        val repository = open()
+        val id = repository.saveContact(RAHUL)
+        repository.saveContact(repository.contacts.value.single().switched(false, backAt = 99))
+        repository.saveContact(repository.contacts.value.single().copy(tier = Tier.PRIVATE))
+        val now = repository.contacts.value.single()
+        assertTrue(now.enabled)
+        assertNull(now.backAt)
+        // Switched off on purpose afterwards, it stays off.
+        repository.saveContact(now.copy(enabled = false))
+        assertTrue(!repository.contacts.value.single { it.id == id }.enabled)
+    }
+
+    @Test
+    fun `the newest of each, the count and the apps are read without opening the rest`() = runBlocking {
+        val crypto = WatchedCrypto(key)
+        val repository = open(crypto)
+        repository.addMessages((1..30).map { message(it, Box.INBOX).copy(contactId = (it % 3 + 1).toLong()) })
+        repository.addMessages((31..40).map { message(it, Box.QUIET).copy(contactId = null, packageName = "p${it % 2}") })
+        repository.addMessages(listOf(message(41, Box.QUIET).copy(contactId = 9)))
+        crypto.opened.set(0)
+        assertEquals(listOf("m30", "m29", "m28"), repository.latest(Box.INBOX).first().map { it.text })
+        assertEquals(3, crypto.opened.get())
+        assertEquals(10, repository.unreadCount(Box.QUIET, setOf(9L)).first())
+        assertEquals(11, repository.unreadCount(Box.QUIET, emptySet()).first())
+        assertEquals(setOf("p0", "p1", "com.whatsapp"), repository.apps(Box.QUIET).first().toSet())
+        assertEquals(3, crypto.opened.get())
+    }
 }

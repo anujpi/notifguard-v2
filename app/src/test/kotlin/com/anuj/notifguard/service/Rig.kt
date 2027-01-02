@@ -18,6 +18,7 @@ import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -50,17 +51,23 @@ class FakeShade : ShadeControl {
     override fun has(key: String) = key in shown
 }
 
+/** A key of its own means a phone of its own: over another's database it would read as a lost key. */
+private fun wipe(context: Context) {
+    context.deleteDatabase("guard.db")
+    File(context.noBackupFilesDir, "guard.db.marker").delete()
+}
+
 /** The real extractor, engine, processor and repository, with recording stand-ins for the phone. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class Rig(
     vararg contacts: Contact,
     private val phonesOf: (String) -> List<String> = { emptyList() },
-    crypto: Crypto = FakeCrypto(),
+    crypto: Crypto? = null,
     settings: (GuardSettings) -> GuardSettings = { it },
 ) {
     val context: Context = ApplicationProvider.getApplicationContext()
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
-    val repository = RoomGuardRepository(context, crypto, io)
+    val repository = RoomGuardRepository(context.also { if (crypto == null) wipe(it) }, crypto ?: FakeCrypto(), io)
 
     val shade = FakeShade()
 
@@ -138,10 +145,13 @@ class Rig(
         clock: () -> Long = System::currentTimeMillis,
         pings: PingPlayer = player,
         alarm: (Long?) -> Unit = {},
+        saveNote: SaveNote? = null,
+        trace: (Throwable) -> Unit = {},
     ) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, pings, opener, { locked },
         main, io, clock = clock, againAlarm = alarm, phonesOf = phonesOf, looks = listOf(0, 0, 0),
         phonesKnown = phonesKnown, reading = reading,
+        saveNote = saveNote, retryWaits = listOf(0, 0, 0), trace = trace,
         lockNote = object : LockNote {
             override fun show(count: Int) = notesAllowed.also { if (it) onLock = count }
             override fun clear() { onLock = null }

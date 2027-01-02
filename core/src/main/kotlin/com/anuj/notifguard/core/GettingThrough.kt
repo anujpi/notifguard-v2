@@ -36,9 +36,23 @@ internal class GettingThrough(private val deduper: MessageDeduper) {
             return Through("through-code", fresh.any { OneTimeCode.isIn(it.text) })
         }
         val raw = parsed.raw
-        val shown = (listOfNotNull(raw.title, raw.bigText ?: raw.text) + raw.textLines).joinToString("\n")
+        val shown = shown(raw)
         if (!OneTimeCode.isIn(shown)) return null
         return Through("through-code", deduper.isNew("code|${raw.packageName}|$shown", raw.postTime, REPEAT))
+    }
+
+    /** Whether a code is there to be read, heard before or not. */
+    fun holdsCode(parsed: ParsedNotification, said: List<ParsedMessage>): Boolean =
+        if (parsed.kind == ConversationKind.OTHER) OneTimeCode.isIn(shown(parsed.raw)) else said.any { OneTimeCode.isIn(it.text) }
+
+    private fun shown(raw: RawNotification) = (listOfNotNull(raw.title, raw.bigText ?: raw.text) + raw.textLines).joinToString("\n")
+
+    /** A channel, a broadcast list or a business that texts under a sender header such as "VM-HDFCBK". */
+    private fun massSender(parsed: ParsedNotification): Boolean {
+        val raw = parsed.raw
+        val ids = listOfNotNull(raw.shortcutId, raw.tag) + raw.people.mapNotNull { it.key }
+        if (ids.any { "@newsletter" in it || "@broadcast" in it }) return true
+        return raw.packageName in AppNames.sms && header.matches(TextCleaner.display(parsed.conversationName ?: raw.title))
     }
 
     /** One-to-one chats and calls only. Quiet after a ping, so that one person can't keep ringing. */
@@ -46,6 +60,7 @@ internal class GettingThrough(private val deduper: MessageDeduper) {
         val raw = parsed.raw
         val call = parsed.kind == ConversationKind.MISSED_CALL
         if (!call && (parsed.kind != ConversationKind.DIRECT || raw.packageName in AppNames.mail)) return null
+        if (massSender(parsed)) return null
         val name = parsed.conversationName
         // Several callers in one notification are not one person trying again.
         if (call && name == null) return null
@@ -85,6 +100,7 @@ internal class GettingThrough(private val deduper: MessageDeduper) {
         const val COOL = 15 * 60 * 1000L
         const val SAME_CALL = 30 * 1000L
         const val REPEAT = 10 * 60 * 1000L
+        val header = Regex("[A-Z]{2}-[A-Z0-9]{3,11}(-[A-Z])?")
         val callCount = Regex("^(\\d{1,2})\\s|\\((\\d{1,2})\\)\\s*$")
     }
 }

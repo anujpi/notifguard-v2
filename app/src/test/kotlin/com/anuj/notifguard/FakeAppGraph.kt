@@ -18,6 +18,8 @@ import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.ChatHabit
+import com.anuj.notifguard.data.Habits
 import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.DebugEntry
 import com.anuj.notifguard.data.Seen
@@ -26,6 +28,8 @@ import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
+import com.anuj.notifguard.service.UpdateState
+import com.anuj.notifguard.service.Updates
 import com.anuj.notifguard.ui.VaultLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,13 +38,31 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
+class FakeHabits : Habits {
+    val kept = MutableStateFlow<List<ChatHabit>>(emptyList())
+    val signals = mutableListOf<Triple<String, Boolean, Long>>()
+    override fun all(): Flow<List<ChatHabit>> = kept.asStateFlow()
+    override suspend fun signal(chat: SeenSender, answered: Boolean, mark: Long) {
+        signals += Triple(chat.displayName, answered, mark)
+    }
+    override suspend fun notNow(id: Long) = kept.update { all ->
+        all.map { if (it.chat.id == id) it.copy(notNows = it.notNows + 1, hiddenUntil = System.currentTimeMillis() + 60_000) else it }
+    }
+}
+
 class FakeRepository : GuardRepository {
+    override val habits = FakeHabits()
     override val contacts = MutableStateFlow<List<Contact>>(emptyList())
     override val settings = MutableStateFlow(GuardSettings(setupDone = true))
     val stored = MutableStateFlow<List<StoredMessage>>(emptyList())
     val seen = MutableStateFlow<List<SeenSender>>(emptyList())
     val log = MutableStateFlow<List<DebugEntry>>(emptyList())
     override val locked = MutableStateFlow(false)
+    override val damaged = MutableStateFlow(false)
+    override suspend fun clearDamaged() {
+        damaged.value = false
+        locked.value = false
+    }
 
     override suspend fun awaitReady() {}
     override suspend fun saveContact(contact: Contact): Long {
@@ -125,7 +147,29 @@ class FakeVault(var hasLock: Boolean = true, var succeeds: Boolean = false) : Va
     }
 }
 
+class FakeUpdates : Updates {
+    override val state = MutableStateFlow<UpdateState>(UpdateState.Unknown)
+    override val auto = MutableStateFlow(true)
+    val did = mutableListOf<String>()
+    var allowed = true
+    override fun setAuto(on: Boolean) {
+        auto.value = on
+    }
+    override fun look() {
+        did += "look"
+    }
+    override fun lookNowAndThen() {
+        did += "now and then"
+    }
+    override fun download() {
+        did += "download"
+    }
+    override fun installIntent() = Intent(if (allowed) "fake.install" else "fake.allow")
+    override fun mayInstall() = allowed
+}
+
 class FakeGraph : AppGraph {
+    override val updates = FakeUpdates()
     override val repository = FakeRepository()
     override val access = FakeAccess()
     val shown = mutableListOf<Banner>()
@@ -154,11 +198,13 @@ class FakeGraph : AppGraph {
             return takes
         }
     }
+    var quietWhy: String? = null
     override val pings = object : PingPlayer {
         override fun ping(contact: Contact) {
             pinged += contact
         }
         override fun pingDefault() {}
+        override val quiet get() = quietWhy
     }
 }
 
