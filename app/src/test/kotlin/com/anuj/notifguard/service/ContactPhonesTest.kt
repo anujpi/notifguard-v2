@@ -99,6 +99,27 @@ class ContactPhonesTest {
     }
 
     @Test
+    fun `changes that follow one another are read once more at the end, not each time`() {
+        val phones = ContactPhones(app, gapMillis = 1_000)
+        phones(link)
+        fun change() {
+            app.contentResolver.notifyChange(ContactsContract.Contacts.CONTENT_URI, null)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+        }
+        val before = provider.queries.get()
+        // The first is read at once: two questions of the provider.
+        change()
+        repeat(200) { if (provider.queries.get() < before + 2) Thread.sleep(10) }
+        assertEquals(before + 2, provider.queries.get())
+        repeat(5) { change() }
+        Thread.sleep(200)
+        assertEquals("held back", before + 2, provider.queries.get())
+        repeat(300) { if (provider.queries.get() < before + 4) Thread.sleep(10) }
+        Thread.sleep(200)
+        assertEquals("one look for all five", before + 4, provider.queries.get())
+    }
+
+    @Test
     fun `nothing is read without permission, and it works as soon as it is given`() {
         shadowOf(app).denyPermissions(Manifest.permission.READ_CONTACTS)
         assertEquals(emptyList<String>(), phones(link))

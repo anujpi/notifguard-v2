@@ -23,19 +23,23 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
 
 /** Wires Android's callbacks to [GuardProcessor]; it holds no policy. */
 class GuardListenerService : NotificationListenerService() {
     private val graph: RealAppGraph get() = (application as GuardApp).graph
     private var scope: CoroutineScope? = null
     private var tidying: Job? = null
+    /** Set while the whole shade is being gone over, with the keys that arrived meanwhile. */
+    private var sweeping: Snapshot? = null
+    private val arrived = HashSet<String>()
 
     private val shade = object : ShadeControl {
         override fun cancel(key: String) {
             runCatching { cancelNotification(key) }
         }
 
-        override fun active(): List<RawNotification> = current().map(::extract)
+        override fun active(): List<RawNotification> = current().mapNotNull { runCatching { extract(it) }.getOrNull() }
 
         override fun shows(key: String, postTime: Long): Boolean =
             runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
@@ -95,7 +99,12 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null) handle(sbn, replay = false)
+        if (sbn == null) return
+        sweeping?.let {
+            it.stale()
+            arrived += sbn.key
+        }
+        handle(sbn, replay = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -130,10 +139,21 @@ class GuardListenerService : NotificationListenerService() {
         runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
     }
 
-    private fun sweep() {
-        // Children before summaries, so a summary is judged after its chats.
-        current().sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }
-            .forEach { handle(it, replay = true) }
+    /** With a breath between one and the next, so a full shade doesn't stall the phone when a plug is pulled. */
+    private suspend fun sweep() {
+        val snapshot = Snapshot(shade)
+        sweeping = snapshot
+        arrived.clear()
+        try {
+            // Children before summaries, so a summary is judged after its chats.
+            current().sortedBy { it.notification.flags and Notification.FLAG_GROUP_SUMMARY }.forEach {
+                // One that has been posted again meanwhile was dealt with then.
+                if (it.key !in arrived) handle(it, replay = true, through = snapshot)
+                yield()
+            }
+        } finally {
+            if (sweeping === snapshot) sweeping = null
+        }
     }
 
     private fun current(): List<StatusBarNotification> =
@@ -152,14 +172,21 @@ class GuardListenerService : NotificationListenerService() {
         return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut)
     }
 
-    private fun handle(sbn: StatusBarNotification, replay: Boolean) {
+    private fun handle(sbn: StatusBarNotification, replay: Boolean, through: ShadeControl = shade) {
         if (sbn.packageName == packageName) return
         // A crash here would unbind the listener and let everything through.
+        // Apart, so that a tap action that can't be kept doesn't stop the rest.
         runCatching {
             graph.actions.remember(sbn.key, sbn.notification.contentIntent)
             graph.actions.offer(sbn.key, sbn.postTime, sbn.notification)
-            graph.processor.process(extract(sbn), shade, replay)
-        }.onFailure { android.util.Log.e("NotifGuard", "Could not handle a notification", it) }
+        }.onFailure { Flight.of(this).record(it) }
+        runCatching { graph.processor.process(extract(sbn), through, replay) }.onFailure {
+            // Only the kind of error: what it says may quote the notification.
+            android.util.Log.e("NotifGuard", "Could not handle a notification: ${it.javaClass.name}")
+            val quiet = sbn.notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY) != 0
+            // What it held is not known, so it may have been a conversation.
+            graph.processor.failed(it, sbn.packageName, conversation = true, audible = !replay && !quiet)
+        }
     }
 
     companion object {

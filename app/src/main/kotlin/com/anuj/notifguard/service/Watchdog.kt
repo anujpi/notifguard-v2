@@ -50,6 +50,9 @@ interface GuardPhone {
 
     /** Wakes the app to look again in a while. */
     fun arm()
+
+    /** Says which grant has been taken away that something he set up needs. Only while the guard is running. */
+    suspend fun checkGrants() {}
 }
 
 /**
@@ -119,6 +122,7 @@ class Watchdog(
         val wanted = stopped() != null && phone.wanted()
         // Looked at again: it may have connected while the settings were loading.
         phone.warn(stopped().takeIf { wanted })
+        if (stopped() == null && phone.wanted()) phone.checkGrants()
         // Taken away and allowed again, it starts afresh.
         gaveUp = stopped() == Stopped.DEAD
     }
@@ -202,6 +206,14 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
             .build()
         // Nothing to be done where notifications are off; Home and the tile still say it.
         runCatching { notifications.notify(TAG, ID, note) }
+    }
+
+    override suspend fun checkGrants() {
+        val repository = repository()
+        // Without the key nobody is known, so nothing can be said to be needed.
+        if (repository.locked.value) return
+        val settings = repository.settings.value.at(System.currentTimeMillis())
+        GrantNotes(context).update(lacking(AndroidSystemAccess(context).status(), repository.contacts.value, settings))
     }
 
     /** Inexact, so it needs no permission. Each call puts the last one off. */
