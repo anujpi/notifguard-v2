@@ -56,8 +56,11 @@ class GuardListenerService : NotificationListenerService() {
     }
     private var watchingScreen = false
 
+    private val proof = ProofListener(::silence, { graph.repository.settings.value.guardOn && !graph.repository.locked.value }, ::alertedAt)
+
     override fun onListenerConnected() {
         GuardState.connected.value = true
+        ProofLine.listener = proof
         (application as GuardApp).watchdog.connected()
         watchScreen()
         scope?.cancel()
@@ -95,7 +98,9 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn != null) handle(sbn, replay = false)
+        if (sbn == null) return
+        ProofLine.posted(sbn, packageName)
+        handle(sbn, replay = false)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -110,6 +115,8 @@ class GuardListenerService : NotificationListenerService() {
 
     private fun stop() {
         GuardState.connected.value = false
+        proof.restore()
+        if (ProofLine.listener === proof) ProofLine.listener = null
         scope?.cancel()
         scope = null
         if (watchingScreen) {
@@ -128,6 +135,12 @@ class GuardListenerService : NotificationListenerService() {
     /** Stops every app's sound and vibration while the guard is on; NotifGuard plays its own. */
     private fun silence(on: Boolean) {
         runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
+    }
+
+    private fun alertedAt(key: String): Long {
+        val ranking = Ranking()
+        val found = runCatching { currentRanking?.getRanking(key, ranking) == true }.getOrDefault(false)
+        return if (found) ranking.lastAudiblyAlertedMillis.coerceAtLeast(0) else 0
     }
 
     private fun sweep() {
