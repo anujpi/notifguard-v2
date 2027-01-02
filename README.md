@@ -2,7 +2,7 @@
 
 <img src="docs/images/icon.png" width="96" alt="">
 
-# NotifGuard
+# Raku
 
 **Only the people you pick can make your phone ring. Everyone else waits, and nothing is lost.**
 
@@ -18,7 +18,7 @@
 </div>
 
 Do Not Disturb works by app. People don't: the group with 200 unread messages and the friend waiting for you outside are both WhatsApp.
-NotifGuard works by person. Plug in the few who matter, across all their apps, and the rest goes quiet.
+Raku works by person. Plug in the few who matter, across all their apps, and the rest goes quiet. It used to be called NotifGuard.
 
 > **Early days.** It is built around a Samsung phone and tested most on WhatsApp and Instagram. Other phones and apps should work; if yours doesn't,
 > [say so](https://github.com/anujpi/notifguard-v2/issues/new/choose).
@@ -85,7 +85,7 @@ There is no server, no account, no ads and no analytics.
 |---|---|---|
 | Notification access | To read who a notification is from and silence it | Needed |
 | Display over other apps | Banners and the private animation | For banners |
-| Notifications | NotifGuard's own: unread private messages, reminders, warnings | Recommended |
+| Notifications | Raku's own: unread private messages, reminders, warnings | Recommended |
 | Unrestricted battery | So that Android doesn't stop it | Recommended |
 | Contacts | Matching people by number. Only the contact who wrote is looked up | Optional |
 | Alarms and reminders | "Ping again" on time while the phone sleeps | Optional |
@@ -95,12 +95,12 @@ There is no server, no account, no ads and no analytics.
 
 ## Install
 
-1. On the phone, download `NotifGuard-….apk` from the [latest release](https://github.com/anujpi/notifguard-v2/releases/latest) and open it. Android asks you to allow installs from your browser.
+1. On the phone, download `raku-v….apk` from the [latest release](https://github.com/anujpi/notifguard-v2/releases/latest) and open it. Android asks you to allow installs from your browser.
    On a Samsung that refuses, turn off **Auto Blocker** under Security and privacy.
 2. Follow the setup. If Android won't give notification access, open App info, ⋮, **Allow restricted settings**, and try again. The entry appears after the first refusal.
 3. Turn off **Pop-up** in WhatsApp's and Instagram's notification settings, or you see two banners.
 
-Needs Android 10 or later. After that, NotifGuard says when there is a new version.
+Needs Android 10 or later. After that, Raku says when there is a new version.
 
 Want to be sure of the file? Each release lists its SHA-256 and that of the signing certificate.
 

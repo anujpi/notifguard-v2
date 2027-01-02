@@ -431,7 +431,7 @@ class GuardProcessor(
         val sent = decision.newMessages.lastOrNull()?.time?.takeIf { decision.parsed.raw.messages.isNotEmpty() && it in 1..posted }
         return buildString {
             if (sent != null) append(". Sent to posted: ${posted - sent} ms")
-            append(". Posted to here: ${(arrived - posted).coerceAtLeast(0)} ms. NotifGuard: ${announced - arrived} ms")
+            append(". Posted to here: ${(arrived - posted).coerceAtLeast(0)} ms. Raku: ${announced - arrived} ms")
         }
     }
 

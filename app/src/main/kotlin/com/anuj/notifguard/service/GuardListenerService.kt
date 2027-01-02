@@ -160,7 +160,7 @@ class GuardListenerService : NotificationListenerService() {
         watchingScreen = true
     }
 
-    /** Stops every app's sound and vibration while the guard is on; NotifGuard plays its own. */
+    /** Stops every app's sound and vibration while the guard is on; Raku plays its own. */
     private fun silence(on: Boolean) {
         alarms.muted = on
         runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
@@ -215,7 +215,7 @@ class GuardListenerService : NotificationListenerService() {
         }.onFailure { Flight.of(this).record(it) }
         runCatching { graph.processor.process(extract(sbn), through, replay) }.onFailure {
             // Only the kind of error: what it says may quote the notification.
-            android.util.Log.e("NotifGuard", "Could not handle a notification: ${it.javaClass.name}")
+            android.util.Log.e("Raku", "Could not handle a notification: ${it.javaClass.name}")
             val quiet = sbn.notification.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY) != 0
             // What it held is not known, so it may have been a conversation.
             graph.processor.failed(it, sbn.packageName, conversation = true, audible = !replay && !quiet)

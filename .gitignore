@@ -9,5 +9,5 @@ captures/
 *.jks
 .DS_Store
 *.p12
-/NotifGuard-*.apk
+/raku-v*.apk
 /signer.txt

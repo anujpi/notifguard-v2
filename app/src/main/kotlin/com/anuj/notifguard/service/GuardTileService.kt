@@ -68,7 +68,7 @@ class GuardTileService : TileService() {
         val tile = qsTile ?: return
         val stopped = stopped(on)
         tile.state = if (on && !stopped) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "NotifGuard"
+        tile.label = "Raku"
         tile.subtitle = when {
             stopped -> "Stopped"
             on && unread > 0 -> "$unread new in Quiet box"

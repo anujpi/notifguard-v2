@@ -131,7 +131,7 @@ private fun systemPicker(made: (BackupFile) -> Unit, chosen: (BackupFile) -> Uni
     }
 }
 
-private const val FILE_NAME = "notifguard-people.ngbackup"
+private const val FILE_NAME = "raku-people.ngbackup"
 private const val SAVED = "Saved. Keep the password safe."
 private const val NOT_SAVED = "Couldn't save the file. If one was made, delete it and try again."
 private const val NO_PICKER = "This phone has no app for picking files."

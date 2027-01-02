@@ -110,7 +110,7 @@ private fun DueRow(item: DueItem, now: Long, onOpen: () -> Unit, onDrop: () -> U
         ) {
             Text(time, style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
             if (words.isNotEmpty()) Text(words, style = MaterialTheme.typography.bodyLarge, color = LocalBoard.current.sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item.box == NOTE) Detail("Shared with NotifGuard")
+            if (item.box == NOTE) Detail("Shared with Raku")
         }
         IconTap(Glyph.CLOSE, "Drop ${words.ifEmpty { "reminder" }}", onClick = onDrop)
     }

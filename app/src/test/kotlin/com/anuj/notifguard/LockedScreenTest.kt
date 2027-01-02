@@ -29,7 +29,7 @@ class LockedScreenTest {
     @Test fun `Home says it can't read what it saved, and doesn't pass for empty`() {
         val graph = FakeGraph().apply { repository.locked.value = true }
         compose.launch(graph)
-        compose.onNodeWithText("NotifGuard can't read what it saved").assertIsDisplayed()
+        compose.onNodeWithText("Raku can't read what it saved").assertIsDisplayed()
         compose.onNodeWithText("Everyone can reach you").assertIsDisplayed()
         assertEquals(0, count("Pick who can reach you"))
 

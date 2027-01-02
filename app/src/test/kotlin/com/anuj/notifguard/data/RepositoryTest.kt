@@ -250,7 +250,7 @@ class RepositoryTest {
     fun `making someone private deletes the shared copies of the debug log`() = runBlocking {
         val repository = open()
         val id = repository.saveContact(PRIYA.copy(tier = Tier.PICKED))
-        val shared = File(context.cacheDir, "debug/notifguard-samples.json")
+        val shared = File(context.cacheDir, "debug/raku-samples.json")
         shared.parentFile!!.mkdirs()
         shared.writeText("[]")
         repository.saveContact(PRIYA.copy(id = id, tier = Tier.PICKED, symbol = "🌙"))

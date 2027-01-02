@@ -94,7 +94,7 @@ fun ProofScreen(graph: AppGraph, back: () -> Unit, bench: ProofBench? = null) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                android.util.Log.e("NotifGuard", "The proof did not finish", e)
+                android.util.Log.e("Raku", "The proof did not finish", e)
                 report = report.copy(ask = null, busy = false)
             }
         }

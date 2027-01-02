@@ -1,6 +1,6 @@
 # Design: Patch
 
-NotifGuard is a small switchboard and the phone's camera hole is its socket. Everyone you pick has a
+Raku is a small switchboard and the phone's camera hole is its socket. Everyone you pick has a
 cord plugged in. Everyone else is unplugged. A cord is never decoration: it always means "connected".
 
 Code: `ui/theme/Theme.kt` (tokens), `ui/components/Cord.kt` (drawing), `Hardware.kt` (sockets, plugs,

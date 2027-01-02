@@ -30,7 +30,7 @@ class DamagedNote(private val context: Context, private val repository: GuardRep
         val text = (if (open) "Nothing is held back. " else "Somebody you picked or hid may be missing. ") + "Tap to bring it back from a file or start over."
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
-            .setContentTitle("NotifGuard's saved data is damaged")
+            .setContentTitle("Raku's saved data is damaged")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(tap)

@@ -16,7 +16,7 @@ enum class Fix { ACCESS, OVERLAY, NOTIFICATIONS, BATTERY, CONTACTS, SOUND, DND, 
 enum class What(val title: String) {
     ACCESS("Notification access"),
     OVERLAY("Banners over other apps"),
-    NOTIFICATIONS("NotifGuard's notifications"),
+    NOTIFICATIONS("Raku's notifications"),
     BATTERY("Battery"),
     CONTACTS("Contacts"),
     RINGER("Ringer"),

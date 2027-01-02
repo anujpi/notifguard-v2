@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the release APK, signed with the key from the repository's secrets, as NotifGuard-<version>.apk.
+# Builds the release APK, signed with the key from the repository's secrets, as raku-v<version>.apk.
 set -euo pipefail
 version=${1#v}
 stop() { echo "::error::$1"; exit 1; }
@@ -19,7 +19,7 @@ unset KEYSTORE_BASE64
 # No daemon: nothing that has seen the passwords is left running.
 ./gradlew --console=plain --no-daemon --no-configuration-cache :app:assembleRelease
 
-apk=NotifGuard-$version.apk
+apk=raku-v$version.apk
 cp app/build/outputs/apk/release/app-release.apk "$apk"
 signer=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
 if grep -q "CN=Android Debug" <<< "$signer"; then stop "The APK came out signed with a debug key."; fi

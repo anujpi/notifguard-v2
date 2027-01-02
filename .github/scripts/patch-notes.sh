@@ -30,6 +30,6 @@ cat <<END
 
 ## The file
 
-- SHA-256 of \`NotifGuard-$version.apk\`: \`$(sha256sum "NotifGuard-$version.apk" | cut -d' ' -f1)\`
+- SHA-256 of \`raku-v$version.apk\`: \`$(sha256sum "raku-v$version.apk" | cut -d' ' -f1)\`
 - SHA-256 of the certificate it is signed with: \`$(cat signer.txt)\`. It is the same for every release.
 END

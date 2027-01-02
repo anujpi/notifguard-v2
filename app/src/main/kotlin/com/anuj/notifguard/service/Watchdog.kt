@@ -192,7 +192,7 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
         val open = PendingIntent.getActivity(
             context, ID, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = if (stopped == Stopped.DEAD) "NotifGuard has stopped" else "NotifGuard lost notification access"
+        val title = if (stopped == Stopped.DEAD) "Raku has stopped" else "Raku lost notification access"
         val text = if (stopped == Stopped.DEAD) "Everyone's notifications ring again. $TURN_AGAIN" else "Everyone's notifications ring again. Tap to give it back."
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)

@@ -37,7 +37,7 @@ class DamagedTest {
 
     @Test fun `Home says it is damaged and doesn't pass for a fresh app`() {
         compose.launch(damaged(FakeGraph()))
-        compose.onNodeWithText("What NotifGuard saved is damaged").assertIsDisplayed()
+        compose.onNodeWithText("What Raku saved is damaged").assertIsDisplayed()
         compose.onNodeWithText("Bring back from a file").assertIsDisplayed()
         compose.shot("damaged")
         assertEquals(0, count("Pick who can reach you"))

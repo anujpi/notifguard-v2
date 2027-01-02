@@ -44,8 +44,8 @@ object BackupFormat {
     private const val TAG_BITS = 128
     private val header = magic.size + 1 + Int.SIZE_BYTES + SALT + IV
 
-    const val NOT_OURS = "That isn't a NotifGuard file."
-    const val NEWER = "That file is from a newer NotifGuard. Update the app first."
+    const val NOT_OURS = "That isn't a Raku file."
+    const val NEWER = "That file is from a newer Raku. Update the app first."
     const val WRONG = "Wrong password, or the file is damaged."
     const val DAMAGED = "That file is damaged."
     const val TOO_BIG = "That file is too big to be one of ours."

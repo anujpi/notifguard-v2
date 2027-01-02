@@ -193,7 +193,7 @@ class KeepingTest {
         val note = AndroidSaveNote(app)
         note.show()
         val shown = org.robolectric.Shadows.shadowOf(manager).allNotifications.single()
-        assertEquals("NotifGuard couldn't save a message", shown.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("Raku couldn't save a message", shown.extras.getString(Notification.EXTRA_TITLE))
         note.clear()
         assertTrue(org.robolectric.Shadows.shadowOf(manager).allNotifications.isEmpty())
     }

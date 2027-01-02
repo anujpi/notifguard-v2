@@ -1,4 +1,4 @@
-# NotifGuard plan
+# Raku plan
 
 Pick 2-3 people. Only they ping you. Everyone else goes quiet, groups are announced by
 their real name, and one private person is visible to nobody but you.
@@ -11,7 +11,7 @@ server, and the internet only for new versions of the app (`Updates.kt`): "backe
 | Need | Mechanism | Limit to know about |
 |---|---|---|
 | Read notifications | `NotificationListenerService` (NLS) | User grants it. A sideloaded app on Android 13+ first needs App info > ⋮ > *Allow restricted settings*. |
-| Silence everyone else | NLS `requestListenerHints(HINT_HOST_DISABLE_NOTIFICATION_EFFECTS)`: Android stops all notification sound/vibration, calls untouched. NotifGuard plays its own ping for picked people and allowed apps. | If the listener dies, Android drops the hint and normal sound returns, so it fails safe. |
+| Silence everyone else | NLS `requestListenerHints(HINT_HOST_DISABLE_NOTIFICATION_EFFECTS)`: Android stops all notification sound/vibration, calls untouched. Raku plays its own ping for picked people and allowed apps. | If the listener dies, Android drops the hint and normal sound returns, so it fails safe. |
 | Hide the private person | `cancelNotification(key)` at once, message goes to an encrypted vault | Android tells the listener and draws the popup in parallel, so a popup may flash. Setup makes the user turn off *Pop-up* and lock-screen content for her chat/app, which closes the gap. Ringing calls can't be hidden. |
 | Her animation at the top | `TYPE_APPLICATION_OVERLAY` window | Overlays can't draw over the lock screen. Locked: the vibration, and a note that says a private message came, not from whom; the animation plays right after unlock. |
 | Label groups properly | Own banner with group name, sender and message | The app's own row in the shade can't be edited. We leave it there so reading in WhatsApp still clears it. |

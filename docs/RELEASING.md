@@ -1,6 +1,6 @@
 # Releasing
 
-Pushing a tag such as `v1.5.1` does the rest: the tests run, the APK is built and signed, and a release with patch notes is published. Phones with NotifGuard find it within a day.
+Pushing a tag such as `v1.5.1` does the rest: the tests run, the APK is built and signed, and a release with patch notes is published. Phones with Raku find it within a day.
 
 ## Once: the signing key
 

@@ -226,7 +226,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
         if (mode != null) ModeLine(graph, mode, Clear) else CatchUpLine(catchUp, Clear)
-        if (locked) Alert("NotifGuard can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
+        if (locked) Alert("Raku can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
         else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
@@ -269,7 +269,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             SmallRow("Add someone", "Add someone", { adding = true }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
         }
         update.release?.let { new ->
-            SmallRow("NotifGuard ${new.version} is out", null, { go(Routes.FEEDBACK) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 5.dp), board.sub, 20.dp) }
+            SmallRow("Raku ${new.version} is out", null, { go(Routes.FEEDBACK) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 5.dp), board.sub, 20.dp) }
         }
         if (low) QuietFront(quietCount) { go(Routes.QUIET) }
         Spacer(Modifier.height(TabBarSpace))

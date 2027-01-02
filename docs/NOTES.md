@@ -1,4 +1,4 @@
-# How NotifGuard works
+# How Raku works
 
 Written for someone who knows Java and Spring Boot and is new to Android and Kotlin.
 PLAN.md says what was decided and why. This file explains the code that came out of it.

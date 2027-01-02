@@ -452,7 +452,7 @@ class PipelineTest {
         rig.post(Fake.dm("Rahul", "hey"))
         rig.post(Fake.dm("Somebody", "hi", time = 5001))
         val reasons = rig.log().map { it.reason }
-        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. NotifGuard: \\d+ ms\\. No banner of its own.*").matches(it) })
+        assertTrue(reasons.toString(), reasons.any { Regex("picked-direct\\.( Sent to posted: \\d+ ms\\.)? Posted to here: \\d+ ms\\. Raku: \\d+ ms\\. No banner of its own.*").matches(it) })
         assertTrue(reasons.toString(), "silenced" in reasons)
     }
 

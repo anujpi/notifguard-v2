@@ -72,7 +72,7 @@ private fun entries(graph: AppGraph): List<DebugEntry>? {
 }
 
 fun shareSamples(context: Context, entries: List<DebugEntry>) =
-    share(context, "notifguard-samples.json", RawJson.encodeTold(entries.map { it.raw to it.reason }))
+    share(context, "raku-samples.json", RawJson.encodeTold(entries.map { it.raw to it.reason }))
 
 /** Made-up values only, oldest first, so that it replays in the order it happened. */
 fun testExport(entries: List<DebugEntry>): String = RawJson.encodeSamples(entries.sortedBy { it.id }.mapNotNull { it.sample })
@@ -148,7 +148,7 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                             PlateButton("Share all") { runCatching { shareSamples(context, log) } }
                             if (log.any { it.sample != null }) {
                                 PlateButton("Share for testing") {
-                                    runCatching { share(context, "notifguard-test.json", testExport(log)) }
+                                    runCatching { share(context, "raku-test.json", testExport(log)) }
                                 }
                             }
                             PlateButton("Clear", tone = ButtonTone.TEXT) { confirm = true }
@@ -218,7 +218,7 @@ fun DebugDetailScreen(graph: AppGraph, id: Long, back: () -> Unit) {
             Time(whenLabel(entry.time), Modifier.padding(top = 4.dp))
             if (entry.sample != null) {
                 PlateButton("Share for testing", Modifier.padding(top = 12.dp), ButtonTone.FLAT) {
-                    runCatching { share(context, "notifguard-test.json", testExport(listOf(entry))) }
+                    runCatching { share(context, "raku-test.json", testExport(listOf(entry))) }
                 }
                 Note("Every name, number and word is swapped for a made-up one.", Modifier.padding(top = 4.dp))
             } else {

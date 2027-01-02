@@ -55,7 +55,7 @@ class WatchdogPhoneTest {
         pass()
         WatchdogReceiver().onReceive(app, Intent())
         pass()
-        assertEquals(listOf("NotifGuard has stopped"), warnings())
+        assertEquals(listOf("Raku has stopped"), warnings())
         assertEquals("inexact, and only one", listOf(AlarmManager.ELAPSED_REALTIME_WAKEUP), alarms().map { it.type })
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, app.packageManager.getComponentEnabledSetting(listener))
         app.watchdog.connected()
@@ -76,7 +76,7 @@ class WatchdogPhoneTest {
         setUp(granted = false)
         app.watchdog.check()
         pass()
-        assertEquals(listOf("NotifGuard lost notification access"), warnings())
+        assertEquals(listOf("Raku lost notification access"), warnings())
     }
 
     @Test

@@ -263,7 +263,7 @@ internal fun openStepLine(listening: Boolean, overlay: Boolean, battery: Boolean
     !overlay -> "Banners won't show until this app may show over others."
     !numbers -> "People linked by phone number can't be matched until Contacts is allowed."
     !battery -> "The phone may stop the guard until its battery use is unrestricted."
-    !sleepDone -> "Samsung may stop the guard until NotifGuard is on its never sleeping list."
+    !sleepDone -> "Samsung may stop the guard until Raku is on its never sleeping list."
     !shade -> "Private messages leave nothing in the shade until notifications are allowed."
     else -> null
 }
@@ -308,7 +308,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 if (status.notificationAccess) {
                     Note(if (status.connecting) "Connecting…" else "Android cut it off. $TURN_AGAIN")
                 } else {
-                    Note("Lets NotifGuard see who is writing. None of it leaves your phone.")
+                    Note("Lets Raku see who is writing. None of it leaves your phone.")
                 }
                 val refusedOnce = restricted && tried && !status.notificationAccess
                 if (refusedOnce) {
@@ -349,7 +349,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         add(
             StepSpec("Contacts", status.contacts, optional = !byNumber) { next ->
-                Note("Only for people you link by phone number. WhatsApp hides the number, so NotifGuard looks it up in your contacts. None of it leaves your phone.")
+                Note("Only for people you link by phone number. WhatsApp hides the number, so Raku looks it up in your contacts. None of it leaves your phone.")
                 if (refused) Note("If Android no longer asks, open App info, then Permissions, and allow Contacts.", color = LocalBoard.current.ink)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlateButton("Allow contacts", tone = if (next) ButtonTone.SOLID else ButtonTone.FLAT) {
@@ -367,7 +367,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
         if (sleepList != null) add(
             StepSpec("Never put it to sleep", neverSleeps) { next ->
-                Note("In Samsung's list of Never sleeping apps, tap + and add NotifGuard.")
+                Note("In Samsung's list of Never sleeping apps, tap + and add Raku.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PlateButton("Open the list", tone = if (next && !ready) ButtonTone.SOLID else ButtonTone.FLAT) { open(sleepList) }
                     PlateButton("I've added it", tone = ButtonTone.TEXT) { scope.launch { graph.repository.updateSettings { it.copy(neverSleeps = true) } } }
@@ -410,7 +410,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                 if (whatsApp != null) PlateButton("Turn off Pop-up in WhatsApp", Modifier.offset(x = -TextReach), ButtonTone.TEXT) {
                     open(graph.access.notificationSettingsIntent(whatsApp))
                 }
-                Note("Chats muted inside WhatsApp itself send NotifGuard nothing.")
+                Note("Chats muted inside WhatsApp itself send Raku nothing.")
                 if (!first) PlateButton("Hide the originals", Modifier.offset(x = -TextReach).padding(top = 8.dp), ButtonTone.TEXT) { originals = true }
             }
             if (!first) ProofRow { go(Routes.PROOF) }

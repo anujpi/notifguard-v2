@@ -5,6 +5,8 @@ Older and smaller steps are in [docs/STATUS.md](docs/STATUS.md).
 
 ## 1.5.1 (2027-01-02)
 
+**NotifGuard is now called Raku.**
+
 The first public release, signed with its own key. Otherwise the same as 1.5.0, but Home opens with a little less work.
 
 Coming from an earlier build: this one can't install over it. Use Settings, Save and bring back, then uninstall, install this one and bring it back. People and settings return; messages don't.
@@ -46,7 +48,7 @@ Coming from an earlier build: this one can't install over it. Use Settings, Save
 
 ## 1.2.0 (2027-01-01)
 
-- NotifGuard notices when Android has stopped it, and starts again or says so.
+- Raku notices when Android has stopped it, and starts again or says so.
 - **Save and bring back**: people and settings in a file locked with a password.
 - **Someone keeps trying** and **One-time codes** can get through.
 
