@@ -283,8 +283,8 @@ class RepositoryTest {
         crypto.opened.set(0)
         assertEquals(listOf("m30", "m29", "m28"), repository.latest(Box.INBOX).first().map { it.text })
         assertEquals(3, crypto.opened.get())
-        assertEquals(10, repository.count(Box.QUIET, setOf(9L)).first())
-        assertEquals(11, repository.count(Box.QUIET, emptySet()).first())
+        assertEquals(10, repository.unreadCount(Box.QUIET, setOf(9L)).first())
+        assertEquals(11, repository.unreadCount(Box.QUIET, emptySet()).first())
         assertEquals(setOf("p0", "p1", "com.whatsapp"), repository.apps(Box.QUIET).first().toSet())
         assertEquals(3, crypto.opened.get())
     }

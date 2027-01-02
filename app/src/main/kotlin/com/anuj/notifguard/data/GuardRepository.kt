@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -118,8 +119,12 @@ interface GuardRepository {
     /** The newest message of each contact in [box], newest first. */
     fun latest(box: Box): Flow<List<StoredMessage>> = messages(box).map { all -> all.filter { it.contactId != null }.distinctBy { it.contactId } }
 
-    /** How many are in [box], leaving out what is filed under [except]. */
-    fun count(box: Box, except: Set<Long>): Flow<Int> = messages(box).map { all -> all.count { it.contactId == null || it.contactId !in except } }
+    /** [unreadCount] leaving out what is filed under [except]. */
+    fun unreadCount(box: Box, except: Set<Long>): Flow<Int> = messages(box).map { all -> all.count { !it.read && (it.contactId == null || it.contactId !in except) } }
+
+    /** The last [limit] from one app in [box] that are no later than [until], newest first. */
+    suspend fun recent(box: Box, packageName: String, until: Long, limit: Int): List<StoredMessage> =
+        messages(box).first().filter { it.packageName == packageName && it.time <= until }.take(limit)
 
     /** The apps that anything in [box] came from. */
     fun apps(box: Box): Flow<List<String>> = messages(box).map { all -> all.map { it.packageName }.distinct() }

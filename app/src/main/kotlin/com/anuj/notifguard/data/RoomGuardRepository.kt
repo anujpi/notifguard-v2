@@ -290,7 +290,19 @@ class RoomGuardRepository(
 
     override fun latest(box: Box): Flow<List<StoredMessage>> = read(box, dao.latest(box.name), OpenedRows())
 
-    override fun count(box: Box, except: Set<Long>): Flow<Int> = dao.count(box.name, except).distinctUntilChanged()
+    override fun unreadCount(box: Box, except: Set<Long>): Flow<Int> = dao.unread(box.name, except).distinctUntilChanged()
+
+    override suspend fun recent(box: Box, packageName: String, until: Long, limit: Int): List<StoredMessage> =
+        withContext(Dispatchers.Default) { dao.recent(box.name, packageName, until, limit).mapNotNull { stored(box, it) } }
+
+    private fun stored(box: Box, row: MessageRow, opened: OpenedRows<MessagePayload>? = null): StoredMessage? {
+        val load = { open(MessagePayload.serializer(), row.data) }
+        val message = (if (opened == null) load() else opened.of(row.id, load)) ?: return null
+        return StoredMessage(
+            row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
+            row.time, row.read, message.key, message.mine,
+        )
+    }
 
     override fun apps(box: Box): Flow<List<String>> = dao.apps(box.name)
 
@@ -298,13 +310,7 @@ class RoomGuardRepository(
         // Read again once the key is there: nothing in the table changes to say so.
         table.combine(keyMissing) { rows, _ -> rows }.map { rows ->
             opened.retain(rows.mapTo(HashSet()) { it.id })
-            rows.mapNotNull { row ->
-                val message = opened.of(row.id) { open(MessagePayload.serializer(), row.data) } ?: return@mapNotNull null
-                StoredMessage(
-                    row.id, box, row.contactId, row.packageName, message.group, message.sender, message.text,
-                    row.time, row.read, message.key, message.mine,
-                )
-            }
+            rows.mapNotNull { stored(box, it, opened) }
         }.flowOn(Dispatchers.Default).onStart { opened.hold() }.onCompletion { opened.release() }
 
     override fun unreadCount(box: Box): Flow<Int> = dao.unread(box.name)

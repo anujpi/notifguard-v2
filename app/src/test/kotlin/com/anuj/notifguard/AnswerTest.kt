@@ -330,9 +330,8 @@ class AnswerTest {
         compose.tap("Hostel B Wing")
         compose.shot("quiet-14-let")
         compose.tap("Let this group reach you", scroll = true)
-        compose.onAllNodesWithText("Hostel B Wing").fetchSemanticsNodes().let { assertEquals("name and chat", 2, it.size) }
-        compose.shot("editor-12-from-the-box")
-        compose.tap("Save")
+        // Saved at once: there is no editor in between.
+        compose.onNodeWithText("Save").assertDoesNotExist()
         val saved = contact("Hostel B Wing")
         assertEquals(ContactKind.GROUP, saved.kind)
         assertEquals(Demo.seen.first { it.displayName == "Hostel B Wing" }.handles, saved.handles)
