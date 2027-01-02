@@ -40,7 +40,7 @@ drawn.
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
 
-1.5.1: the same app, and the first release signed with its own key.
+1.5.1: the same app but for a lookup on Home that ran twice, and the first release signed with its own key.
 
 1.5.0. Three new permissions, all asked for first: starting after a restart, the internet, and offering an update to install.
 - **Starts after a restart** of the phone by itself, once it has been unlocked.

@@ -5,7 +5,7 @@ Older and smaller steps are in [docs/STATUS.md](docs/STATUS.md).
 
 ## 1.5.1 (2027-01-02)
 
-The first public release, signed with its own key. The app itself is the same as 1.5.0.
+The first public release, signed with its own key. Otherwise the same as 1.5.0, but Home opens with a little less work.
 
 Coming from an earlier build: this one can't install over it. Use Settings, Save and bring back, then uninstall, install this one and bring it back. People and settings return; messages don't.
 
