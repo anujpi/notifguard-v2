@@ -134,6 +134,9 @@ class RoomGuardRepository(
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
+                    dao.deleteHugeMessages()
+                    dao.deleteHugeSeen()
+                    dao.deleteHugeDebug()
                     inspect()
                     contactState.value = loadContacts()
                     noteSaved()
@@ -354,7 +357,7 @@ class RoomGuardRepository(
             // One at a time: "the test is cancelled" must find the test that came with it.
             messages.forEach {
                 val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
-                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine))
+                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey.take(KEY_MAX), it.mine))
                 val row = MessageRow(
                     hash = crypto.fingerprint(hash.joinToString("\u0000")),
                     box = it.box.name,
@@ -484,6 +487,8 @@ class RoomGuardRepository(
         const val DEBUG_CAP = 200
         const val SEEN_CAP = 200
         private const val KEY_TRIES = 15
+        /** A notification's key holds the app's own tag, which has no limit of its own. */
+        private const val KEY_MAX = 2_000
         private const val SETTINGS = "settings"
         private const val PREFS = "guard_settings"
         private const val MARK = "marker"
