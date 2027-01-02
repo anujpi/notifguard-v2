@@ -8,6 +8,7 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.MainActivity
+import com.anuj.notifguard.data.Box
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,12 +21,20 @@ class GuardTileService : TileService() {
     private val app get() = application as GuardApp
     private val repository get() = app.graph.repository
     private var scope: CoroutineScope? = null
+    /** Unread in the Quiet box: a count the database keeps, so nothing is decrypted for it. */
+    private var unread = 0
 
     override fun onStartListening() {
         val checking = app.watchdog.check()
         scope?.cancel()
         scope = MainScope().also {
             it.launch { repository.settings.collect { s -> show(s.guardOn) } }
+            it.launch {
+                repository.unreadCount(Box.QUIET).collect { count ->
+                    unread = count
+                    show(repository.settings.value.guardOn)
+                }
+            }
             it.launch {
                 checking.join()
                 show(repository.settings.value.guardOn)
@@ -60,7 +69,11 @@ class GuardTileService : TileService() {
         val stopped = stopped(on)
         tile.state = if (on && !stopped) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "NotifGuard"
-        tile.subtitle = if (stopped) "Stopped" else null
+        tile.subtitle = when {
+            stopped -> "Stopped"
+            on && unread > 0 -> "$unread new in Quiet box"
+            else -> null
+        }
         tile.updateTile()
     }
 
