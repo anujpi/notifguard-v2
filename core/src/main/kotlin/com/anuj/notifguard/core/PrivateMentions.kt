@@ -74,9 +74,9 @@ internal class PrivateMentions(private val contact: Contact, private val package
 
     private companion object {
         /** WhatsApp's id for one person. Its digits are not a phone number. */
-        val hiddenId = Regex("\\d+(:\\d+)?@lid")
+        val hiddenId = Regex("(?<!\\d)\\d+(:\\d+)?@lid")
         val number = Regex("\\+?\\d[\\d ()\\-]{5,}\\d")
-        val fromPhrase = Regex("^(?:.*\\b(?:snap|chat|message|photo|call)s? )?from (.+?)[.!…]*$")
+        val fromPhrase = Regex("^(?:.*\\b(?:snap|chat|message|photo|call)s? )?from (.+?)(?<![.!…])[.!…]*$")
         val activity = Regex(
             "(?:and |sent |reacted|liked |mentioned |replied |shared |started |wants |requested |tagged |added |" +
                 "commented|posted |followed |just |recently |invited |accepted |is (?:typing|live|calling|now|going)).*",

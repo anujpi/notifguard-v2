@@ -16,6 +16,7 @@ import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.RawNotification
+import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.RoomGuardRepository
 import com.anuj.notifguard.data.SeenSender
@@ -187,7 +188,8 @@ class NeverReadPipelineTest {
     fun `what older versions kept is cleared once, and nothing of picked or private people`() {
         val crypto = FakeCrypto()
         val rahul = Contact(name = "Rahul", handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Rahul")))
-        val rig = Rig(rahul, crypto = crypto)
+        val priya = Contact(name = "Priya", tier = Tier.PRIVATE, handles = listOf(Handle(AppNames.WHATSAPP, HandleType.NAME, "Priya")))
+        val rig = Rig(rahul, priya, crypto = crypto)
         val prefs = rig.context.getSharedPreferences("guard_settings", 0)
         fun cleaned() {
             repeat(500) {
@@ -197,7 +199,8 @@ class NeverReadPipelineTest {
             error("Never cleaned")
         }
         cleaned()
-        val id = rig.repository.contacts.value.single().id
+        val id = rig.repository.contacts.value.single { it.name == "Rahul" }.id
+        val private = rig.repository.contacts.value.single { it.name == "Priya" }.id
         val soon = System.currentTimeMillis() + 3_600_000
         fun row(box: Box, sender: String, text: String, contact: Long? = null, pkg: String = SMS) =
             StoredMessage(0, box, contact, pkg, null, sender, text, 1_000, false, "k")
@@ -211,7 +214,7 @@ class NeverReadPipelineTest {
                     row(Box.INBOX, "Shop", "Rs 40 spent on card ending 12"),
                     row(Box.QUIET, "Zed", "lunch?", pkg = AppNames.WHATSAPP),
                     row(Box.INBOX, "Rahul", "OTP is 111222", id, AppNames.WHATSAPP),
-                    row(Box.VAULT, "VM-HDFCBK", "OTP is 333444", id),
+                    row(Box.VAULT, "VM-HDFCBK", "OTP is 333444", private),
                 ),
             )
             rig.repository.dues.all().first()

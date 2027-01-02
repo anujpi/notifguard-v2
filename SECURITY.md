@@ -11,7 +11,7 @@ maintainer sees. Say what you did, what happened, and the version (Settings, Upd
 
 | | Read | Kept |
 |---|---|---|
-| Bank and UPI apps it knows | **Never**, not even the title. On Android 12 and later it also asks Android not to send them at all | Nothing |
+| Bank and UPI apps it knows | **Never**, not even the title. On Android 12 and later it also asks Android, once, not to send them at all. "Bank apps" under Getting through says if one still gets in | Nothing |
 | Texts from a business or short number, such as `VM-HDFCBK` or `56161` | The sender only | Nothing |
 | A one-time code or bank message that comes another way, such as WhatsApp | In memory, to recognise it | Nothing, unless it is from someone you picked |
 | People you picked | Yes | Inbox, encrypted |
@@ -28,6 +28,7 @@ Backup files hold people and settings, never messages. Codes and bank messages t
 - Android hands a whole notification to an app with notification access. For a text from a bank, "the sender only" means that Raku's code looks at nothing else, and a test fails if it does.
   It is not a wall built by Android. Only blocking the app in Android's own settings is: **Notification access, Raku**, and switch off the app. Do that for your SMS app if you want
   Raku to see no SMS at all; people who text you then can't ring either.
+- When your SMS app puts several chats into one grouped notification, Raku looks through its lines in memory, to find private people in it. Bank lines in it are never kept.
 - Android 15 hides the codes it recognises from apps like Raku. Raku never asks for the permission that lifts this. Android doesn't recognise every code.
 - Bank apps are known by a list. One that isn't on it is caught by its words, if they look like a bank's. Block it in Android's settings to be sure, and
   [tell us its name](https://github.com/anujpi/raku-android/issues/new/choose).

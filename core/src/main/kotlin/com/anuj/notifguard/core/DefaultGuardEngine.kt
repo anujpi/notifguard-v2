@@ -91,9 +91,11 @@ class DefaultGuardEngine(
         val parsed = parser.parse(raw)
         val match = matcher.match(parsed, contacts)
         /** Somebody he picked and then switched off. */
-        fun off(seen: ParsedNotification): Contact? = contacts.filter { !it.enabled && it.tier == Tier.PICKED }.map { it.copy(enabled = true) }
-            .let { if (it.isEmpty()) null else matcher.match(seen, it) }?.takeIf { !it.inGroup || it.contact.includeGroups }?.contact
+        // Everyone is passed on, for the apps their chats are linked from.
+        fun off(seen: ParsedNotification): Contact? = contacts.map { it.copy(enabled = !it.enabled && it.tier == Tier.PICKED) }
+            .let { all -> if (all.none { it.enabled }) null else matcher.match(seen, all) }?.takeIf { !it.inGroup || it.contact.includeGroups }?.contact
         val private = match?.contact?.takeIf { it.tier == Tier.PRIVATE } ?: mentioned(parsed, contacts)
+        val posed = match?.nameOnly == true
         val removable = raw.isClearable && !raw.isOngoing && parsed.kind != ConversationKind.INCOMING_CALL
 
         fun decision(
@@ -115,7 +117,7 @@ class DefaultGuardEngine(
             val kept = if (said.isEmpty() || bare) StoreIn.NONE else store
             val left = bare || secret
             val told = if (!secret || shade != Shade.CANCEL) reason else if (reason == "summary-tucked") "summary" else "silenced"
-            return Decision(if (left) Shade.KEEP else shade, alert, banner, kept, contact, parsed, said, told, hit, asides)
+            return Decision(if (left) Shade.KEEP else shade, alert, banner, kept, contact, parsed, said, told, hit, asides, posed && contact?.tier == Tier.PRIVATE)
         }
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
@@ -216,7 +218,7 @@ class DefaultGuardEngine(
                 banner = announce,
                 store = StoreIn.VAULT,
                 new = own,
-                asides = (filed - private).map { (writer, messages) -> beside(parsed, writer, messages, settings, replay || writer == waiting) },
+                asides = (filed - private).map { (writer, messages) -> beside(parsed, writer, messages, settings, replay || writer == waiting, posed) },
             )
         }
 
@@ -377,6 +379,7 @@ class DefaultGuardEngine(
         messages: List<ParsedMessage>,
         settings: GuardSettings,
         quiet: Boolean,
+        posed: Boolean,
     ): Decision {
         val raw = parsed.raw
         val senders = messages.mapNotNull { it.sender }.toSet()
@@ -399,6 +402,7 @@ class DefaultGuardEngine(
             parsed = parsed.copy(raw = clean, sender = messages.last().sender, messages = messages),
             newMessages = messages,
             reason = if (hide) "private-group" else if (writer.kind == ContactKind.GROUP) "picked-group" else "picked-in-group",
+            posed = posed && hide,
         )
     }
 

@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.anuj.notifguard.MainActivity
 import com.anuj.notifguard.R
@@ -64,7 +63,7 @@ class AndroidSaveNote(private val context: Context) : SaveNote {
     override fun show() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "When saving fails", NotificationManager.IMPORTANCE_DEFAULT))
         val open = PendingIntent.getActivity(
-            context, ID, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, ID, MainActivity.opening(context, "keeping"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val text = "Nothing is tucked out of the shade until saving works again. Check that the phone has free space."
         val note = NotificationCompat.Builder(context, CHANNEL)

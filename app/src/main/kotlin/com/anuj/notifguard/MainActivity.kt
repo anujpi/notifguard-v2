@@ -1,7 +1,9 @@
 package com.anuj.notifguard
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -48,6 +50,13 @@ class MainActivity : FragmentActivity() {
         const val VAULT_OF = "vault_of"
         const val ANSWER_OF = "answer_of"
         const val ANSWER_KEY = "answer_key"
+
+        /**
+         * Opens the app from a notification or tile. [from] only keeps the intents apart: Android takes two that differ
+         * in their extras alone for one, and each would overwrite the other's. Nothing reads it.
+         */
+        fun opening(context: Context, from: String): Intent =
+            Intent(context, MainActivity::class.java).setData(Uri.parse("raku://$from"))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

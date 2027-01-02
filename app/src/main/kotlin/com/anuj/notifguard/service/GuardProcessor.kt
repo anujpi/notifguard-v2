@@ -15,6 +15,7 @@ import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
 import com.anuj.notifguard.core.Insist
 import com.anuj.notifguard.core.ParsedMessage
+import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.RawNotification
@@ -283,8 +284,8 @@ class GuardProcessor(
         val message = (banner.onOpen as? Tapped)?.message ?: return
         // Anything already waiting for them came later, so its words are the newer ones.
         val since = missed[message.contactId]
-        val words = since?.text ?: banner.text
-        val from = since ?: message
+        val words = since?.text?.ifEmpty { null } ?: banner.text
+        val from = since?.takeIf { it.text.isNotEmpty() } ?: message
         missed[message.contactId] = Missed(message.contactId, words, from.packageName, banner.count + (since?.count ?: 0), from.open)
         if (isLocked()) noteOnLock()
     }
@@ -404,7 +405,8 @@ class GuardProcessor(
     /** Who an answer to this notification would reach. Filed just as its messages are, in [store]. */
     private fun chatOf(decision: Decision): Chat? {
         val parsed = decision.parsed
-        val contact = decision.contact?.takeIf { it.id != 0L } ?: return null
+        // Nothing is ever sent back into a notification that only used their name.
+        val contact = decision.contact?.takeIf { it.id != 0L && !decision.posed } ?: return null
         return when (parsed.kind) {
             ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null, parsed.raw.key)
             // A group that doesn't say its name would pass for a chat with them alone.
@@ -475,7 +477,7 @@ class GuardProcessor(
         val contact = decision.contact
         val shown = contact ?: decision.hit?.let { unpicked(decision) }
         if (decision.showBanner && shown != null) banner(decision, shown)
-        else if (contact != null) decision.newMessages.lastOrNull()?.text?.takeIf { it != WORDLESS && it != UNSURE }?.let { words ->
+        else if (contact != null && !decision.posed) decision.newMessages.lastOrNull()?.text?.takeIf { it != WORDLESS && it != UNSURE }?.let { words ->
             // WhatsApp's line for all chats was first, and this is what it did not say.
             missed[contact.id]?.takeIf { it.text == WORDLESS }?.let { missed[contact.id] = Missed(it.contactId, words, it.packageName, it.count, it.open) }
             banners.reword(contact.id, WORDLESS, words)
@@ -495,12 +497,17 @@ class GuardProcessor(
         val open = opener(decision, contact)
         if (contact.tier == Tier.PRIVATE) {
             val count = decision.newMessages.size
+            val words = if (decision.posed) "" else message.text
             if (locked) {
-                val before = missed[contact.id]?.count ?: 0
-                missed[contact.id] = Missed(contact.id, message.text, raw.packageName, before + count, open)
+                val before = missed[contact.id]
+                // What came by name alone takes nothing from what is already waiting.
+                val kept = before?.takeIf { decision.posed }
+                missed[contact.id] = Missed(
+                    contact.id, kept?.text ?: words, kept?.packageName ?: raw.packageName, (before?.count ?: 0) + count, kept?.open ?: open,
+                )
                 noteOnLock()
             } else {
-                showPrivate(contact, message.text, count, raw.packageName, open)
+                showPrivate(contact, words, count, raw.packageName, open)
             }
             return
         }
@@ -527,10 +534,11 @@ class GuardProcessor(
     private fun opener(decision: Decision, contact: Contact): () -> Opened {
         val raw = decision.parsed.raw
         val reason = decision.reason
-        val link = chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
+        val link = if (decision.posed) null else chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
         return {
             val from = clock()
-            val opened = chats.open(raw.key, raw.packageName, link)
+            // Without its key there is only the app itself to open.
+            val opened = chats.open(if (decision.posed) "" else raw.key, raw.packageName, link)
             val took = clock() - from
             if (repository.settings.value.debugLogging) {
                 val contacts = repository.contacts.value
@@ -541,7 +549,8 @@ class GuardProcessor(
     }
 
     private fun showPrivate(contact: Contact, text: String, count: Int, packageName: String, open: () -> Opened) {
-        val reveal = repository.settings.value.privateReveal
+        // No words to show: only the animation, and a tap.
+        val reveal = if (text.isEmpty()) PrivateReveal.ANIMATION_ONLY else repository.settings.value.privateReveal
         banners.show(Banner.Private(contact, text, count, reveal, onOpen = Tapped(Missed(contact.id, text, packageName, count, open))))
     }
 
@@ -601,7 +610,7 @@ class GuardProcessor(
                 text = it.text,
                 time = if (it.time > 0) it.time else raw.postTime,
                 read = false,
-                notificationKey = raw.key,
+                notificationKey = if (decision.posed) "" else raw.key,
             )
         }
         val contact = decision.contact?.id

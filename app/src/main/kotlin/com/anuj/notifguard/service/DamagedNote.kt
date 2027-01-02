@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.anuj.notifguard.MainActivity
 import com.anuj.notifguard.R
@@ -25,7 +24,7 @@ class DamagedNote(private val context: Context, private val repository: GuardRep
     private fun show(open: Boolean) {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "When something saved is damaged", NotificationManager.IMPORTANCE_HIGH))
         val tap = PendingIntent.getActivity(
-            context, ID, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, ID, MainActivity.opening(context, "damaged"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val text = (if (open) "Nothing is held back. " else "Somebody you picked or hid may be missing. ") + "Tap to bring it back from a file or start over."
         val note = NotificationCompat.Builder(context, CHANNEL)

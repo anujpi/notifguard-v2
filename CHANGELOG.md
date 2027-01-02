@@ -30,7 +30,12 @@ A security review of the whole app, and everything it found that could be fixed.
 - The app follows the project's new address on GitHub.
 - The README says what to do when Play Protect blocks the install.
 
-**What changes for you:** "Money out" and "One-time codes" can't see what a bank's text says any more, so with either on, every text from a business pings, except adverts. A bank app that Android blocks shows its notifications without a sound. Due dates and search no longer include bank messages.
+**What changes for you**
+
+- "Money out" and "One-time codes" can't see what a bank's text says any more, so with either on, every text from a business pings, except adverts.
+- A bank app that Android blocks shows its notifications without a sound. Due dates and search no longer include bank messages.
+- Someone you picked by name alone is only recognised in chat, phone, SMS and mail apps Raku knows. For any other app, link their chat once.
+- Someone who stops being private has their vault moved to the Inbox, which holds the newest 2,000 messages. Raku asks first.
 
 ## 1.5.1 (2027-01-02)
 

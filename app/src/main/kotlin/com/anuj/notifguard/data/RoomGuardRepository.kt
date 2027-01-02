@@ -146,6 +146,9 @@ class RoomGuardRepository(
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
+                    dao.deleteHugeMessages()
+                    dao.deleteHugeSeen()
+                    dao.deleteHugeDebug()
                     val whole = inspect()
                     readTyped()
                     contactState.value = loadContacts()
@@ -153,7 +156,8 @@ class RoomGuardRepository(
                     setKeyMissing(false)
                     roomHabits.tidy()
                     if (whole) sweepVault()
-                    expireLog()
+                    // Before anybody can write to it.
+                    if (prefs.getBoolean(CLEANED, false)) expireLog() else dao.clearDebug()
                 }
                 // Taken before anybody is let in, so nothing new is written while the old is being cleared.
                 writing.withLock {
@@ -193,7 +197,6 @@ class RoomGuardRepository(
         }
         seen.map { it.id }.chunked(BATCH).forEach { dao.deleteSeen(it) }
         roomHabits.forget { NeverRead.holds(it.packageName, it.displayName, people) }
-        dao.clearDebug()
         exports.deleteRecursively()
         if (able()) prefs.edit().putBoolean(CLEANED, true).apply()
     }
@@ -279,8 +282,10 @@ class RoomGuardRepository(
         var plain = settings
         // Unread, what is sealed stays as it is. With nothing sealed yet, they are in the clear until the key is here.
         if (typedRead || prefs.contains(TYPED)) {
-            if (typedRead) edit.putString(TYPED, sealed(Typed(settings.words, settings.answers)))
             val unset = GuardSettings()
+            // With nothing typed there is nothing to seal, nor to miss should the key be lost.
+            val none = settings.words == unset.words && settings.answers == unset.answers
+            if (typedRead) if (none) edit.remove(TYPED) else edit.putString(TYPED, sealed(Typed(settings.words, settings.answers)))
             plain = settings.copy(words = unset.words, answers = unset.answers)
         }
         edit.putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), plain))
@@ -473,7 +478,7 @@ class RoomGuardRepository(
             // One at a time: "the test is cancelled" must find the test that came with it.
             messages.forEach {
                 val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
-                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine))
+                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey.take(KEY_MAX), it.mine))
                 val row = MessageRow(
                     hash = crypto.fingerprint(hash.joinToString("\u0000")),
                     box = it.box.name,
@@ -626,6 +631,8 @@ class RoomGuardRepository(
         const val SEEN_CAP = 200
         private const val DEBUG_KEPT_MILLIS = 7 * 24 * 60 * 60_000L
         private const val KEY_TRIES = 15
+        /** A notification's key holds the app's own tag, which has no limit of its own. */
+        private const val KEY_MAX = 2_000
         private const val SETTINGS = "settings"
         private const val TYPED = "typed"
         private const val PREFS = "guard_settings"

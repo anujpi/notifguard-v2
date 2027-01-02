@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 
-private const val DATED = "box != 'VAULT' AND (remind IS NOT NULL OR due > :from)"
+private const val DATED = "box != 'VAULT' AND (remind IS NOT NULL OR due > :from) AND $FITS"
 
 @Dao
 interface DueDao {
@@ -23,7 +23,7 @@ interface DueDao {
     @Query("SELECT * FROM messages WHERE $DATED AND packageName = :packageName AND time <= :before")
     suspend fun earlier(from: Long, packageName: String, before: Long): List<MessageRow>
 
-    @Query("SELECT * FROM messages WHERE id = :id AND box != 'VAULT'")
+    @Query("SELECT * FROM messages WHERE id = :id AND box != 'VAULT' AND $FITS")
     suspend fun row(id: Long): MessageRow?
 
     @Query("UPDATE messages SET data = :data WHERE id = :id")
