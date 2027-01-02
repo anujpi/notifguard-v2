@@ -2,6 +2,7 @@ package com.anuj.notifguard.ui
 
 import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.DebugEntry
 import com.anuj.notifguard.data.StoredMessage
@@ -61,8 +62,14 @@ private fun secrets(contacts: List<Contact>): List<String> = contacts.filter { i
 /** Messages safe to show outside the vault: nothing filed under a private contact, and their name blanked. */
 fun discreet(messages: List<StoredMessage>, contacts: List<Contact>): List<StoredMessage> {
     val hidden = contacts.filter { it.tier == Tier.PRIVATE }.map { it.id }.toSet()
+    // Matched as storage matches them, so that a number written another way is still theirs.
     val words = secrets(contacts)
-    fun named(value: String?) = value != null && words.any { it.equals(value.trim(), ignoreCase = true) }
+    val keys = words.map { TextCleaner.key(it.removePrefix("@")) }.filter { it.isNotEmpty() }.toSet()
+    val phones = words.mapNotNull(TextCleaner::phone).toSet()
+    val asked = HashMap<String, Boolean>()
+    fun named(value: String) = keys.isNotEmpty() && asked.getOrPut(value) {
+        TextCleaner.key(value) in keys || TextCleaner.phone(value)?.let { it in phones } == true
+    }
     return messages
         .filter { it.contactId == null || it.contactId !in hidden }
         .filterNot { it.groupName == null && named(it.senderName) }
