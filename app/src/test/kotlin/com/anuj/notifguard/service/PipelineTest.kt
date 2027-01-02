@@ -357,7 +357,8 @@ class PipelineTest {
         assertTrue(rig.box(Box.INBOX).isEmpty())
         assertFalse(rig.seen().any { it.displayName == "Neha" || it.displayName == "Rahul" })
         runBlocking { rig.repository.contacts.value.forEach { rig.repository.deleteContact(it.id) } }
-        assertEquals(2, rig.box(Box.VAULT).size)
+        // Their vault goes with them.
+        assertTrue(rig.box(Box.VAULT).isEmpty())
         assertTrue(rig.repository.contacts.value.isEmpty())
     }
 
