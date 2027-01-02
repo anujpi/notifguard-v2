@@ -62,7 +62,7 @@ private const val LONGEST_STEP = 50_000_000L
 
 /** The full-width animation. [onFrame] hears of every picture that moved, [onSettled] hands over to what rests, [onDone] removes it. */
 @Composable
-internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit, onFrame: () -> Unit = {}) {
+internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors, onSettled: () -> Unit, onDone: () -> Unit, onFrame: () -> Unit = {}, onDrawn: () -> Unit = {}) {
     var progress by remember { mutableFloatStateOf(0f) }
     val settled by rememberUpdatedState(onSettled)
     val done by rememberUpdatedState(onDone)
@@ -84,7 +84,10 @@ internal fun PrivateLight(style: PrivateStyle, stage: Stage, colors: CordColors,
         repeat(2) { withFrameNanos {} }
         done()
     }
-    Canvas(Modifier.fillMaxSize()) { drawPrivate(style, progress, stage, colors) }
+    Canvas(Modifier.fillMaxSize()) {
+        onDrawn()
+        drawPrivate(style, progress, stage, colors)
+    }
 }
 
 /**

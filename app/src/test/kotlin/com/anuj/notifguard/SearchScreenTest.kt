@@ -1,5 +1,7 @@
 package com.anuj.notifguard
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,11 +10,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.ui.NotifGuardApp
 import com.anuj.notifguard.overlay.PrivateAnimationPreview
+import com.anuj.notifguard.ui.theme.label
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -119,6 +124,17 @@ class SearchScreenTest {
         compose.onNodeWithContentDescription("Search messages").assertDoesNotExist()
     }
 
+    @Test fun `a find stays one node with its face, and a stranger's has no colour's name`() {
+        open(Demo.graph())
+        type("wifi")
+        await("the wifi is down")
+        val row = compose.onNodeWithText("the wifi is down", substring = true).fetchSemanticsNode()
+        val said = row.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text } +
+            row.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
+        assertTrue(said, "Hostel B Wing" in said && "WhatsApp, Quiet box" in said)
+        Aura.entries.forEach { assertFalse(said, said.contains(it.label)) }
+    }
+
     private fun shots(suffix: String, fontScale: Float?) {
         val graph = Demo.graph()
         compose.launch(graph, fontScale = fontScale)
@@ -150,6 +166,19 @@ class SearchScreenTest {
         compose.shot("search-5-late-large")
         assertTrue(graph.opened.isEmpty())
     }
+
+    private fun faces(suffix: String, fontScale: Float?) {
+        val graph = Demo.graph()
+        graph.repository.stored.value += Demo.messages[5].copy(id = 301, senderName = "Nikhil", text = "the notes are with me, come and take them")
+        open(graph, fontScale)
+        type("th")
+        await("rajma")
+        compose.shot("search-faces$suffix")
+    }
+
+    @Test fun shotFaces() = faces("", null)
+
+    @Test fun shotFacesLarge() = faces("-large", 1.5f)
 
     private fun narrow(name: String, fontScale: Float?) {
         val graph = Demo.graph()

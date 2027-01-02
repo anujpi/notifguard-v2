@@ -15,12 +15,14 @@ import androidx.core.app.NotificationCompat
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.MainActivity
 import com.anuj.notifguard.R
+import com.anuj.notifguard.TURN_AGAIN
 import com.anuj.notifguard.data.GuardRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,15 +60,26 @@ class Watchdog(
     private val phone: GuardPhone,
     private val clock: () -> Long = SystemClock::elapsedRealtime,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    /** True while a check may still get the listener back, for the screens to wait on. */
+    private val working: MutableStateFlow<Boolean> = MutableStateFlow(false),
 ) {
     private var checking: Job? = null
     private var toggledAt: Long? = null
+    /** Nothing helped. Until it connects, another try is no reason to stop saying so. */
+    private var gaveUp = false
 
     /** A check is still trying, so it is too early to call the guard stopped. */
     val busy: Boolean get() = checking?.isActive == true
 
     /** Starts [heal], or hands back the one already running. */
-    fun check(): Job = checking?.takeIf { it.isActive } ?: scope.launch { runCatching { heal() } }.also { checking = it }
+    fun check(): Job = checking?.takeIf { it.isActive } ?: run {
+        if (!phone.granted()) gaveUp = false
+        if (!gaveUp) working.value = true
+        scope.launch { runCatching { heal() } }.also { job ->
+            checking = job
+            job.invokeOnCompletion { working.value = false }
+        }
+    }
 
     suspend fun heal() {
         // Before he has let the app listen or finished setup, there is nothing to look after.
@@ -86,6 +99,7 @@ class Watchdog(
 
     /** The listener is bound. */
     fun connected() {
+        gaveUp = false
         phone.warn(null)
         phone.arm()
     }
@@ -105,6 +119,8 @@ class Watchdog(
         val wanted = stopped() != null && phone.wanted()
         // Looked at again: it may have connected while the settings were loading.
         phone.warn(stopped().takeIf { wanted })
+        // Taken away and allowed again, it starts afresh.
+        gaveUp = stopped() == Stopped.DEAD
     }
 
     private fun stopped() = when {
@@ -173,7 +189,7 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
             context, ID, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val title = if (stopped == Stopped.DEAD) "NotifGuard has stopped" else "NotifGuard lost notification access"
-        val text = if (stopped == Stopped.DEAD) "Everyone's notifications ring again. Tap to start it." else "Everyone's notifications ring again. Tap to give it back."
+        val text = if (stopped == Stopped.DEAD) "Everyone's notifications ring again. $TURN_AGAIN" else "Everyone's notifications ring again. Tap to give it back."
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)
             .setContentTitle(title)

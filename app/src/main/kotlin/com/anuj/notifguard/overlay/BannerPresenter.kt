@@ -7,6 +7,12 @@ import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.Deferred
 
+/**
+ * Answering from the banner. [ready] is asked when it is pulled open and again on the tap, never as it is built: the
+ * chat is filed only after the banner has been asked for. [open] leads to where he types, in the app.
+ */
+class Answering(val ready: () -> Boolean, val open: () -> Unit)
+
 /** What to show at the top of the screen. [onOpen] opens the original chat. */
 sealed interface Banner {
     val contact: Contact
@@ -24,6 +30,7 @@ sealed interface Banner {
         val text: String,
         override val onOpen: () -> Unit,
         override val sample: Boolean = false,
+        val answer: Answering? = null,
     ) : Banner
 
     /** [groupName] is the group's real name; [senderName] wrote [text]. */
@@ -35,6 +42,7 @@ sealed interface Banner {
         val text: String,
         override val onOpen: () -> Unit,
         override val sample: Boolean = false,
+        val answer: Answering? = null,
     ) : Banner
 
     /** [count] messages waiting; more than one after an unlock. */
@@ -69,4 +77,7 @@ interface BannerPresenter {
 
     /** How the private animation of the last [show] went, in words for the debug log; null if it opened none. Asked once per [show]. */
     fun takeAnimation(): Deferred<String>? = null
+
+    /** For the debug log: the phone's animation speed, when it is not the usual one. */
+    fun motion(): String = ""
 }

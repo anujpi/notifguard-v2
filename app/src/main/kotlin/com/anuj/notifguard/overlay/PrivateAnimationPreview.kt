@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import com.anuj.notifguard.core.Aura
 import com.anuj.notifguard.core.PrivateStyle
-import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.cord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,7 +48,6 @@ private class Ready(val style: PrivateStyle, val symbol: String?, val shape: Flo
 @Composable
 fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, modifier: Modifier = Modifier) {
     val colors = aura.cord
-    val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(0f) }
     var plays by remember { mutableIntStateOf(0) }
     val worked by produceState<Ready?>(null, style, symbol) {
@@ -60,10 +58,10 @@ fun PrivateAnimationPreview(style: PrivateStyle, aura: Aura, symbol: String?, mo
         }
     }
     val ready = worked?.takeIf { it.style == style && it.symbol == symbol }
-    LaunchedEffect(ready, plays, reduced) {
-        progress.snapTo(if (reduced) 1f else 0f)
-        if (ready == null || reduced) return@LaunchedEffect
-        progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing))
+    LaunchedEffect(ready, plays) {
+        progress.snapTo(0f)
+        if (ready == null) return@LaunchedEffect
+        withContext(OwnPace) { progress.animateTo(1f, tween(style.durationMillis, easing = LinearEasing)) }
     }
     Box(
         modifier

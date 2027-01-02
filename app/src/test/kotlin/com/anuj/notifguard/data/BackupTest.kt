@@ -2,7 +2,11 @@ package com.anuj.notifguard.data
 
 import com.anuj.notifguard.Demo
 import com.anuj.notifguard.FakeRepository
+import com.anuj.notifguard.core.AppNames
+import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.Handle
+import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.Tier
 import java.io.ByteArrayInputStream
@@ -123,5 +127,90 @@ class BackupTest {
         assertNull(rahul.upUntil)
         assertEquals(9_000L, aman.backAt)
         assertFalse(aman.enabled)
+    }
+
+    /** What must hold after a file meets somebody private: one private person under their id, with every link. */
+    private fun bothWays(mine: Contact, filed: Contact) = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(mine)
+        repository.bringBack(Backup(listOf(filed), settings))
+        repository.bringBack(Backup(listOf(filed), settings))
+        val one = repository.contacts.value.single()
+        assertEquals(Tier.PRIVATE, one.tier)
+        assertEquals(mine.id, one.id)
+        assertEquals((mine.handles + filed.handles).toSet(), one.handles.toSet())
+    }
+
+    private val insta = Handle(AppNames.INSTAGRAM, HandleType.USERNAME, "priya.n")
+    private val instaId = Handle(AppNames.INSTAGRAM, HandleType.SHORTCUT_ID, "178414")
+    private val other = Handle(AppNames.WHATSAPP, HandleType.NAME, "P")
+    private val hidden = Demo.private.copy(handles = Demo.private.handles + insta)
+    private val open = Demo.private.copy(id = 0, tier = Tier.PICKED)
+
+    @Test fun `one more link here than in the file keeps them private`() = bothWays(hidden, open)
+
+    @Test fun `an instagram id learned since keeps them private`() =
+        bothWays(hidden.copy(handles = hidden.handles + instaId), open.copy(name = "priya.n", handles = listOf(insta)))
+
+    @Test fun `the same name with no link in common keeps them private`() =
+        bothWays(Demo.private, open.copy(name = " priya nair ", handles = listOf(other)))
+
+    @Test fun `a private person in the file takes in the picked one here`() {
+        bothWays(open.copy(id = 7), hidden.copy(id = 0))
+        bothWays(open.copy(id = 7, name = "Pri"), hidden.copy(id = 0))
+    }
+
+    @Test fun `a private person here takes in every picked copy from either side`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(hidden)
+        repository.saveContact(open.copy(id = 7, name = "Pri", handles = listOf(insta)))
+        repository.bringBack(Backup(listOf(hidden.copy(id = 0)), settings))
+        assertEquals(listOf(4L), repository.contacts.value.map { it.id })
+    }
+
+    @Test fun `two in the file that are the same private person merge in turn`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(hidden)
+        val byLink = open.copy(name = "Pri", handles = listOf(insta, instaId))
+        repository.bringBack(Backup(listOf(byLink, open.copy(handles = listOf(other))), settings))
+        val one = repository.contacts.value.single()
+        assertEquals(Tier.PRIVATE, one.tier)
+        assertEquals((hidden.handles + instaId + other).toSet(), one.handles.toSet())
+    }
+
+    @Test fun `a picked namesake he already has stays his own`() = runBlocking {
+        val repository = FakeRepository()
+        val namesake = open.copy(id = 7, handles = listOf(other))
+        repository.saveContact(Demo.private)
+        repository.saveContact(namesake)
+        repository.bringBack(Backup(listOf(Demo.private.copy(id = 0), namesake.copy(id = 0)), settings))
+        assertEquals(mapOf(4L to Tier.PRIVATE, 7L to Tier.PICKED), repository.contacts.value.associate { it.id to it.tier })
+        assertEquals(listOf(other), repository.contacts.value.single { it.id == 7L }.handles)
+    }
+
+    @Test fun `a picked namesake the file doesn't know is kept apart, and hidden`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(open.copy(id = 7, handles = listOf(other)))
+        repository.bringBack(Backup(listOf(Demo.private.copy(id = 0)), settings))
+        assertEquals(2, repository.contacts.value.size)
+        assertTrue(repository.contacts.value.all { it.tier == Tier.PRIVATE })
+        assertEquals(listOf(other), repository.contacts.value.single { it.id == 7L }.handles)
+    }
+
+    @Test fun `two of one name in the file stay two, whichever comes first`() = runBlocking {
+        val two = listOf(Demo.private.copy(id = 0), open.copy(handles = listOf(other)))
+        listOf(two, two.reversed()).forEach { filed ->
+            val repository = FakeRepository()
+            repeat(2) { repository.bringBack(Backup(filed, settings)) }
+            assertEquals(setOf(Tier.PRIVATE to Demo.private.handles, Tier.PICKED to listOf(other)), repository.contacts.value.map { it.tier to it.handles }.toSet())
+            assertEquals(2, repository.contacts.value.size)
+        }
+    }
+
+    @Test fun `a file with them switched off does not stop hiding them`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(hidden)
+        repository.bringBack(Backup(listOf(open.copy(enabled = false)), settings))
+        assertTrue(repository.contacts.value.single().enabled)
     }
 }

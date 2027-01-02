@@ -127,20 +127,60 @@ suspend fun GuardRepository.backup(): Backup {
 }
 
 /**
- * Adds what the file holds to what is here. Somebody already here under the same name and chats is replaced, and
- * stays private if they are private now: an older file must not put them back in the open.
+ * Adds what the file holds to what is here. Somebody already here under the same name and chats is replaced. Nobody
+ * who is private, here or in the file, may come out of it in the open: whoever shares a link or a name with them is
+ * the same somebody.
  */
 suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.currentTimeMillis()) {
     // Leaving the page must not leave half of them behind.
     withContext(NonCancellable) {
         awaitReady()
         val here = contacts.value.toMutableList()
+        // The file may rename a private person halfway through, so they are known by what they were called here too.
+        val were = here.filter { it.tier == Tier.PRIVATE }.toMutableList()
         backup.contacts.forEach { filed ->
-            val old = here.firstOrNull { it.kind == filed.kind && it.name == filed.name && it.handles.toSet() == filed.handles.toSet() }
-            here.remove(old)
-            var next = filed.at(now).copy(id = old?.id ?: 0, upUntil = filed.upUntil?.takeIf { it > now })
-            if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups)
-            check(saveContact(next) != 0L) { "Nothing can be saved now" }
+            // Exact first, so that a picked namesake of a private person stays his own.
+            var old = here.firstOrNull { it.same(filed) }
+            val private = {
+                val all = here.filter { it.tier == Tier.PRIVATE } + were
+                val found = all.firstOrNull { it.sharesLink(filed) } ?: all.firstOrNull { mine ->
+                    // Not by name where the file holds the private one as well, as somebody else.
+                    mine.namesake(filed) && backup.contacts.none { it !== filed && it.tier == Tier.PRIVATE && it.namesake(filed) && it.sharesLink(mine) }
+                }
+                here.firstOrNull { it.id == found?.id }
+            }
+            var copies = emptyList<Contact>()
+            var namesakes = emptyList<Contact>()
+            if (filed.tier == Tier.PRIVATE) {
+                val others = here.filter { it.tier != Tier.PRIVATE && it !== old }
+                copies = others.filter { it.sharesLink(filed) }
+                // A name alone may be somebody else's. Kept apart, but hidden, unless the file itself has them picked.
+                namesakes = others.filter { mine ->
+                    mine !in copies && mine.namesake(filed) && backup.contacts.none { it.tier != Tier.PRIVATE && it.same(mine) }
+                }
+                old = old ?: private() ?: copies.firstOrNull()
+                copies = copies.filter { it.id != old?.id }
+            } else {
+                old = old ?: private()
+            }
+            var next = filed.at(now).copy(
+                id = old?.id ?: 0,
+                upUntil = filed.upUntil?.takeIf { it > now },
+                handles = (filed.handles + old?.handles.orEmpty() + copies.flatMap { it.handles }).distinct(),
+            )
+            // Switched off they aren't hidden, so a file that has them picked doesn't get to say whether they are on.
+            if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) {
+                next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups, enabled = old.enabled, backAt = old.backAt)
+            }
+            namesakes.forEach { tuck(it.id) }
+            val id = saveContact(next)
+            check(id != 0L) { "Nothing can be saved now" }
+            copies.forEach { fold(it.id, id) }
+            namesakes.forEach { check(saveContact(it.copy(tier = Tier.PRIVATE)) != 0L) { "Nothing can be saved now" } }
+            here.replaceAll { if (it in namesakes) it.copy(tier = Tier.PRIVATE) else it }
+            val gone = copies.map { it.id } + listOfNotNull(old?.id)
+            here.removeAll { it.id in gone }
+            here.add(next.copy(id = id))
         }
         // How this phone stands is its own: setup, hints already seen, and whether the guard is on.
         updateSettings { phone ->
@@ -154,3 +194,9 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
         }
     }
 }
+
+private fun Contact.same(other: Contact) = kind == other.kind && name == other.name && handles.toSet() == other.handles.toSet()
+
+private fun Contact.sharesLink(other: Contact) = handles.any { it in other.handles }
+
+private fun Contact.namesake(other: Contact) = kind == other.kind && name.trim().equals(other.name.trim(), ignoreCase = true)

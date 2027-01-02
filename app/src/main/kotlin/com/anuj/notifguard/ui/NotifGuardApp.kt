@@ -93,6 +93,7 @@ import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.BackupScreen
+import com.anuj.notifguard.ui.screens.BackupStep
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
@@ -102,6 +103,7 @@ import com.anuj.notifguard.ui.screens.QuietScreen
 import com.anuj.notifguard.ui.screens.RepliesScreen
 import com.anuj.notifguard.ui.screens.SearchScreen
 import com.anuj.notifguard.ui.screens.SettingsScreen
+import com.anuj.notifguard.ui.screens.ThroughScreen
 import com.anuj.notifguard.ui.screens.SetupScreen
 import com.anuj.notifguard.ui.screens.VaultScreen
 import com.anuj.notifguard.ui.screens.WordsScreen
@@ -110,12 +112,20 @@ import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
+import com.anuj.notifguard.ui.theme.VaultBoard
 import com.anuj.notifguard.ui.theme.YellowBoard
 import com.anuj.notifguard.ui.theme.moving
 import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
+
+/** A picked person's message that he asked, from its banner, to answer. */
+class Asked(val contactId: Long, val key: String)
 
 /** Implemented by the Application so the activity can reach the shared objects. */
 interface GraphOwner {
@@ -134,10 +144,12 @@ object Routes {
     const val SETUP = "setup"
     const val APPS = "apps"
     const val WORDS = "words"
+    const val THROUGH = "through"
     const val REPLIES = "replies"
     const val VAULT = "vault"
     const val DEBUG = "debug"
     const val BACKUP = "backup"
+    const val BRING = "bring"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
@@ -161,7 +173,13 @@ fun appLabel(packageName: String): String =
     LocalAppLabels.current[packageName]?.takeIf { packageName !in AppNames.social } ?: AppNames.label(packageName)
 
 @Composable
-fun NotifGuardApp(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<Long?> = remember { MutableStateFlow(null) }, privatePreview: PrivatePreview) {
+fun NotifGuardApp(
+    graph: AppGraph,
+    vault: VaultLock,
+    vaultOf: MutableStateFlow<Long?> = remember { MutableStateFlow(null) },
+    answerOf: MutableStateFlow<Asked?> = remember { MutableStateFlow(null) },
+    privatePreview: PrivatePreview,
+) {
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(graph) {
         graph.repository.awaitReady()
@@ -180,13 +198,13 @@ fun NotifGuardApp(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<L
                 val waiting = graph.repository.messages(MessageBox.QUIET).first().map { it.packageName }
                 withContext(Dispatchers.IO) { icons.warm(waiting + apps.map { it.packageName }) }
             }
-            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, privatePreview) }
+            CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, answerOf, privatePreview) }
         }
     }
 }
 
 @Composable
-private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<Long?>, preview: PrivatePreview) {
+private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow<Long?>, answerOf: MutableStateFlow<Asked?>, preview: PrivatePreview) {
     val nav = rememberNavController()
     val start = rememberSaveable { if (graph.repository.settings.value.setupDone) Routes.HOME else Routes.SETUP }
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
@@ -197,7 +215,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     }
     val window = (LocalContext.current as? Activity)?.window
     // Not only once unlocked: a new or newly private person is typed into the editor with no lock yet.
-    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR || route == Routes.BACKUP
+    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR || route == Routes.BACKUP || route == Routes.BRING
     LaunchedEffect(secure) {
         if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -218,7 +236,11 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     // Only Home shows the board's state, so only Home is ever yellow.
     val access = rememberAccess(graph)
     val home = if (settings.guardOn && access.guards) GreenBoard else YellowBoard
-    val board = if (route == Routes.HOME) home else GreenBoard
+    val board = when (route) {
+        Routes.HOME -> home
+        Routes.VAULT -> VaultBoard
+        else -> GreenBoard
+    }
     if (window != null) LaunchedEffect(board) {
         WindowCompat.getInsetsController(window, window.decorView).run {
             isAppearanceLightStatusBars = board.isLight
@@ -226,6 +248,23 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         }
     }
     val sheet = viewModel<SheetDrafts>()
+    // The reply sheet lies over whatever page is open, so nothing he was typing there is lost. Any app could ask for
+    // this: it only ever shows a picked person's own message, with nothing filled in or sent.
+    LaunchedEffect(answerOf) {
+        answerOf.filterNotNull().collectLatest { asked ->
+            answerOf.value = null
+            fun picked() = graph.repository.settings.value.setupDone &&
+                graph.repository.contacts.value.any { it.id == asked.contactId && it.tier == Tier.PICKED }
+            if (!picked()) return@collectLatest
+            // Storing is queued, so the message may be a moment behind the banner.
+            val message = withTimeoutOrNull(ASKED_MILLIS) {
+                graph.repository.messages(MessageBox.INBOX)
+                    .mapNotNull { all -> all.firstOrNull { it.contactId == asked.contactId && it.notificationKey == asked.key && !it.mine } }
+                    .first()
+            }
+            if (message != null && picked()) sheet.answering = message
+        }
+    }
     // Whether or not the guard itself is running to do it.
     LaunchedEffect(graph) { graph.repository.keepTime() }
     CompositionLocalProvider(LocalAnswer provides { sheet.answering = it }) { Box(Modifier.fillMaxSize()) {
@@ -245,21 +284,23 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             },
             popExitTransition = { if (reduced) ExitTransition.None else slideOutHorizontally(travel) { it * toward(targetState.route, initialState.route) } },
         ) {
-            fun NavGraphBuilder.screen(path: String, content: @Composable (String?) -> Unit) = composable(path) { entry ->
-                Box(Modifier.fillMaxSize().background(GreenBoard.ground).clearOfSides().then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) {
-                    CompositionLocalProvider(LocalCamera provides pageCamera()) { content(entry.arguments?.getString("id")) }
+            /** [ground] null: the page paints itself, and keeps clear of the sides itself. */
+            fun NavGraphBuilder.screen(path: String, ground: Board? = GreenBoard, content: @Composable (String?) -> Unit) = composable(path) { entry ->
+                val painted = if (ground == null) Modifier else Modifier.background(ground.ground).clearOfSides()
+                Box(Modifier.fillMaxSize().then(painted).then(if (tabs.any { it.first == path }) Modifier.aboveTabBar() else Modifier)) {
+                    CompositionLocalProvider(LocalCamera provides pageCamera(), LocalBoard provides (ground ?: GreenBoard)) { content(entry.arguments?.getString("id")) }
                 }
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
-                SetupScreen(graph, first = nav.previousBackStackEntry == null) {
+                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }) {
                     if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
                 }
             }
             composable(Routes.HOME) {
                 CompositionLocalProvider(LocalBoard provides home) {
                     // The board floods from the camera over the whole screen; only what stands on it keeps off the sides.
-                    Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar()) {
+                    Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar(fade = false)) {
                         CompositionLocalProvider(LocalCamera provides pageCamera()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
                     }
                 }
@@ -268,14 +309,16 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.QUIET) { QuietScreen(graph, back, nav::navigate) }
             screen(Routes.SEARCH) { SearchScreen(graph, back) }
             screen(Routes.SETTINGS) { SettingsScreen(graph, nav::navigate) }
+            screen(Routes.THROUGH) { ThroughScreen(graph, back, nav::navigate) }
             screen(Routes.APPS) { AppsScreen(graph, back, nav::navigate) }
             screen(Routes.WORDS) { WordsScreen(graph, back) }
             screen(Routes.REPLIES) { RepliesScreen(graph, back) }
-            screen(Routes.VAULT) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
-            screen(Routes.EDITOR) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
+            screen(Routes.VAULT, VaultBoard) { VaultScreen(graph, vault, back, { opened = null; nav.navigate(it) }, opened) }
+            screen(Routes.EDITOR, null) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
+            screen(Routes.BRING) { BackupScreen(graph, vault, back, start = BackupStep.BRING) }
         }
     } }
 
@@ -301,6 +344,8 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
         }
     }
 }
+
+private const val ASKED_MILLIS = 2_000L
 
 private val travel = spring(0.95f, 480f, IntOffset(1, 1))
 
@@ -361,7 +406,7 @@ private fun TabBar(current: String?, onSelect: (String) -> Unit) {
 fun sideInsets(): WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
 
 @Composable
-private fun Modifier.clearOfSides(): Modifier = windowInsetsPadding(sideInsets())
+internal fun Modifier.clearOfSides(): Modifier = windowInsetsPadding(sideInsets())
 
 /** The camera as a page kept clear of the sides sees it. With no hole at the top, cords come from the middle of the page. */
 @Composable
@@ -401,7 +446,7 @@ private val TabBarHeight = 60.dp
 
 /** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
 @Composable
-private fun Modifier.aboveTabBar(): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).fadeIntoBoard()
+private fun Modifier.aboveTabBar(fade: Boolean = true): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).then(if (fade) Modifier.fadeIntoBoard() else Modifier)
 
 /** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
 val TabBarSpace = 24.dp

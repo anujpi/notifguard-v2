@@ -28,6 +28,7 @@ import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
 import com.anuj.notifguard.ui.VaultLock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
@@ -49,6 +50,11 @@ class FakeRepository : GuardRepository {
         return id
     }
     override suspend fun deleteContact(id: Long) = contacts.update { list -> list.filter { it.id != id } }
+    override suspend fun tuck(id: Long) = stored.update { all -> all.map { if (it.contactId == id) it.copy(box = Box.VAULT) else it } }
+    override suspend fun fold(from: Long, into: Long) {
+        stored.update { all -> all.map { if (it.contactId == from) it.copy(contactId = into, box = Box.VAULT) else it } }
+        deleteContact(from)
+    }
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) = settings.update(change)
     override fun messages(box: Box): Flow<List<StoredMessage>> =
         stored.map { all -> all.filter { it.box == box }.sortedByDescending { it.time } }
@@ -73,6 +79,7 @@ class FakeAccess : SystemAccess {
     var current = AccessStatus(notificationAccess = true, listenerConnected = true, overlay = true, unrestrictedBattery = true)
     var samsung = true
     override fun status() = current
+    override val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     override fun notificationAccessIntent() = Intent("fake.access")
     override fun appInfoIntent() = Intent("fake.appinfo")
     override fun overlayIntent() = Intent("fake.overlay")

@@ -176,6 +176,10 @@ import com.anuj.notifguard.ui.components.drawSocket
 import com.anuj.notifguard.ui.components.pressable
 import com.anuj.notifguard.ui.initial
 import com.anuj.notifguard.ui.theme.CordColors
+import com.anuj.notifguard.ui.theme.GreenBoard
+import com.anuj.notifguard.ui.theme.VaultBoard
+import com.anuj.notifguard.ui.clearOfSides
+import com.anuj.notifguard.ui.flood
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.PlateShape
@@ -217,7 +221,14 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
     val form: @Composable () -> Unit = {
         Form(graph, contacts, original, draft, { draft = it }, preview, back, from, deleted)
     }
-    if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
+    // A private person's page is the vault's dark room, from its first frame and locked or not. Choosing Private
+    // floods it from the camera. This board covers the whole screen; only what stands on it keeps off the sides.
+    val board = if (draft.tier == Tier.PRIVATE) VaultBoard else GreenBoard
+    CompositionLocalProvider(LocalBoard provides board) {
+        Box(Modifier.fillMaxSize().flood(board).clearOfSides()) {
+            if (original.tier == Tier.PRIVATE && original.id != 0L) Gate(vault, back, form) else form()
+        }
+    }
 }
 
 /** One more ping for what stayed unread, and after how long. */
@@ -326,7 +337,8 @@ private fun Form(
 
     val board = LocalBoard.current
     val scroll = rememberScrollState()
-    Box(Modifier.fillMaxSize().background(board.ground)) {
+    // No ground of its own: the one behind floods.
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Box(Modifier.weight(1f)) {
                 // Without the bar the page itself has to stop above the navigation bar.
@@ -410,7 +422,8 @@ private fun Form(
                                     draft.bannerStyle,
                                     { change(draft.copy(bannerStyle = it)) },
                                 )
-                                BannerPreview(sample(draft), frame)
+                                // A banner is always green.
+                                CompositionLocalProvider(LocalBoard provides GreenBoard) { BannerPreview(sample(draft), frame) }
                                 Note("More messages within a few minutes get a short version.", Modifier.padding(bottom = 12.dp))
                             }
                             PlateButton("Play it at the top", Modifier.fillMaxWidth(), ButtonTone.FLAT) {

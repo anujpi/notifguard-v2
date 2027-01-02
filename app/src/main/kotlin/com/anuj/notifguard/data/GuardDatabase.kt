@@ -66,11 +66,15 @@ interface GuardDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertMessages(rows: List<MessageRow>)
 
-    @Query("UPDATE messages SET box = :box WHERE id IN (:ids)")
-    suspend fun move(ids: List<Long>, box: String)
+    /** Under [contactId] as well: the vault shows only what is filed under somebody. */
+    @Query("UPDATE messages SET box = :box, contactId = :contactId WHERE id IN (:ids)")
+    suspend fun move(ids: List<Long>, box: String, contactId: Long)
 
     @Query("UPDATE messages SET read = 1 WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND (:packageName IS NULL OR packageName = :packageName)")
     suspend fun markRead(box: String, contactId: Long?, packageName: String?)
+
+    @Query("UPDATE messages SET contactId = :into, box = :box WHERE contactId = :from")
+    suspend fun hand(from: Long, into: Long, box: String)
 
     @Query("UPDATE messages SET read = 1 WHERE id IN (:ids)")
     suspend fun markRead(ids: List<Long>)

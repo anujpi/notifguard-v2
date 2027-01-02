@@ -31,6 +31,7 @@ import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
+import com.anuj.notifguard.overlay.Answering
 import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
 import kotlinx.coroutines.CompletableDeferred
@@ -80,6 +81,8 @@ class GuardProcessor(
     private val looks: List<Long> = listOf(300, 1_000, 3_000),
     private val lockNote: LockNote? = null,
     againAlarm: (Long?) -> Unit = {},
+    /** Opens the app to answer the notification [key] of a picked person or group. */
+    private val answer: (contactId: Long, key: String) -> Unit = { _, _ -> },
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -236,7 +239,7 @@ class GuardProcessor(
         fun log(outcome: String) {
             if (!logs) return
             val seen = Seen(raw, contacts, settings, replay, others, decision)
-            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome, seen) }
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + whose(decision.contact) + outcome, seen) }
         }
         val unseen = when {
             !decision.showBanner || frame != null -> ""
@@ -249,7 +252,7 @@ class GuardProcessor(
             val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
             val gone = if (hiding) hidden(raw, shade) else ""
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
-            log(shown + unseen + gone + played)
+            log(shown + unseen + gone + played + if (frame == null) "" else banners.motion())
         }
     }
 
@@ -311,6 +314,9 @@ class GuardProcessor(
     private fun Contact.knowsAccount() = handles.any { it.packageName == AppNames.INSTAGRAM && it.type == HandleType.PERSON_KEY }
 
     /** Where the time went, so a slow banner can be blamed on the right one: the chat app, Android or this app. */
+    /** Every private person is called "Private" in the log. The number tells one from another and says no more. */
+    private fun whose(contact: Contact?) = if (contact?.tier == Tier.PRIVATE) ". Private person ${contact.id}" else ""
+
     private fun timing(decision: Decision, arrived: Long, announced: Long): String {
         val posted = decision.parsed.raw.postTime
         val sent = decision.newMessages.lastOrNull()?.time?.takeIf { decision.parsed.raw.messages.isNotEmpty() && it in 1..posted }
@@ -371,14 +377,18 @@ class GuardProcessor(
         if (locked) return
         val app = AppNames.label(raw.packageName)
         val tapped: () -> Unit = { open() }
+        // Only for somebody picked; whether their app takes an answer is asked later.
+        val answering = chatOf(decision)?.takeIf { contact.tier == Tier.PICKED && contact.id > 0 }?.let { chat ->
+            Answering({ !isLocked() && chat in chats.answerable.value }, { answer(chat.contactId, chat.key) })
+        }
         banners.show(
             if (parsed.kind == ConversationKind.GROUP) {
                 Banner.Group(
                     contact, parsed.conversationName ?: contact.name.takeIf { contact.kind == ContactKind.GROUP } ?: "Group", discreetName(senderName(decision, message), message.sender ?: parsed.sender), app,
-                    message.text, tapped,
+                    message.text, tapped, answer = answering,
                 )
             } else {
-                Banner.Person(contact, app, message.text, tapped)
+                Banner.Person(contact, app, message.text, tapped, answer = answering)
             },
         )
     }
@@ -394,7 +404,7 @@ class GuardProcessor(
             val took = clock() - from
             if (repository.settings.value.debugLogging) {
                 val contacts = repository.contacts.value
-                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason. Tap: ${opened.said}, $took ms") }
+                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason${whose(contact)}. Tap: ${opened.said}, $took ms") }
             }
             opened
         }

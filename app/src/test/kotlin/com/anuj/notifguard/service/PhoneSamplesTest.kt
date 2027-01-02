@@ -65,6 +65,7 @@ class PhoneSamplesTest {
         assertTrue(rig.shade.shown.isEmpty())
         val last = rig.log().maxBy { it.id }
         assertTrue(last.reason, last.reason.startsWith("private-direct. Sent to posted: 326 ms. ") && "Its notification is gone" in last.reason)
+        assertTrue("which private person, by number only", Regex("\\. Private person \\d+\\.").containsMatchIn(last.reason))
     }
 
     @Test

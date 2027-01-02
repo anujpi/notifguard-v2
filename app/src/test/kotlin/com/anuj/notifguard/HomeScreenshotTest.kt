@@ -1,7 +1,9 @@
 package com.anuj.notifguard
 
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -159,7 +161,8 @@ class HomeScreenshotTest {
         compose.shot("home-7-six")
         compose.onRoot().performTouchInput { swipe(center, center.copy(y = center.y - 260.dp.toPx()), 2000) }
         compose.shot("home-2-scrolled")
-        scrollTo("5 messages in the Quiet box")
+        scrollTo("Add someone")
+        compose.onNodeWithContentDescription("Quiet box, 5 messages").assertIsDisplayed()
         compose.shot("home-2-scrolled-end")
     }
 

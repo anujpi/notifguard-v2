@@ -25,7 +25,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -241,7 +243,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
 
     private fun openCapsule(id: Long, banner: Banner, stage: Stage): Boolean {
         val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
-        val act = Act(banner, full, reduced())
+        val act = Act(banner, full, reduced = false)
         return openPlate(secure = false) {
             entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }, hurried = othersWait) } }
         }
@@ -252,15 +254,16 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         return Window(params, content = content).also { capsule = it }.add()
     }
 
-    private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
+    /** [retry] is a showing that came to nothing, to be done over. */
+    private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage, retry: Playing? = null): Boolean {
         val style = banner.contact.privateStyle
         val stage = staged(plain, banner.contact)
         settled = false
         if (banner.reveal == PrivateReveal.SHOW_MESSAGE) {
             // The words are not kept waiting for an animation: the plate comes at once, and so does whoever brings its face.
             settled = true
-            val first = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
-            val act = if (style.onAPlate == null) null else Act(banner, first, reduced())
+            // The whole of it every time, as without the words.
+            val act = if (style.onAPlate == null) null else Act(banner, full = true, reduced = false)
             return openPlate(secure = true) {
                 entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
                     key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act, hurried = othersWait) }
@@ -272,15 +275,15 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             width = WindowManager.LayoutParams.MATCH_PARENT
             height = stage.height.roundToInt()
         }
-        val playing = Playing()
-        animation = playing
+        val playing = retry?.over() ?: Playing().also { animation = it }
         val scene = Window(lit) {
-            PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { playing.ended(); removeLight(id) }, onFrame = playing::frame)
+            PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { playing.ended(); removeLight(id) }, onFrame = playing::frame, onDrawn = playing::drawn)
         }
         if (scene.add()) {
             light = scene
             this.playing = playing
             playing.watch(scene)
+            if (retry == null) insist(id, banner, stage, playing)
         } else {
             // Without its window the animation's last picture still shows, by the camera.
             settled = true
@@ -299,7 +302,29 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }.also { capsule = it }.add()
     }
 
-    private fun reduced() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    /**
+     * At times the phone takes the window and then never draws it, and nothing says so: a private message with no banner
+     * at all. What hasn't been drawn by now is put up once more.
+     */
+    private fun insist(id: Long, banner: Banner.Private, stage: Stage, first: Playing) {
+        fun lost() = entry?.id == id && playing === first && !first.visible && canDraw &&
+            context.getSystemService(PowerManager::class.java).isInteractive
+        main.postDelayed({
+            // After a stall this runs before the picture that was held up with it, so that gets its turn.
+            if (lost()) main.postDelayed({
+                if (lost()) {
+                    light?.remove()
+                    capsule?.remove()
+                    if (!openPrivate(id, queue.current?.banner as? Banner.Private ?: banner, stage, first)) gone(id)
+                }
+            }, TURN_MILLIS)
+        }, DRAWN_BY_MILLIS)
+    }
+
+    override fun motion(): String {
+        val speed = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        return if (speed == 1f) "" else ". The phone's animation speed is $speed"
+    }
 
     private fun staged(plain: Stage, contact: Contact) =
         if (contact.privateStyle == PrivateStyle.STARDUST) plain.withSymbol(contact.symbol) else plain
@@ -391,14 +416,27 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     }
 
     /** What became of one private animation: a banner that shows only what rests must say why. */
-    private inner class Playing {
-        val outcome = CompletableDeferred<String>()
+    private inner class Playing(val outcome: CompletableDeferred<String> = CompletableDeferred(), private val before: String = "") {
         var onStart: () -> Unit = {}
         private var pictures = 0
         private var from = 0L
         /** Whether the phone itself says that the window was visible; null where it cannot tell. */
         private var seen: Boolean? = null
         private var stopWatching: () -> Unit = {}
+        private var drawn = false
+
+        val visible get() = drawn || seen == true
+
+        /** The very first picture is empty, and proves nothing. */
+        fun drawn() {
+            if (pictures > 0) drawn = true
+        }
+
+        /** Another go, reported as one with this. */
+        fun over(): Playing {
+            stopWatching()
+            return Playing(outcome, "not drawn at first and put up again, ").also { it.onStart = onStart }
+        }
 
         fun frame() {
             if (pictures++ > 0) return
@@ -407,6 +445,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
 
         fun watch(window: Window) {
+            main.postDelayed({ finish("still going after $pictures pictures") }, LATEST_MILLIS)
             if (Build.VERSION.SDK_INT < 35) return
             stopWatching = window.watch { shown -> seen = seen == true || shown } ?: return
             seen = false
@@ -422,7 +461,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
                 false -> ", never seen on the screen"
                 null -> ""
             }
-            if (outcome.complete("Animation: $how$said")) stopWatching()
+            val unseen = if (drawn) "" else ", never drawn"
+            if (outcome.complete("Animation: $before$how$unseen$said")) stopWatching()
         }
     }
 
@@ -446,7 +486,9 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             setViewTreeLifecycleOwner(this@Window)
             setViewTreeSavedStateRegistryOwner(this@Window)
             setViewTreeViewModelStoreOwner(this@Window)
-            setContent { GuardTheme(content) }
+            @OptIn(ExperimentalComposeUiApi::class)
+            setParentCompositionContext(createLifecycleAwareWindowRecomposer(OwnPace, registry))
+            setContent { GuardTheme { AlwaysMoving(content) } }
             if (silent) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit
@@ -505,6 +547,11 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private companion object {
         /** Every exit is well under this. */
         const val SEEN_MILLIS = 100
+        /** The first picture normally comes within 150 ms. */
+        const val DRAWN_BY_MILLIS = 600L
+        const val TURN_MILLIS = 100L
+        /** Under what the debug log waits. */
+        const val LATEST_MILLIS = 5_500L
         const val EXIT_LIMIT_MILLIS = 1_500L
         const val WARM_DELAY_MILLIS = 1_500L
         const val REHEARSAL_MILLIS = 700L

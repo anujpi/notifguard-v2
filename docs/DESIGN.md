@@ -40,9 +40,11 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
 |---|---|---|---|---|---|---|
 | Green: guarding | `#0F5141` | `#0A3D31` | `#86B5A4` | `#F4F7F3` | `#B9D5CA` | `#151817` |
 | Yellow: not guarding | `#FFC81F` | `#EFB500` | `#6B5710` | `#151817` | `#4A3D08` | `#F4F7F3` |
+| Vault: what is private | `#0B2B25` | `#061D18` | `#6E9F8F` | `#F4F7F3` | `#A8C9BD` | `#151817` |
 
 Contrast on ground: green ink 8.6, sub 5.9 (7.8 on low), line 4.0. Yellow ink 11.5, sub 6.9 (5.8 on low), line
-4.5. **Read colours from `LocalBoard.current`**, never from a fixed board, or the yellow state breaks. Don't
+4.5. Vault ink 14, sub 8.5 (9.8 on low), line 5, every cord 5.4 or more. The vault's board is the same green much darker, 1.64 beside it:
+enough to see at a glance that it is another room. It is for what is private and for nothing else. **Read colours from `LocalBoard.current`**, never from a fixed board, or the yellow state breaks. Don't
 put alpha on text.
 
 There is no light and dark theme. The app is green because it is mostly opened in a dim room, and because
@@ -71,7 +73,7 @@ Four sizes, and one small one for what comes second. These six styles are all th
 | titleLarge | 22 / 28 narrow bold | Section and sheet titles, a step's title, sender in a list, name on a banner |
 | titleMedium | 18 / 24 semibold | Row titles, buttons, chips, tabs, an unread message |
 | bodyLarge | 18 / 24 | Messages, and notes under a title or a control (`Note`) |
-| bodySmall | 16 / 21 medium, tabular | The second line of a row (`Detail`), times and app names (`Time`) |
+| bodySmall | 15 / 20 medium, tabular | The second line of a row (`Detail`), times and app names (`Time`) |
 
 The vault sets messages in 22 / 30 regular, because it is the one page only for reading.
 
@@ -99,7 +101,7 @@ different kinds, never between rows.
 | `Segmented` | Two or three options side by side, white key inside the frame on the chosen one | disabled option shows a lock |
 | `Chip` | Filters, and small sets that wrap | flat dark, selected is a white plate; `dot` adds a person's colour |
 | `PlateButton` | SOLID, FLAT, TEXT, DANGER | SOLID goes down 3 dp when pressed. Disabled is a 1 dp outline with the words for what is missing; don't show one where something else on the page already says it. TEXT reaches `TextReach` past its words, and `TopBar` allows for it. On yellow DANGER is the light plate, since SOLID is black there |
-| `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub` |
+| `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub`. `secret` shows dots and gets a password keyboard |
 | `LinkRow` | Goes somewhere; the arrow itself ends on the 24 dp edge, not its box | optional value at the right |
 | `dissolve`, `fadeIntoBoard` | The one 16 dp fade (`BarFade`). `fadeIntoBoard` above a fixed bar on a plain board; `dissolve` where cords or a sheet are behind | |
 | `Alert` | Yellow plate: what is wrong, and one button | has an ink edge on a yellow board |
@@ -143,50 +145,69 @@ other backing: nothing may tint or dim the app behind.
 
 ## 5. Screens
 
-**Home.** One column: the sentence, the lever, people with their latest message, then Private, Add someone and the
-Quiet box line, which are a size down because they aren't people.
+**Home.** Two halves: the camera sends the people he picked to the right, and everybody else down the left into a steel
+box. One column scrolls (the sentence, the lever, people with their latest message, then Private and Add someone, which
+are a size down because they aren't people), and under it the Quiet box stands on the tab bar.
 
 ```
  9:04         (o)_________            one cord per person leaves the camera,
-                 \\\_______ \\         over the words, into a bundle at the right
- 3 chats can              \|||
- reach you                 |||        sentence: two lines, same place in every state
- [   ##] Guard on          |||
- Rahul      8:59 pm  o=#==-'||        name row: opens the editor. Each cord turns off at its row
- bro are you coming to the  ||        message: full width up to the bundle, opens the chat
- library or should I keep   ||
- College Gang 8:44 pm o=#==-'|
- Private             (shutter)        opens the vault
- Add someone             +
- 5 messages in the Quiet box >
+   __________/    \\\_______ \\        over the words, into a bundle at the right.
+  /                       \|||        One dark cord goes down the left margin
+ | 3 chats can             |||
+ | reach you               |||        sentence: two lines, same place in every state
+ | [   ##] Guard on        |||
+ | Rahul      8:59 pm   o=#==-'|       name row: opens the editor. Each cord turns off at its row
+ | bro are you coming to the  |        message: full width up to the bundle, opens the chat
+ | library or should I keep   |
+ | Private           (shutter)         opens the vault
+ | Add someone           +
+_|___________________________
+|  Quiet box             [ 5 ]  |      steel, 52 dp, stands on the bar
 ```
 - The bundle is at most 24 dp wide and 8 dp from the edge. The first person's cord takes the lowest road and the inside of
   the bundle, so cords never cross. They scroll with the page and dissolve under the status bar with it.
 - Nothing above the people ever moves: one top padding in every state and two lines kept for the sentence, so the lever is always under the same
   thumb. A test holds it.
 - First name by 280 dp on a 384 dp wide phone. People are ordered by latest message, then by when they were added.
-- Unread: semibold in ink, up to three lines, time strong. Read: `sub`, two lines. No dots.
+- Unread: regular in ink, up to two lines, time strong. Read: `sub`, one line. Only name and time are bold, no dots. 4 from
+  name to message and 24 to the next name, so five people are whole on a 411 by 891 dp phone.
 - Someone switched off: plug hanging beside the socket, and "Switched off" where the message goes.
-- Private, Add someone and the Quiet box line end on the 24 dp edge, because no cord runs beside them.
+- Private and Add someone end on the 24 dp edge, because no cord runs beside them.
+- The Quiet box front (`QuietFront`) is 8 dp from both sides: a steel body with a `Paint` lip, its name, and the number on a
+  `Rubber` plate ("999+" above 999; no plate when empty or still loading). It never says what was left out of the number. The
+  plate jumps once when the number grows while Home is open; nothing else on it moves. On yellow it has an edge in `line`.
+  Its cord is 5 dp, the strangers' dark rubber edged in `line`, its centre 14 dp from the left; the bend moves with the
+  scroll and the straight run always reaches the box. The page fades into the board above the box, but not over the cord.
+- A phone on its side (under 560 dp high): the front is the last thing in the scroll, and there is no left cord.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
-- Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the sentence.
+- Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the
+  sentence. Nothing goes into the box then: the left cord draws back into the camera. The box stays, with its number.
 - Not guarding though the switch is on (`!access.guards`): the same, and in place of the lever "The guard can't work"
   (access was never given) or "The guard stopped" (Android cut it off), the reason, and Fix. Nothing on the screen may claim
-  the guard is on.
+  the guard is on. While the listener may still be binding (`connecting`) Home says nothing, and turns green by itself
+  when it comes. Once the watchdog has given up it stays yellow until the listener connects.
 - Banners blocked only: green, with an `Alert` above the people.
 - No people: one spare white cord from the camera, its plug hanging beside an empty socket, next to
-  "Pick who can reach you" and "Add someone". Private and the Quiet box line stay.
+  "Pick who can reach you" and "Add someone". The Quiet box stays.
 
 **Inbox.** For reading, so the first message starts by 230 dp. The title is headlineLarge at 56 dp with "Quiet box 5" at its right as words, filters under it, no rule.
-Text starts at 76 dp beside `lanePage`. Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp; the other lanes stop short of it. Whoever wrote
-last has the lane nearest the words. Up to three people have a lane each; from four, two do and everyone else shares one grey lane, where the
-face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
-heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
+Text starts at 76 dp beside `lanePage`. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. The title stands
+in the same place with nobody picked and with nothing to read.
+What is unread now, or was when he came, is first, under "New"; under it the days with everything else, "Today" too. Nothing is there twice, and a day left empty has no
+heading. Opening reads everything, and what was new stays under New until he leaves.
+Messages come in blocks: in New one to a chat, the chat last heard from on top; under a day, neighbours from the same chat. Inside a block the oldest is first. The first
+row is a `LaneRow` with the sender's `Face` on their own lane, 32 dp, the name and its time; the other lanes stop short of the face. Whoever wrote last has the lane nearest the
+words. Up to three people have a lane each; from four, two do and everyone else shares one grey lane, where the face still has its own colour. 4 from the name to the words,
+12 between messages, 28 to the next block. A later message has a time only when 10 minutes have passed since the last one shown, at the right of its first line (under the
+words above text scale 1.15). Of more than 6, the last 5 show, with "12 earlier" between the name and them, which opens the rest in place. Words are regular, up to 4
+lines, ink when new and `sub` when not; only the name and a new time are strong. The app is named once, after the block, and only when it isn't the one that person usually
+writes from. A message after the first is read out with the name.
 
 **Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
-don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, no faces. Every
-word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings: title and
+don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, since nothing connects here. Every
+word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings. Each find has a 32 dp `Face` level
+with its title, the person's colour and symbol, or a white one with their letter for anybody else; beside it title and
 time, up to three lines in `sub` with the found words semibold in ink, then the app, and "Quiet box" if it is there. A late find
 brings its part of the message into view. Searching marks nothing read.
 
@@ -206,7 +227,9 @@ groups choose between Marble, Cat and Sloth; private people between Plug in, Win
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
-**Vault.** Locked: a white cord from the camera in one wide curve into a plug at the side of the big closed lock. The lock is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
+**Vault.** Another room: the vault and a private person's page stand on the vault's board, from their first frame and locked or not. Choosing
+Private in the editor floods the page with it from the camera, and choosing Person floods it back. Home's Private row looks the same whoever is private.
+A banner stays green. Locked: a white cord from the camera in one wide curve into a plug at the side of the big closed lock. The lock is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
 camera down the page, coming round below Back, name under that with the face on the lane, messages beside it as plain text with their time, newest at the
 bottom, day headings between. No bubbles. A few messages start under the name; more than a screenful opens at the newest.
 
@@ -216,9 +239,18 @@ is one step that explains Android's first refusal in the order he will meet it. 
 what won't work without it.
 
 **Welcome.** The idea in one picture, and it fills everything the words leave: three cords from the camera, each straight down into
-its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, and "Set it up". It opens yellow, with ten dark
+its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, "Set it up", and in underlined words
+"Bring back from a file". It opens yellow, with ten dark
 cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
 haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
+
+**Save and bring back.** From Settings, a first choice, "Save them" or "Bring them back", then one page each, "Save" and "Bring back"; Welcome
+leads straight to the second. Back goes to the choice, or out where the page began. Each ends in "Done". Over the controls is a flat steel
+case, made as the Quiet box is, with two latches and a hinged lid: open with four plugs lying in it, or shut. A good save shuts it in 420 ms,
+latches last, with one tick of the phone; bringing back opens it; a failure moves nothing. The plugs are always the same four colours,
+whoever is saved, and it has no number and nothing for a screen reader, so it tells nothing. It isn't there while he types or with the phone
+on its side. What is typed or chosen lasts through a turn of the phone and is only in memory. Nobody private here or in the file comes out
+of it picked: whoever shares a link or a name with them becomes one with them, and the page never says so.
 
 **Quiet box.** The other side of Home: everyone who isn't connected. The page is the box. "Quiet box", the count under it, then a
 steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It
@@ -227,12 +259,14 @@ right, and the newest line under it. A tap lifts a card out, wider than the box'
 foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
 for a few seconds.
 
-**Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
-Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
+**Words that get through.** Reached from "What else gets through", whose row on Settings says what is on ("4 words, repeats, codes, reminders", or "Nothing").
+That page is everything that still sounds from people he didn't pick: the way to the words with their count, Someone keeps trying, One-time codes, Alarms and
+reminders. The words page has the title, what it does in two lines, a `ListEditor`: a field and an
+Add plate, which waits for something typed, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
 
 **Quick replies.** While a reply field is empty, a row of flat `Chip`s above it scrolls sideways: his own answers, the same whoever it is
-for. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
-where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Replies and is laid out like the words page: at most 8, 80 characters each.
+for, faded at a side that has more. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
+where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Banners and is laid out like the words page: at most 8, 80 characters each.
 
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
@@ -240,7 +274,8 @@ drawing: a phone's shade with two quiet rows, and a steel box of messages. The c
 lifts the plug out and into its socket in 250 ms (at once with reduced motion). Title, one line and a tick say the same without the
 picture; each whole plate is one radio button. Above text scale 1.15, or under 300 dp of width, the plates stack and the cord runs
 down a lane at their left into the side of the socket. It never crosses words.
-The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
+The rest is plain, in this order: Everyone else (the switchboard, App by app, What else gets through), Banners (Show banners, No double banners, Quick replies),
+Private messages, This app; two screens in all at 411 x 891. `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
 **App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved; the rest are one row until it is opened. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
 
@@ -260,7 +295,10 @@ cord, which goes into a socket on the plate's left.
 - In: the plate is there on the first frame, already hung on its cord; it falls the last 5 dp and swings once around the camera, 0.3°
   at most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
 - It stays 5 s (9 s pulled open, 2.5 s with others waiting), longer if the phone's accessibility timeout asks for it. TalkBack is
-  offered "Open chat" and "Dismiss".
+  offered "Open chat" and "Dismiss", and "Reply" where it can be answered.
+- Pulled open, a picked person's or group's banner has a flat "Reply" plate 8 dp under the words, on their left edge, if their app's answer
+  is held and the phone is unlocked. It opens the reply sheet in the app, over whatever page is there, and the banner leaves. There is no
+  keyboard in the overlay, and the banner's time does not stop. A private banner never has it.
 - The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge stops where the
   plate's rim begins.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
@@ -276,7 +314,7 @@ cord, which goes into a socket on the plate's left.
 - Nothing may pass over the clock: everything keeps 4 dp clear of it while a banner arrives and rests. Whoever is drawn outside the
   plate has a white edge, so they hold on any app.
 - Every banner is one window; nothing of it hangs over the app outside that.
-- Reduced motion: the finished picture at once.
+- Banners and the private animations play even with the phone's animations off (`OwnPace`); the app's own screens don't.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
 ## 7. The private animations
@@ -287,7 +325,7 @@ ties a plain loop. The last three are the same characters as on the banners, but
 
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
-| AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
+| AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail that ends in steel |
 | HEARTBEAT | Wind | A cord flies in from the right edge, catches the camera and is thrown round it, one turn on each of two beats, with a snap and a small give. 1.6 s, fast then sudden | Two tight turns round the camera with a short end hanging |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
 | MARBLE | Marble | A marble drops out of the camera on its cord, is caught, and swings out. 1.6 s | The marble hanging still |
@@ -305,7 +343,7 @@ two it plays the app underneath does without touches there.
 
 Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a
-count if there is more than one, and no name. Reduced motion: only the ending.
+count if there is more than one, and no name. With the phone's animations off it plays all the same.
 
 ## 8. Icon
 

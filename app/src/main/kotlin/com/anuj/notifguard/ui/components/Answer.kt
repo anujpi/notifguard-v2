@@ -106,7 +106,11 @@ fun AnswerBar(graph: AppGraph, to: List<StoredMessage>, here: StoredMessage, nam
             Modifier.padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = LocalBoard.current.ink,
         )
-        if (all.size > 1) Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val chats = rememberScrollState()
+        if (all.size > 1) Row(
+            Modifier.padding(bottom = 8.dp).fadeSides({ chats.canScrollBackward }, { chats.canScrollForward }).horizontalScroll(chats),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             all.sortedBy { it.groupName != null }.forEach { m ->
                 val label = when {
                     twin(m) -> "${who(m)}, ${clock(m.time)}"
@@ -179,7 +183,11 @@ fun AnswerLine(
             enter = expandVertically(moving(tween(160))) + fadeIn(moving(tween(160))),
             exit = shrinkVertically(moving(tween(160))) + fadeOut(moving(tween(160))),
         ) {
-            Row(Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val quick = rememberScrollState()
+            Row(
+                Modifier.padding(bottom = 8.dp).fadeSides({ quick.canScrollBackward }, { quick.canScrollForward }).horizontalScroll(quick),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 settings.answers.forEach { answer ->
                     // Only fills the field: a slip must not reach anybody.
                     Chip(answer, false, Modifier.widthIn(max = 260.dp).semantics { contentDescription = "Use $answer" }, role = Role.Button) {

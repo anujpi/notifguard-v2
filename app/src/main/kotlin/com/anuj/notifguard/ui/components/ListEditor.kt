@@ -46,7 +46,7 @@ fun ListEditor(
         if (items.size < max) Row(Modifier.padding(horizontal = Side, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // Never half an emoji at the limit.
             Field(typed, { typed = it.take(length.last).dropLastWhile(Char::isHighSurrogate) }, hint, Modifier.weight(1f), onSend = ::add)
-            PlateButton("Add", Modifier.padding(start = 12.dp), onClick = ::add)
+            PlateButton("Add", Modifier.padding(start = 12.dp), enabled = typed.isNotBlank(), onClick = ::add)
         } else Note("That's $max, the most there can be.", Modifier.padding(horizontal = Side, vertical = 8.dp))
         items.forEach { item ->
             // The cross stops 12 dp inside its box; the cross is what has to end on the edge.

@@ -143,6 +143,23 @@ class RoomGuardRepository(
         }
     }
 
+    override suspend fun tuck(id: Long): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock { dao.hand(id, id, Box.VAULT.name) }
+    }
+
+    override suspend fun fold(from: Long, into: Long): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock {
+            check(from != into && contactState.value.any { it.id == into && it.tier == Tier.PRIVATE })
+            db.withTransaction {
+                dao.hand(from, into, Box.VAULT.name)
+                dao.deleteContact(from)
+            }
+            contactState.value = loadContacts()
+        }
+    }
+
     /** What was stored before someone became private must not stay in the open. */
     private suspend fun hideHistory(contact: Contact, newlyPrivate: Boolean) {
         val names = Names(contact)
@@ -157,7 +174,7 @@ class RoomGuardRepository(
                     (message.group == null || contact.includeGroups) && names.matches(row.packageName, message.sender)
                 }
             }
-            rows.map { it.id }.chunked(500).forEach { dao.move(it, Box.VAULT.name) }
+            rows.map { it.id }.chunked(500).forEach { dao.move(it, Box.VAULT.name, contact.id) }
             val seen = dao.allSeen().filter { row ->
                 open(SeenPayload.serializer(), row.data)?.let(names::matches) == true
             }

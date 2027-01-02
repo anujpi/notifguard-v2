@@ -349,12 +349,15 @@ private fun Plate(way: Way, on: Boolean, stacked: () -> Boolean, large: Boolean,
                 Modifier.padding(top = if (art) 12.dp else 0.dp).then(if (wide) Modifier else Modifier.widthIn(max = 132.dp)),
                 style = title.copy(fontWeight = if (on) FontWeight.Bold else FontWeight(450), lineBreak = LineBreak.Heading, textAlign = align),
                 color = board.ink,
+                minLines = if (wide) 1 else 2,
             )
             Text(
                 way.detail,
-                Modifier.padding(top = 4.dp),
+                // Two here as well, counted as two: one that only just fits is measured as one and then broken, and the second is lost.
+                Modifier.padding(top = 4.dp).then(if (wide) Modifier else Modifier.widthIn(max = 132.dp)),
                 style = MaterialTheme.typography.bodySmall.copy(lineBreak = LineBreak.Heading, textAlign = align),
                 color = board.sub,
+                minLines = if (wide) 1 else 2,
             )
         }
         // Out of its socket it isn't chosen yet, and the plug would pass over the tick.

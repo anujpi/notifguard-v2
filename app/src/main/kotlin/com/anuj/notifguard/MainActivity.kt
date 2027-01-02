@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.fragment.app.FragmentActivity
 import com.anuj.notifguard.overlay.PrivateAnimationPreview
 import com.anuj.notifguard.service.PrivateNotes
+import com.anuj.notifguard.ui.Asked
 import com.anuj.notifguard.ui.BiometricVaultLock
 import com.anuj.notifguard.ui.GraphOwner
 import com.anuj.notifguard.ui.NotifGuardApp
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class MainActivity : FragmentActivity() {
     /** Whose private messages to open, asked for from the shade. */
     private val vaultOf = MutableStateFlow<Long?>(null)
+    /** What he asked to answer, from a banner. */
+    private val answerOf = MutableStateFlow<Asked?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -36,10 +39,15 @@ class MainActivity : FragmentActivity() {
 
     private fun asked(intent: Intent) {
         intent.getLongExtra(VAULT_OF, 0).takeIf { it != 0L }?.let { vaultOf.value = it }
+        val contact = intent.getLongExtra(ANSWER_OF, 0)
+        val key = intent.getStringExtra(ANSWER_KEY)
+        if (contact > 0 && key != null) answerOf.value = Asked(contact, key)
     }
 
     companion object {
         const val VAULT_OF = "vault_of"
+        const val ANSWER_OF = "answer_of"
+        const val ANSWER_KEY = "answer_key"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +60,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             GuardTheme {
                 CompositionLocalProvider(LocalCamera provides rememberCamera()) {
-                    NotifGuardApp(graph, vault, vaultOf) { style, aura, symbol, modifier ->
+                    NotifGuardApp(graph, vault, vaultOf, answerOf) { style, aura, symbol, modifier ->
                         PrivateAnimationPreview(style, aura, symbol, modifier)
                     }
                 }
