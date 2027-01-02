@@ -25,6 +25,7 @@ class WordsScreenTest {
     private fun open(graph: FakeGraph = Demo.graph(), fontScale: Float? = null): FakeGraph {
         compose.launch(graph, fontScale = fontScale)
         compose.tap("Settings")
+        compose.tap("What else gets through", scroll = true)
         compose.tap("Words that get through", scroll = true)
         return graph
     }

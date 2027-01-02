@@ -1,0 +1,59 @@
+package com.anuj.notifguard.ui.screens
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anuj.notifguard.AppGraph
+import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.ui.Routes
+import com.anuj.notifguard.ui.components.LinkRow
+import com.anuj.notifguard.ui.components.Note
+import com.anuj.notifguard.ui.components.ScreenTitle
+import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.ToggleRow
+import com.anuj.notifguard.ui.components.TopBar
+import com.anuj.notifguard.ui.components.dissolve
+import kotlinx.coroutines.launch
+
+/** Everything that still makes a sound from somebody he did not pick. */
+@Composable
+fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
+    val settings by graph.repository.settings.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    fun update(change: (GuardSettings) -> GuardSettings) {
+        scope.launch { graph.repository.updateSettings(change) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(back)
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).navigationBarsPadding().dissolve(bottom = { scroll.canScrollForward }).verticalScroll(scroll).padding(bottom = 24.dp)) {
+            // So that "through" never stands alone.
+            ScreenTitle("What else gets\u00A0through")
+            Note("From people you didn't pick.", Modifier.padding(horizontal = Side, vertical = 8.dp))
+            LinkRow("Words that get through", "From anyone, even a silent group", value = settings.words.size.takeIf { it > 0 }?.toString()) {
+                go(Routes.WORDS)
+            }
+            GettingThrough(settings, ::update)
+            ToggleRow("Alarms and reminders", "They still sound, calendar events too", settings.allowReminders) { on ->
+                update { it.copy(allowReminders = on) }
+            }
+        }
+    }
+}
+
+/** What is on, in the few words Settings has room for. */
+internal fun whatElse(settings: GuardSettings): String = listOfNotNull(
+    settings.words.size.takeIf { it > 0 }?.let { if (it == 1) "1 word" else "$it words" },
+    "repeats".takeIf { settings.urgentThrough },
+    "codes".takeIf { settings.codesThrough },
+    "reminders".takeIf { settings.allowReminders },
+).joinToString().replaceFirstChar(Char::uppercase).ifEmpty { "Nothing" }
