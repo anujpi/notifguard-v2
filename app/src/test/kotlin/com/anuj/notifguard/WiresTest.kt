@@ -113,6 +113,7 @@ class WiresTest {
         val line = compose.onNodeWithText("Pick who can reach you").fetchSemanticsNode().boundsInRoot
         val width = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
         pull(Offset(width - (77 - 18) * d, line.center.y + 15 * d), -30 to 0, 0 to -15)
+        compose.tap("Type it in")
         compose.onNodeWithText("Link a recent chat").assertExists()
     }
 

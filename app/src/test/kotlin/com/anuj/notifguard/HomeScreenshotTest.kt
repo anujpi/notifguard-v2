@@ -80,7 +80,7 @@ class HomeScreenshotTest {
         compose.shot("setup-2-steps")
         compose.tap("Allow access")
         compose.shot("setup-8-refused")
-        scrollTo("Instagram")
+        scrollTo("Pick who can reach you")
         compose.shot("setup-3-steps-bottom")
     }
 

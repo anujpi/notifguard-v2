@@ -198,6 +198,8 @@ data class GuardSettings(
     /** He has pulled a plug by hand on Home, and in Settings, so nothing there needs to tell him that he can. */
     val pulledOne: Boolean = false,
     val pulledRest: Boolean = false,
+    /** He says NotifGuard is on Samsung's list of apps never put to sleep. Android can't be asked. */
+    val neverSleeps: Boolean = false,
     /** The guard is off only until then. */
     val guardBackAt: Long? = null,
     /** A message with one of these gets through, whoever wrote it. */

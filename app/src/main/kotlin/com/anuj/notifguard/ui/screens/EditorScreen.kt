@@ -209,7 +209,9 @@ fun firstGrapheme(text: String): String? {
 @Composable
 fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePreview, back: () -> Unit, from: String? = null, seen: Long? = null, deleted: () -> Unit) {
     val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
-    val original = remember(id) { contacts.firstOrNull { it.id == id } ?: Contact(name = "", aura = nextAura(contacts)) }
+    val original = remember(id) {
+        contacts.firstOrNull { it.id == id } ?: Contact(name = "", tier = if (from == NEW_PRIVATE) Tier.PRIVATE else Tier.PICKED, aura = nextAura(contacts))
+    }
     var draft by rememberSaveable(id, stateSaver = contactSaver) { mutableStateOf(original) }
     // Comes with somebody linked, once.
     var linking by rememberSaveable { mutableStateOf(seen) }
@@ -219,7 +221,7 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
         if (sender != null) draft = draft.linked(listOf(sender))
     }
     val form: @Composable () -> Unit = {
-        Form(graph, contacts, original, draft, { draft = it }, preview, back, from, deleted)
+        Form(graph, contacts, original, draft, { draft = it }, preview, back, from.takeUnless { it == NEW_PRIVATE }, deleted)
     }
     // A private person's page is the vault's dark room, from its first frame and locked or not. Choosing Private
     // floods it from the camera. This board covers the whole screen; only what stands on it keeps off the sides.
@@ -275,7 +277,7 @@ private fun Nights(draft: Contact, change: (Contact) -> Unit) {
 private fun hour(h: Int) = "${(h + 11) % 12 + 1} ${if (h < 12) "am" else "pm"}"
 
 /** A group makes this a group; one is only offered where that leaves nothing behind. */
-private fun Contact.linked(senders: List<SeenSender>) = copy(
+internal fun Contact.linked(senders: List<SeenSender>) = copy(
     kind = if (senders.any { it.isGroup }) ContactKind.GROUP else kind,
     handles = (handles + senders.flatMap { it.handles }).distinct(),
     name = name.ifBlank { senders.firstOrNull()?.displayName.orEmpty() },
@@ -313,6 +315,8 @@ private fun Form(
     }
     var open by rememberSaveable { mutableStateOf(Line.NONE) }
     var saving by remember { mutableStateOf(false) }
+    // Saved, with only the originals left to read. Kept through a turn of the phone, or Save would offer itself again.
+    var originals by rememberSaveable { mutableStateOf(false) }
     val locked by graph.repository.locked.collectAsStateWithLifecycle()
     val private = draft.tier == Tier.PRIVATE
     val dirty = draft != original
@@ -329,8 +333,12 @@ private fun Form(
     val save: () -> Unit = {
         if (!saving) {
             saving = true
+            // The first one to be hidden is when the other apps' own popups start to matter.
+            val first = private && contacts.none { it.tier == Tier.PRIVATE }
             scope.launch {
-                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) != 0L) back() else saving = false
+                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) == 0L) saving = false
+                else if (first) originals = true
+                else back()
             }
         }
     }
@@ -398,8 +406,10 @@ private fun Form(
                             words = { PlateButton("Type it in", tone = ButtonTone.TEXT) { panel = Panel.MANUAL } },
                         )
                     }
-                    if (draft.handles.isEmpty()) Unlinked { link(Modifier, ButtonTone.SOLID) }
-                    else link(Modifier.padding(horizontal = Side), ButtonTone.FLAT)
+                    // Someone new hasn't done anything yet, so there is nothing to warn him about.
+                    val untouched = original.id == 0L && draft == original
+                    if (draft.handles.isEmpty() && !untouched) Unlinked { link(Modifier, ButtonTone.SOLID) }
+                    else link(Modifier.padding(horizontal = Side), if (untouched) ButtonTone.SOLID else ButtonTone.FLAT)
 
                     Spacer(Modifier.height(20.dp))
                     val toggle = { line: Line -> open = if (open == line) Line.NONE else line }
@@ -539,6 +549,11 @@ private fun Form(
                 }
             },
         ) { panel = Panel.NONE }
+        OriginalsSheet(graph, originals) {
+            originals = false
+            saving = true
+            back()
+        }
     }
 }
 

@@ -293,7 +293,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
-                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }) {
+                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }, go = nav::navigate) {
                     if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
                 }
             }

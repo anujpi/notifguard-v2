@@ -49,7 +49,7 @@ class AccessTest {
     private val clickable = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
 
     private fun add() {
-        compose.tapLabel("Add someone", scroll = true)
+        compose.addByHand()
     }
 
     private fun name() = compose.onNodeWithContentDescription("Name")
