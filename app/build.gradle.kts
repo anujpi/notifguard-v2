@@ -15,8 +15,8 @@ android {
         applicationId = "com.anuj.notifguard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 40
-        versionName = "1.4.0"
+        versionCode = 41
+        versionName = "1.4.1"
     }
 
     buildTypes {

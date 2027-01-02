@@ -2,7 +2,6 @@ package com.anuj.notifguard.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -31,6 +30,7 @@ import com.anuj.notifguard.core.Contact
 import com.anuj.notifguard.core.PingSound
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.service.SoundFiles
+import com.anuj.notifguard.service.pingAudio
 import com.anuj.notifguard.service.soundTone
 import com.anuj.notifguard.ui.components.Chip
 import com.anuj.notifguard.ui.components.Detail
@@ -106,8 +106,7 @@ internal fun rememberSoundPicker(draft: () -> Contact, chosen: (Contact) -> Unit
 }
 
 private fun playable(context: Context, uri: Uri): Boolean {
-    val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
-    return soundTone(context, uri, attributes)?.also { it.stop() } != null
+    return soundTone(context, uri, pingAudio)?.also { it.stop() } != null
 }
 
 private fun displayName(context: Context, uri: Uri): String? = runCatching {
@@ -168,7 +167,7 @@ private fun soundName(s: PingSound) = when (s) {
 /** The built-in sounds as chips that wrap, and under them the two ways to bring one, each on a line of its own. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SoundChoices(draft: Contact, clash: String?, picker: SoundPicker, onSelect: (PingSound) -> Unit) {
+internal fun SoundChoices(draft: Contact, clash: String?, picker: SoundPicker, quiet: String?, onSelect: (PingSound) -> Unit) {
     val selected = draft.heardSound
     val own = listOf(PingSound.PHONE, PingSound.FILE)
     Column(Modifier.fillMaxWidth().padding(horizontal = Side)) {
@@ -185,6 +184,8 @@ internal fun SoundChoices(draft: Contact, clash: String?, picker: SoundPicker, o
         }
         val live = Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
         picker.problem?.let { Note(it, live, color = LocalBoard.current.ink) }
+        // He taps one and hears nothing: it says why.
+        quiet?.takeIf { selected != PingSound.NONE }?.let { Note("You won't hear it now: $it.", live, color = LocalBoard.current.ink) }
         clash?.let { Note(it, live, color = LocalBoard.current.ink) }
         if (draft.tier == Tier.PRIVATE) {
             Note(if (selected == PingSound.NONE) "Only vibration, unless you pick a sound." else "Others near you hear it too.", live)

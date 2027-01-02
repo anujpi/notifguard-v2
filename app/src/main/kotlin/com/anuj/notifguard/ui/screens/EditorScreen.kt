@@ -476,7 +476,7 @@ private fun Form(
                         Label("Sound")
                         // Private people are named only behind the lock.
                         val behindLock = private && original.tier == Tier.PRIVATE && original.id != 0L
-                        SoundChoices(draft, soundClash(draft, contacts, behindLock), sounds) {
+                        SoundChoices(draft, soundClash(draft, contacts, behindLock), sounds, graph.pings.quiet) {
                             val next = draft.chose(it)
                             change(next)
                             graph.pings.preview(next)

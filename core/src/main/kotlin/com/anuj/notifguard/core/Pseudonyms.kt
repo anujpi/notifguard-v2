@@ -137,7 +137,7 @@ class Pseudonyms(private val hash: (String) -> String) {
         )
     }
 
-    /** Only what the engine reads; the symbol and looks are left out. */
+    /** Only what the engine reads; the symbol and looks are left out. And which sound is theirs, but not the name of a file. */
     fun contact(contact: Contact) = Contact(
         id = contact.id,
         name = text(contact.name),
@@ -152,6 +152,9 @@ class Pseudonyms(private val hash: (String) -> String) {
             }
             it.copy(value = value)
         },
+        sound = contact.sound,
+        vibration = contact.vibration,
+        privateSound = contact.privateSound,
     )
 
     fun sample(

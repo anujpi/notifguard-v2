@@ -2,6 +2,7 @@ package com.anuj.notifguard.service
 
 import android.app.NotificationManager
 import android.content.Context
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Looper
@@ -136,6 +137,68 @@ class OwnSoundTest {
         assertEquals("play content://phone", made.last())
     }
 
+    /** What Android's own "mute notification effects" takes, whoever plays it. */
+    private val muted = setOf(
+        AudioAttributes.USAGE_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION_EVENT,
+        AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_INSTANT, AudioAttributes.USAGE_NOTIFICATION_COMMUNICATION_DELAYED,
+    )
+
+    @Test fun `no ping is of the kind the guard's own mute takes`() {
+        var used: AudioAttributes? = null
+        val real = DeviceAlertOutput(context, DeviceAlarmOutput(context), { Uri.parse("content://phone") }) { uri, attributes ->
+            used = attributes
+            tone(uri)
+        }
+        shadowOf(real.playing).idle()
+        assertFalse(used!!.usage in muted)
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION_RINGTONE, pingAudio.usage)
+        real.vibrate(PingVibration.DOUBLE)
+        val buzz = shadowOf(context.getSystemService(android.os.VibratorManager::class.java).defaultVibrator).vibrationAttributesFromLastVibration
+        assertEquals(android.os.VibrationAttributes.USAGE_COMMUNICATION_REQUEST, (buzz as android.os.VibrationAttributes).usage)
+    }
+
+    private fun told(alerter: Alerter) = runBlocking { alerter.takeSaid()!!.await() }
+
+    @Test fun `each ping says what came of its sound`() {
+        val real = Alerter(context, output, { now })
+        val rahul = RAHUL.copy(id = 1)
+        real.ping(rahul)
+        idle()
+        assertTrue(told(real).startsWith("Sound: played, ring volume "))
+        assertNull(real.takeSaid())
+        real.ping(rahul)
+        assertEquals("Sound: none, the last one was just before", told(real))
+        now += 5_000
+        real.ping(rahul.copy(sound = PingSound.NONE))
+        assertEquals("Sound: none, none is chosen for them", told(real))
+        now += 5_000
+        playable = false
+        real.ping(rahul.chose(PingSound.FILE, "gone"))
+        idle()
+        assertTrue(told(real).startsWith("Sound: the chosen one can't be played, instead: played"))
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        now += 5_000
+        real.ping(rahul)
+        assertEquals("Sound: none, the phone is on vibrate", told(real))
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT
+        real.ping(rahul)
+        assertEquals("Sound: none, the phone is on silent", told(real))
+        assertEquals("the phone is on silent", real.quiet)
+    }
+
+    @Test fun `the debug log says it, and the export which sound is theirs`() {
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        val rig = Rig(RAHUL.chose(PingSound.CHIME)) { it.copy(debugLogging = true) }
+        val processor = rig.newProcessor(pings = Alerter(context, output, { now }))
+        rig.post(Fake.dm("Rahul", "hi"), through = processor)
+        runBlocking { processor.flush() }
+        val entry = rig.log().single()
+        assertTrue(entry.reason, ". Sound: none, the phone is on vibrate" in entry.reason)
+        val out = com.anuj.notifguard.ui.screens.testExport(listOf(entry))
+        assertTrue(out, "\"sound\": \"CHIME\"" in out && "Sound: none, the phone is on vibrate" in out)
+    }
+
+    private var now = 10_000L
     private val files = SoundFiles(context)
     private fun exists(name: String) = File(files.uri(name).path!!).exists()
     private fun keep(size: Int = 10) = files.keep(ByteArrayInputStream(ByteArray(size)))

@@ -315,6 +315,7 @@ class GuardProcessor(
         val parts = listOf(decision) + decision.asides
         parts.forEach(::store)
         announce(decision)
+        val sounded = pings.takeSaid().takeIf { decision.alert != AlertKind.NONE }
         decision.asides.forEach(::announce)
         val onLock = when (noted) {
             true -> ". The lock screen says so"
@@ -348,12 +349,13 @@ class GuardProcessor(
             isLocked() -> ". No banner: the phone was locked$onLock"
             else -> ". No banner of its own: another was up"
         }
-        if (!hiding && frame == null) return log(unseen)
+        if (!hiding && frame == null && (sounded == null || !logs)) return log(unseen)
         main.launch {
+            val heard = sounded?.takeIf { logs }?.let { ". " + (withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() } ?: "Sound: it didn't start in time") }.orEmpty()
             val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
             val gone = if (hiding) hidden(raw, shade) else ""
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
-            log(shown + unseen + gone + played + if (frame == null) "" else banners.motion())
+            log(heard + shown + unseen + gone + played + if (frame == null) "" else banners.motion())
         }
     }
 

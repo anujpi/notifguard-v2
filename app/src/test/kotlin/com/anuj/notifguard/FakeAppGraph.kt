@@ -159,11 +159,13 @@ class FakeGraph : AppGraph {
             return takes
         }
     }
+    var quietWhy: String? = null
     override val pings = object : PingPlayer {
         override fun ping(contact: Contact) {
             pinged += contact
         }
         override fun pingDefault() {}
+        override val quiet get() = quietWhy
     }
 }
 

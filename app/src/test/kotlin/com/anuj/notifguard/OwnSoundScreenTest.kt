@@ -58,6 +58,16 @@ class OwnSoundScreenTest {
         assertEquals(PingSound.MARIMBA, saved(Demo.PRIVATE_NAME).sound)
     }
 
+    @Test fun `it says why a sound can't be heard now`() {
+        graph.quietWhy = "the phone is on vibrate"
+        compose.launch(graph)
+        openRahul()
+        compose.tap("Chime", scroll = true)
+        compose.onNodeWithText("You won't hear it now: the phone is on vibrate.").assertExists()
+        compose.tap("Silent", scroll = true)
+        compose.onNodeWithText("You won't hear it now", substring = true).assertDoesNotExist()
+    }
+
     @Test fun `a picked person made private starts silent`() {
         compose.launch(graph, FakeVault(succeeds = true))
         openRahul()

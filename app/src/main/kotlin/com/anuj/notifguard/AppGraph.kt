@@ -1,5 +1,6 @@
 package com.anuj.notifguard
 
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import android.graphics.Bitmap
@@ -116,6 +117,12 @@ interface PingPlayer {
 
     /** What they will sound and feel like, at once: he is choosing it. */
     fun preview(contact: Contact) = ping(contact)
+
+    /** Why no sound can be heard right now, or null when one can. */
+    val quiet: String? get() = null
+
+    /** What came of the last ping, once, for the debug log. It names nobody. */
+    fun takeSaid(): Deferred<String>? = null
 
     /** Rings as an alarm for a while, where the phone would otherwise have stayed quiet. [key] is what asked for it. */
     fun ringThrough(key: String) {}

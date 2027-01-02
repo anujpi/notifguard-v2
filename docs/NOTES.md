@@ -195,7 +195,7 @@ and nothing makes a sound.
 
 | Goal | How | Where |
 |---|---|---|
-| Only my people ping | Ask Android to mute all notification sounds (`HINT_HOST_DISABLE_NOTIFICATION_EFFECTS`), then play our own for picked people. If our service dies, Android brings the normal sounds back | `GuardListenerService.silence`, `Alerter` |
+| Only my people ping | Ask Android to mute all notification sounds (`HINT_HOST_DISABLE_NOTIFICATION_EFFECTS`), then play our own for picked people. That mute takes the whole notification kind, whoever plays it, so ours are a ring sound (`pingAudio`) and a request-to-talk vibration. If our service dies, Android brings the normal sounds back | `GuardListenerService.silence`, `Alerter` |
 | One person, many apps | A `Contact` has many `Handle`s: app + type + value. You link them by tapping a recent sender | `Model.kt`, `DefaultIdentityMatcher`, `LinkSheet` |
 | Groups by their real name | Our own banner shows group, sender and text. Android doesn't let us edit WhatsApp's row in the shade | `Banner.Group`, `CapsuleBanner` |
 | Hide one person | Cancel at once, keep the text in the encrypted vault, open it with fingerprint or PIN. Screens and overlays with her on them can't be screenshotted (`FLAG_SECURE`) | `DefaultGuardEngine`, `VaultLock`, `PrivateMentions` |
