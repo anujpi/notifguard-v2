@@ -28,6 +28,7 @@ import com.anuj.notifguard.overlay.Banner
 import com.anuj.notifguard.overlay.BannerPresenter
 import com.anuj.notifguard.ui.VaultLock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
@@ -73,6 +74,7 @@ class FakeAccess : SystemAccess {
     var current = AccessStatus(notificationAccess = true, listenerConnected = true, overlay = true, unrestrictedBattery = true)
     var samsung = true
     override fun status() = current
+    override val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     override fun notificationAccessIntent() = Intent("fake.access")
     override fun appInfoIntent() = Intent("fake.appinfo")
     override fun overlayIntent() = Intent("fake.overlay")

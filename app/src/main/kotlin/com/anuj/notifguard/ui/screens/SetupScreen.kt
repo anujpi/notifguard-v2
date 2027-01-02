@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anuj.notifguard.TURN_AGAIN
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.Aura
@@ -301,7 +302,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         add(
             StepSpec("Notification access", listening) { next ->
                 if (status.notificationAccess) {
-                    Note("Allowed, but Android isn't delivering yet. Switch it off and on again.")
+                    Note(if (status.connecting) "Connecting…" else "Android cut it off. $TURN_AGAIN")
                 } else {
                     Note("Lets NotifGuard see who is writing. Nothing leaves your phone.")
                     if (restricted && tried) {

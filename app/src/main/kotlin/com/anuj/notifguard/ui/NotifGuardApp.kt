@@ -259,7 +259,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             composable(Routes.HOME) {
                 CompositionLocalProvider(LocalBoard provides home) {
                     // The board floods from the camera over the whole screen; only what stands on it keeps off the sides.
-                    Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar()) {
+                    Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar(fade = false)) {
                         CompositionLocalProvider(LocalCamera provides pageCamera()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
                     }
                 }
@@ -401,7 +401,7 @@ private val TabBarHeight = 60.dp
 
 /** A tab's page stops at the bar: scrolled to the end, nothing of it is under the bar or behind a tab's touch area. */
 @Composable
-private fun Modifier.aboveTabBar(): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).fadeIntoBoard()
+private fun Modifier.aboveTabBar(fade: Boolean = true): Modifier = navigationBarsPadding().padding(bottom = TabBarHeight).then(if (fade) Modifier.fadeIntoBoard() else Modifier)
 
 /** Air under the last row of a tab's page. The bar and the navigation inset are already taken care of. */
 val TabBarSpace = 24.dp

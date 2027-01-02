@@ -9,6 +9,7 @@ import android.os.Looper
 import android.service.quicksettings.Tile
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.MainActivity
+import com.anuj.notifguard.TURN_AGAIN
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,6 +60,15 @@ class WatchdogPhoneTest {
         assertEquals(PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, app.packageManager.getComponentEnabledSetting(listener))
         app.watchdog.connected()
         assertTrue(warnings().isEmpty())
+    }
+
+    @Test
+    fun `the notice says what Home says to do`() {
+        setUp(granted = true)
+        app.watchdog.check()
+        pass()
+        val text = shadowOf(manager).allNotifications.single().extras.getString("android.text")
+        assertEquals("Everyone's notifications ring again. $TURN_AGAIN", text)
     }
 
     @Test

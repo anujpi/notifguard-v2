@@ -2,6 +2,7 @@ package com.anuj.notifguard.service
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -151,5 +152,38 @@ class WatchdogTest {
         advanceUntilIdle()
         assertFalse(watchdog.busy)
         assertEquals(1, phone.toggles)
+    }
+
+    @Test
+    fun `it is working while it checks, and not once it has given up until it connects`() = runTest {
+        val working = MutableStateFlow(false)
+        val watchdog = Watchdog(phone, { currentTime }, kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler)), working)
+        watchdog.check()
+        assertTrue(working.value)
+        advanceUntilIdle()
+        assertFalse(working.value)
+        assertEquals(Stopped.DEAD, phone.warning)
+        watchdog.check()
+        assertTrue("the tile still waits for it", watchdog.busy)
+        assertFalse("Home keeps saying it stopped", working.value)
+        advanceUntilIdle()
+        assertFalse(working.value)
+        phone.bound = true
+        watchdog.connected()
+        phone.bound = false
+        watchdog.check()
+        assertTrue("dropped again, it is worth waiting for", working.value)
+        advanceUntilIdle()
+        assertFalse(working.value)
+    }
+
+    @Test
+    fun `a check that ends with the listener back leaves nothing working`() = runTest {
+        phone.answersRebind = true
+        val working = MutableStateFlow(false)
+        Watchdog(phone, { currentTime }, kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler)), working).check()
+        advanceUntilIdle()
+        assertFalse(working.value)
+        assertNull(phone.warning)
     }
 }

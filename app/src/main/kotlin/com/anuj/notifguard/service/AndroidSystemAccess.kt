@@ -15,21 +15,30 @@ import com.anuj.notifguard.AccessStatus
 import com.anuj.notifguard.InstalledApp
 import com.anuj.notifguard.SystemAccess
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 
 class AndroidSystemAccess(private val context: Context) : SystemAccess {
     private val self get() = Uri.fromParts("package", context.packageName, null)
 
-    override fun status() = AccessStatus(
-        notificationAccess = context.getSystemService(NotificationManager::class.java)
-            .isNotificationListenerAccessGranted(ComponentName(context, GuardListenerService::class.java)),
-        listenerConnected = GuardListenerService.connected,
-        overlay = Settings.canDrawOverlays(context),
-        unrestrictedBattery = context.getSystemService(PowerManager::class.java)
-            .isIgnoringBatteryOptimizations(context.packageName),
-        contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
-        notifications = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
-        onTime = PingAgain.onTime(context),
-    )
+    override val changes: Flow<Unit> = combine(GuardState.connected, GuardState.working) { _, _ -> }
+
+    override fun status(): AccessStatus {
+        val granted = context.getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(context, GuardListenerService::class.java))
+        val connected = GuardListenerService.connected
+        return AccessStatus(
+            notificationAccess = granted,
+            listenerConnected = connected,
+            connecting = granted && !connected && GuardState.working.value,
+            overlay = Settings.canDrawOverlays(context),
+            unrestrictedBattery = context.getSystemService(PowerManager::class.java)
+                .isIgnoringBatteryOptimizations(context.packageName),
+            contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED,
+            notifications = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+            onTime = PingAgain.onTime(context),
+        )
+    }
 
     override fun notificationAccessIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 

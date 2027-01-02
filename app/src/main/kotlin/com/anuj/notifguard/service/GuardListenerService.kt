@@ -57,7 +57,7 @@ class GuardListenerService : NotificationListenerService() {
     private var watchingScreen = false
 
     override fun onListenerConnected() {
-        connected = true
+        GuardState.connected.value = true
         (application as GuardApp).watchdog.connected()
         watchScreen()
         scope?.cancel()
@@ -109,7 +109,7 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     private fun stop() {
-        connected = false
+        GuardState.connected.value = false
         scope?.cancel()
         scope = null
         if (watchingScreen) {
@@ -163,8 +163,6 @@ class GuardListenerService : NotificationListenerService() {
     }
 
     companion object {
-        @Volatile
-        var connected = false
-            private set
+        val connected: Boolean get() = GuardState.connected.value
     }
 }

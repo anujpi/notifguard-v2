@@ -143,40 +143,51 @@ other backing: nothing may tint or dim the app behind.
 
 ## 5. Screens
 
-**Home.** One column: the sentence, the lever, people with their latest message, then Private, Add someone and the
-Quiet box line, which are a size down because they aren't people.
+**Home.** Two halves: the camera sends the people he picked to the right, and everybody else down the left into a steel
+box. One column scrolls (the sentence, the lever, people with their latest message, then Private and Add someone, which
+are a size down because they aren't people), and under it the Quiet box stands on the tab bar.
 
 ```
  9:04         (o)_________            one cord per person leaves the camera,
-                 \\\_______ \\         over the words, into a bundle at the right
- 3 chats can              \|||
- reach you                 |||        sentence: two lines, same place in every state
- [   ##] Guard on          |||
- Rahul      8:59 pm  o=#==-'||        name row: opens the editor. Each cord turns off at its row
- bro are you coming to the  ||        message: full width up to the bundle, opens the chat
- library or should I keep   ||
- College Gang 8:44 pm o=#==-'|
- Private             (shutter)        opens the vault
- Add someone             +
- 5 messages in the Quiet box >
+   __________/    \\\_______ \\        over the words, into a bundle at the right.
+  /                       \|||        One dark cord goes down the left margin
+ | 3 chats can             |||
+ | reach you               |||        sentence: two lines, same place in every state
+ | [   ##] Guard on        |||
+ | Rahul      8:59 pm   o=#==-'|       name row: opens the editor. Each cord turns off at its row
+ | bro are you coming to the  |        message: full width up to the bundle, opens the chat
+ | library or should I keep   |
+ | Private           (shutter)         opens the vault
+ | Add someone           +
+_|___________________________
+|  Quiet box             [ 5 ]  |      steel, 52 dp, stands on the bar
 ```
 - The bundle is at most 24 dp wide and 8 dp from the edge. The first person's cord takes the lowest road and the inside of
   the bundle, so cords never cross. They scroll with the page and dissolve under the status bar with it.
 - Nothing above the people ever moves: one top padding in every state and two lines kept for the sentence, so the lever is always under the same
   thumb. A test holds it.
 - First name by 280 dp on a 384 dp wide phone. People are ordered by latest message, then by when they were added.
-- Unread: semibold in ink, up to three lines, time strong. Read: `sub`, two lines. No dots.
+- Unread: regular in ink, up to two lines, time strong. Read: `sub`, one line. Only name and time are bold, no dots. 4 from
+  name to message and 24 to the next name, so five people are whole on a 411 by 891 dp phone.
 - Someone switched off: plug hanging beside the socket, and "Switched off" where the message goes.
-- Private, Add someone and the Quiet box line end on the 24 dp edge, because no cord runs beside them.
+- Private and Add someone end on the 24 dp edge, because no cord runs beside them.
+- The Quiet box front (`QuietFront`) is 8 dp from both sides: a steel body with a `Paint` lip, its name, and the number on a
+  `Rubber` plate ("999+" above 999; no plate when empty or still loading). It never says what was left out of the number. The
+  plate jumps once when the number grows while Home is open; nothing else on it moves. On yellow it has an edge in `line`.
+  Its cord is 5 dp, the strangers' dark rubber edged in `line`, its centre 14 dp from the left; the bend moves with the
+  scroll and the straight run always reaches the box. The page fades into the board above the box, but not over the cord.
+- A phone on its side (under 560 dp high): the front is the last thing in the scroll, and there is no left cord.
 - No message yet: "No messages yet". Then the whole row opens the editor.
 - Sentence: "3 chats can reach you", "1 chat can reach you", "Nobody can reach you", "Everyone can reach you".
-- Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the sentence.
+- Guard off: yellow, and four dark strangers come out behind his own cords, off the right edge between 37 and 76 dp, above the
+  sentence. Nothing goes into the box then: the left cord draws back into the camera. The box stays, with its number.
 - Not guarding though the switch is on (`!access.guards`): the same, and in place of the lever "The guard can't work"
   (access was never given) or "The guard stopped" (Android cut it off), the reason, and Fix. Nothing on the screen may claim
-  the guard is on.
+  the guard is on. While the listener may still be binding (`connecting`) Home says nothing, and turns green by itself
+  when it comes. Once the watchdog has given up it stays yellow until the listener connects.
 - Banners blocked only: green, with an `Alert` above the people.
 - No people: one spare white cord from the camera, its plug hanging beside an empty socket, next to
-  "Pick who can reach you" and "Add someone". Private and the Quiet box line stay.
+  "Pick who can reach you" and "Add someone". The Quiet box stays.
 
 **Inbox.** For reading, so the first message starts by 230 dp. The title is headlineLarge at 56 dp with "Quiet box 5" at its right as words, filters under it, no rule.
 Text starts at 76 dp beside `lanePage`. Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp; the other lanes stop short of it. Whoever wrote
