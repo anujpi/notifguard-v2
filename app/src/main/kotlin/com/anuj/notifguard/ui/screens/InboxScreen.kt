@@ -45,26 +45,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import com.anuj.notifguard.ui.components.BarFade
 import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.fitsBeside
+import com.anuj.notifguard.ui.components.fadeSides
 import com.anuj.notifguard.ui.theme.AnekTight
 import com.anuj.notifguard.ui.theme.PlateShape
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,8 +116,16 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     val usual = remember(all) { usualApps(all) }
     // One person needs no filter.
     val chosen = people.takeIf { it.size > 1 }?.firstOrNull { it.id == filter }
-    val visible = all.filter { chosen == null || it.contactId == chosen.id }
-    val days = visible.groupBy { dayOf(it.time) }
+    val visible = remember(all, chosen) { all.filter { chosen == null || it.contactId == chosen.id } }
+    // New first, then the days with everything else. Nothing is there twice.
+    val new = remember(visible, fresh) { newBlocks(visible.filter { !it.read || it.id in fresh }) }
+    val days = remember(visible, fresh) {
+        visible.filterNot { !it.read || it.id in fresh }.groupBy { dayOf(it.time) }.mapValues { dayBlocks(it.value) }
+    }
+    // Blocks he has unfolded, kept while he is on the page.
+    var unfolded by remember { mutableStateOf(emptySet<Long>()) }
+    val newRows = remember(new, unfolded) { new.flatMap { said(it, it.id in unfolded) } }
+    val dayRows = remember(days, unfolded) { days.mapValues { (_, blocks) -> blocks.flatMap { said(it, it.id in unfolded) } } }
     // Reading doesn't change a time, so the order only moves when a message arrives.
     val newest = people.sortedByDescending { c -> all.firstOrNull { it.contactId == c.id }?.time ?: 0L }
     // Not before the messages are in, or the lanes would be seen swapping places.
@@ -187,18 +189,27 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
                     else Empty("Nothing from them yet", "Their next message will show up here.")
                 }
             }
-            days.forEach { (day, messages) ->
-                item(key = "day-$day") {
-                    Heading(dayLabel(day), Modifier.padding(start = edge, end = Side, top = 12.dp))
+            fun messages(rows: List<Said>) = items(rows, key = { it.message.id }) { row ->
+                val m = row.message
+                val contact = contacts.firstOrNull { it.id == m.contactId }
+                InboxRow(lanes, row, contact, unread = !m.read || m.id in fresh,
+                    app = m.packageName.takeIf { row.last && it != usual[m.contactId] },
+                    onEarlier = { unfolded = unfolded + row.block.id },
+                    onAnswer = if (row.last && !m.mine && m.id in last && m.chat in answerable) { { answer(m) } } else null) {
+                    graph.chats.open(m.notificationKey, m.packageName)
+                    scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
                 }
-                items(messages, key = { it.id }) { m ->
-                    val contact = contacts.firstOrNull { it.id == m.contactId }
-                    InboxRow(lanes, m, contact, unread = !m.read || m.id in fresh, app = m.packageName.takeIf { it != usual[m.contactId] },
-                        onAnswer = if (!m.mine && m.id in last && m.chat in answerable) { { answer(m) } } else null) {
-                        graph.chats.open(m.notificationKey, m.packageName)
-                        scope.launch { graph.repository.markRead(MessageBox.INBOX, m.contactId) }
-                    }
-                }
+            }
+            fun heading(key: String, text: String) = item(key = key) {
+                Heading(text, Modifier.padding(start = edge, end = Side, top = 12.dp))
+            }
+            if (newRows.isNotEmpty()) {
+                heading("new", "New")
+                messages(newRows)
+            }
+            dayRows.forEach { (day, rows) ->
+                heading("day-$day", dayLabel(day))
+                messages(rows)
             }
         }
     }
@@ -272,63 +283,122 @@ private fun QuietLink(count: Int, modifier: Modifier = Modifier, onClick: () -> 
     }
 }
 
-/** Fades a row out at whichever end has more to scroll to. */
-private fun Modifier.fadeSides(start: () -> Boolean, end: () -> Boolean): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
-        val fade = BarFade.toPx()
-        val from = Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade)
-        val to = Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width)
-        onDrawWithContent {
-            drawContent()
-            if (start()) drawRect(from, size = Size(fade, size.height), blendMode = BlendMode.DstIn)
-            if (end()) drawRect(to, Offset(size.width - fade, 0f), Size(fade, size.height), blendMode = BlendMode.DstIn)
-        }
-    }
+/** Messages of one chat shown under one name, oldest first. */
+internal class Block(val messages: List<StoredMessage>) {
+    val id = messages.first().id
+}
 
+private fun StoredMessage.sameChat() = Triple(contactId, packageName, groupName)
+
+/** What is new, a block to a chat, the chat last heard from on top. [messages] are newest first. */
+internal fun newBlocks(messages: List<StoredMessage>): List<Block> = messages.groupBy { it.sameChat() }.values.map { Block(it.asReversed()) }
+
+/** One day's messages, newest first: neighbours from the same chat make a block. */
+internal fun dayBlocks(messages: List<StoredMessage>): List<Block> {
+    val runs = mutableListOf<MutableList<StoredMessage>>()
+    messages.forEach { m ->
+        val run = runs.lastOrNull()
+        if (run != null && run.last().sameChat() == m.sameChat()) run += m else runs += mutableListOf(m)
+    }
+    return runs.map { Block(it.asReversed()) }
+}
+
+private const val MOST_SHOWN = 6
+private const val KEPT_SHOWN = 5
+
+/** A time is said again only after this long. */
+private const val NEW_TIME = 10 * 60_000L
+
+/** One message as its lazy item needs it. [earlier] is how many of its block are folded away above it. */
+internal class Said(val message: StoredMessage, val block: Block, val first: Boolean, val last: Boolean, val time: Boolean, val earlier: Int)
+
+internal fun said(block: Block, open: Boolean): List<Said> {
+    val earlier = if (open || block.messages.size <= MOST_SHOWN) 0 else block.messages.size - KEPT_SHOWN
+    val shown = block.messages.drop(earlier)
+    var told = 0L
+    return shown.mapIndexed { i, m ->
+        val time = i == 0 || m.time - told >= NEW_TIME
+        if (time) told = m.time
+        Said(m, block, i == 0, i == shown.lastIndex, time, if (i == 0) earlier else 0)
+    }
+}
+
+/**
+ * One message beside the lanes. The first of a block says who; the rest are its words, and a time where some have
+ * passed. The app and Reply close the block.
+ */
 @Composable
-private fun InboxRow(lanes: Lanes, m: StoredMessage, contact: Contact?, unread: Boolean, app: String?, onAnswer: (() -> Unit)?, onOpen: () -> Unit) {
+private fun InboxRow(
+    lanes: Lanes,
+    said: Said,
+    contact: Contact?,
+    unread: Boolean,
+    app: String?,
+    onEarlier: () -> Unit,
+    onAnswer: (() -> Unit)?,
+    onOpen: () -> Unit,
+) {
+    val m = said.message
     val board = LocalBoard.current
     val type = MaterialTheme.typography
     val density = LocalDensity.current
-    // 28 between one row's last line and the next name: 8 above and 20 below.
-    val top = 8.dp
+    // 28 between one block's last line and the next name: 8 above and 20 below. 12 between its messages.
+    val top = if (said.first) 8.dp else 0.dp
     val stopAt = top + with(density) { type.titleLarge.lineHeight.toDp() } / 2
     val title = if (contact?.kind == ContactKind.GROUP) contact.name else m.groupName ?: contact?.name ?: m.senderName
     // The plug already carries their symbol.
     val name = contact?.symbol?.let { title.replace(it, "").trim() }?.ifEmpty { title } ?: title
     LaneRow(
         lanes,
-        stop = if (lanes.cords.isEmpty()) null else lanes.of(m.contactId),
+        stop = if (!said.first || lanes.cords.isEmpty()) null else lanes.of(m.contactId),
         stopAt = stopAt,
-        face = {
+        face = if (!said.first) null else ({
             if (contact != null) Face(contact, 32.dp)
             else Face(WhiteCord, mark(m.senderName), 32.dp)
-        },
+        }),
     ) {
         Column {
             BoxWithConstraints(
                 Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen)
-                    .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                    .padding(end = Side, top = top, bottom = if (onAnswer == null) 20.dp else 0.dp),
+                    .semantics(mergeDescendants = true) {
+                        if (unread) stateDescription = "Unread"
+                        // Its name stands only on the first of the block.
+                        if (!said.first) contentDescription = "$name, ${m.line}"
+                    }
+                    .padding(end = Side, top = top, bottom = if (!said.last) 12.dp else if (onAnswer == null) 20.dp else 0.dp),
             ) {
                 val large = density.fontScale > 1.15f
                 val time = clock(m.time)
-                val under = large || !fitsBeside(name, time, type.titleLarge, constraints.maxWidth)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (under) {
-                        NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
-                    } else Row {
-                        NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
-                        Time(time, Modifier.alignByBaseline(), strong = unread)
-                    }
+                val under = large || (said.first && !fitsBeside(name, time, type.titleLarge, constraints.maxWidth))
+                val words: @Composable (Modifier) -> Unit = {
                     Text(
                         m.line,
-                        style = if (unread) type.bodyLarge.copy(fontWeight = FontWeight.SemiBold) else type.bodyLarge,
+                        it,
+                        style = type.bodyLarge,
                         color = if (unread) board.ink else board.sub,
                         maxLines = 4,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (under) Time(time, strong = unread)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (said.first) {
+                        if (under) NameText(name, Modifier.fillMaxWidth(), style = type.titleLarge)
+                        else Row {
+                            NameText(name, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
+                            Time(time, Modifier.alignByBaseline(), strong = unread)
+                        }
+                    }
+                    if (said.earlier > 0) PlateButton(
+                        "${said.earlier} earlier",
+                        Modifier.offset(x = -TextReach).semantics { contentDescription = "Show ${said.earlier} earlier from $name" },
+                        ButtonTone.TEXT,
+                        onClick = onEarlier,
+                    )
+                    if (!said.first && said.time && !under) Row {
+                        words(Modifier.weight(1f).padding(end = 12.dp).alignByBaseline())
+                        Time(time, Modifier.alignByBaseline(), strong = unread)
+                    } else words(Modifier)
+                    if (under && said.time) Time(time, strong = unread)
                     if (app != null) Time(appLabel(app))
                 }
             }

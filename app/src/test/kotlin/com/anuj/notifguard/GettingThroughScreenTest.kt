@@ -24,6 +24,7 @@ class GettingThroughScreenTest {
         compose.launch(graph)
         compose.tapLabel("Settings tab")
         assertFalse(settings().urgentThrough || settings().codesThrough)
+        compose.tap("What else gets through", scroll = true)
         compose.tap("Someone keeps trying", scroll = true)
         compose.tap("One-time codes", scroll = true)
         assertEquals(true, settings().urgentThrough && settings().codesThrough)

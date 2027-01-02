@@ -192,14 +192,22 @@ _|___________________________
   "Pick who can reach you" and "Add someone". The Quiet box stays.
 
 **Inbox.** For reading, so the first message starts by 230 dp. The title is headlineLarge at 56 dp with "Quiet box 5" at its right as words, filters under it, no rule.
-Text starts at 76 dp beside `lanePage`. Each message is a `LaneRow` with the sender's `Face` on their own lane, 32 dp; the other lanes stop short of it. Whoever wrote
-last has the lane nearest the words. Up to three people have a lane each; from four, two do and everyone else shares one grey lane, where the
-face still has its own colour. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. Every day has a
-heading, "Today" too. Long messages: up to 4 lines. The app is named only when it isn't the one that person usually writes from. The title stands in the same place with nobody picked and with nothing to read.
+Text starts at 76 dp beside `lanePage`. Filters are there only with two people or more, fade at both ends, and filtering leaves only that person's lane. The title stands
+in the same place with nobody picked and with nothing to read.
+What is unread now, or was when he came, is first, under "New"; under it the days with everything else, "Today" too. Nothing is there twice, and a day left empty has no
+heading. Opening reads everything, and what was new stays under New until he leaves.
+Messages come in blocks: in New one to a chat, the chat last heard from on top; under a day, neighbours from the same chat. Inside a block the oldest is first. The first
+row is a `LaneRow` with the sender's `Face` on their own lane, 32 dp, the name and its time; the other lanes stop short of the face. Whoever wrote last has the lane nearest the
+words. Up to three people have a lane each; from four, two do and everyone else shares one grey lane, where the face still has its own colour. 4 from the name to the words,
+12 between messages, 28 to the next block. A later message has a time only when 10 minutes have passed since the last one shown, at the right of its first line (under the
+words above text scale 1.15). Of more than 6, the last 5 show, with "12 earlier" between the name and them, which opens the rest in place. Words are regular, up to 4
+lines, ink when new and `sub` when not; only the name and a new time are strong. The app is named once, after the block, and only when it isn't the one that person usually
+writes from. A message after the first is read out with the name.
 
 **Search.** One search over the Inbox and the Quiet box, never the vault, opened from the glyph beside the Inbox's title (where the three
-don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, no faces. Every
-word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings: title and
+don't fit on a line, "Quiet box" goes under the title). `TopBar(back)`, "Search", a `Field` with the keyboard up; no cords, since nothing connects here. Every
+word typed has to start a word of the message, who sent it, the group, the person or the app. Newest first under day headings. Each find has a 32 dp `Face` level
+with its title, the person's colour and symbol, or a white one with their letter for anybody else; beside it title and
 time, up to three lines in `sub` with the found words semibold in ink, then the app, and "Quiet box" if it is there. A late find
 brings its part of the message into view. Searching marks nothing read.
 
@@ -242,12 +250,14 @@ right, and the newest line under it. A tap lifts a card out, wider than the box'
 foot, underlined words move that app to the shade from then on; what is held stays. Emptying the box is one tap, and can be undone
 for a few seconds.
 
-**Words that get through.** Reached from Settings, under App by app. The title, what it does in two lines, a `ListEditor`: a field and an
-Add plate, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
+**Words that get through.** Reached from "What else gets through", whose row on Settings says what is on ("4 words, repeats, codes, reminders", or "Nothing").
+That page is everything that still sounds from people he didn't pick: the way to the words with their count, Someone keeps trying, One-time codes, Alarms and
+reminders. The words page has the title, what it does in two lines, a `ListEditor`: a field and an
+Add plate, which waits for something typed, then a row per word with a cross at the edge. No words yet says which to try. At 20 the field gives way to a line saying so.
 
 **Quick replies.** While a reply field is empty, a row of flat `Chip`s above it scrolls sideways: his own answers, the same whoever it is
-for. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
-where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Replies and is laid out like the words page: at most 8, 80 characters each.
+for, faded at a side that has more. A tap only fills the field, with the cursor at the end; Send sends. The row folds away once there are words, and the field and Send stay
+where they were. The vault on a phone lying on its side has no room for the row. Its page is reached from Settings under Banners and is laid out like the words page: at most 8, 80 characters each.
 
 **Settings.** Led by one picture that is also the control. Under "Everyone else" a dark disc with two more behind it (everyone not picked,
 no faces of their own) has one `StrangerCord`, edged in `line` so it holds on green. Under it two flat plates, each with a socket and a small
@@ -255,7 +265,8 @@ drawing: a phone's shade with two quiet rows, and a steel box of messages. The c
 lifts the plug out and into its socket in 250 ms (at once with reduced motion). Title, one line and a tick say the same without the
 picture; each whole plate is one radio button. Above text scale 1.15, or under 300 dp of width, the plates stack and the cord runs
 down a lane at their left into the side of the socket. It never crosses words.
-The rest is plain: `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
+The rest is plain, in this order: Everyone else (the switchboard, App by app, What else gets through), Banners (Show banners, No double banners, Quick replies),
+Private messages, This app; two screens in all at 411 x 891. `PickOne` for each pick-one, `ToggleRow` for each on/off, `LinkRow` to go somewhere, titles in titleLarge. All
 controls end at 24 dp.
 **App by app**: a cord from each app's icon to one of three sockets: Sound, Shade or Quiet box. An app that goes with everyone else has the thin dark cord that row has at the top; one he moved has its own, in its icon's colour. Put back where it would go anyway it follows the rest again. Chats, SMS and email come first, then the ones he moved; the rest are one row until it is opened. A chat app opens to who can reach him there and to adding someone from its recent chats. SMS and email start in the shade whatever everyone else does.
 

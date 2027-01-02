@@ -1,6 +1,13 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.ui.components.Face
+import com.anuj.notifguard.ui.mark
+import com.anuj.notifguard.ui.theme.WhiteCord
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -75,6 +82,7 @@ fun SearchScreen(graph: AppGraph, back: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var hits by remember { mutableStateOf<List<Found>?>(null) }
     val apps = LocalInstalledApps.current
+    val contacts by graph.repository.contacts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     var arriving by remember { mutableStateOf(true) }
@@ -121,7 +129,7 @@ fun SearchScreen(graph: AppGraph, back: () -> Unit) {
                 else -> shown.groupBy { dayOf(it.entry.message.time) }.forEach { (day, ofDay) ->
                     item(key = "day-$day") { Heading(dayLabel(day), Modifier.padding(start = Side, end = Side, top = 12.dp)) }
                     items(ofDay, key = { it.entry.message.id }) { hit ->
-                        FoundRow(hit) {
+                        FoundRow(hit, contacts.firstOrNull { it.id == hit.entry.message.contactId }) {
                             val m = hit.entry.message
                             graph.chats.open(m.notificationKey, m.packageName)
                             // As the page it comes from does: the Inbox reads their messages, the Quiet box reads nothing on a tap.
@@ -135,7 +143,7 @@ fun SearchScreen(graph: AppGraph, back: () -> Unit) {
 }
 
 @Composable
-private fun FoundRow(hit: Found, onOpen: () -> Unit) {
+private fun FoundRow(hit: Found, contact: Contact?, onOpen: () -> Unit) {
     val board = LocalBoard.current
     val type = MaterialTheme.typography
     val m = hit.entry.message
@@ -145,21 +153,28 @@ private fun FoundRow(hit: Found, onOpen: () -> Unit) {
             hit.marks.forEach { addStyle(SpanStyle(color = board.ink, fontWeight = FontWeight.SemiBold), it.first, it.last + 1) }
         }
     }
-    BoxWithConstraints(
+    Row(
         Modifier.fillMaxWidth().pressable(label = "Open chat", onClick = onOpen).semantics(mergeDescendants = true) {}
             .padding(start = Side, end = Side, top = 8.dp, bottom = 20.dp),
     ) {
-        val time = clock(m.time)
-        val under = LocalDensity.current.fontScale > 1.15f || !fitsBeside(hit.entry.title, time, type.titleLarge, constraints.maxWidth)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (under) NameText(hit.entry.title, Modifier.fillMaxWidth(), style = type.titleLarge)
-            else Row {
-                NameText(hit.entry.title, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
-                Time(time, Modifier.alignByBaseline())
+        // Nothing connects here, so the face stands alone, level with the name.
+        val level = with(LocalDensity.current) { type.titleLarge.lineHeight.toDp() } / 2 - 16.dp
+        Box(Modifier.offset(y = level)) {
+            if (contact != null) Face(contact, 32.dp) else Face(WhiteCord, mark(m.senderName), 32.dp)
+        }
+        BoxWithConstraints(Modifier.weight(1f).padding(start = 12.dp)) {
+            val time = clock(m.time)
+            val under = LocalDensity.current.fontScale > 1.15f || !fitsBeside(hit.entry.title, time, type.titleLarge, constraints.maxWidth)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (under) NameText(hit.entry.title, Modifier.fillMaxWidth(), style = type.titleLarge)
+                else Row {
+                    NameText(hit.entry.title, Modifier.weight(1f).padding(end = 12.dp).alignByBaseline(), style = type.titleLarge)
+                    Time(time, Modifier.alignByBaseline())
+                }
+                Text(line, style = type.bodyLarge, color = board.sub, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (under) Time(time)
+                Detail(if (m.box == MessageBox.QUIET) "${hit.entry.app}, Quiet box" else hit.entry.app)
             }
-            Text(line, style = type.bodyLarge, color = board.sub, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (under) Time(time)
-            Detail(if (m.box == MessageBox.QUIET) "${hit.entry.app}, Quiet box" else hit.entry.app)
         }
     }
 }
