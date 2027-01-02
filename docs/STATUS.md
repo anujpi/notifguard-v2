@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.4.1 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.5.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,16 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.5.0. Three new permissions, all asked for first: starting after a restart, the internet, and offering an update to install.
+- **Starts after a restart** of the phone by itself, once it has been unlocked.
+- **Catch up**: when a mode ends, Home says how many messages waited. One line a chat, questions and urgent ones first. The Quiet box offers the same when
+  5 or more are new. Nobody private is counted, named or quoted.
+- **Who to pick**: a chat he opens or answers often (4 times on 3 days within 14, an answer counting double) is suggested on Home and heads Add someone. "Not now" hides it
+  for 30 days, twice for good. Kept encrypted on the phone for 30 days, never of anybody private, and cleared with the debug log.
+- **Updates and feedback** (Settings, This app): looks for a new version on GitHub, when asked and once a day when the app is opened, which can be
+  switched off. The download is checked for this app's name, a higher version and the same signing key before Android is asked to install it. Nothing else uses the internet.
+  Feedback opens the browser; the form's address is `FORM` in `FeedbackScreen.kt`, and its button shows once that is filled in.
 
 1.4.0, a round on everything at once: bugs, never losing a message, speed, new features and setup. No new permission.
 
@@ -155,7 +165,7 @@ after a long press on Home, so that scrolling still works there; the same is off
 
 ## How it was tested
 
-- 1067 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
+- 1150 automated tests, all passing. `PhoneSamplesTest` replays what the phone's debug log showed, with made-up names,
   then 1,500 random events in any order. They cover realistic WhatsApp, Instagram, Telegram and phone
   notifications from arrival to result: hidden, silenced, labelled, stored.
 - `EndToEndTest` runs the app's real wiring, with only the encryption key replaced.
@@ -214,8 +224,21 @@ In order of importance. If one fails, export that entry from the debug log; it b
 23. **One-time codes** on, then an OTP by SMS. On Android 15 and later its words are held back from NotifGuard; it should ping all the same.
 24. **Pings are heard** (1.4.1): guard on, ringer on, somebody picked writes. Their sound and vibration, as loud as the ringtone. The entry in the debug log has a line that starts with "Sound:".
 
+25. **Restart** the phone, unlock it, don't open NotifGuard: within a minute strangers are silent.
+26. **Catch up**: start a mode for a few minutes, have two people write, wait for its end, open Home.
+27. **Who to pick**: open one person's messages from the shade on three days. Home then asks. Answering from the shade should count too; that depends on the chat app.
+28. **Updates**: after publishing a release, "Check for a new version" finds it, and installing it keeps people and messages.
+
+## Releasing
+
+- On GitHub, a release (not a draft or pre-release) with a tag such as `v1.6.0` and the APK attached. Raise `versionCode` and `versionName` first.
+- The same signing key each time, or the app turns the file down. A key of his own has to come before others install it: changing it later means uninstalling.
+- The forms in `.github/ISSUE_TEMPLATE` show once they are on `main`.
+
 ## Known limits
 
+- Updating was tried against made-up answers only: there was no release yet.
+- After modes that overlap and end at different times, the catch-up covers the last one's hours.
 - A banner can't come before the chat app posts its notification. If "Sent to posted" is the long part, that is the
   network or the chat app being held back to save battery: set WhatsApp and Instagram to Unrestricted battery.
 - The first banner after the app starts is rehearsed out of sight, and Android compiles the app's own code while the

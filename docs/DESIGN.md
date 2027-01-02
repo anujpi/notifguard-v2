@@ -297,6 +297,13 @@ controls end at 24 dp.
 **Modes.** Reached from underlined words beside the Settings title. Lecture, Exam and Sleep in one `Segmented`; for the chosen one: lengths as chips that start it at once, who of the picked people gets through as ticks,
 then the weekly times. Nobody private is listed or hinted at. While one is on, Home says "Lecture until 11:30 am" with End, and the sentence counts only who gets through.
 
+**Catching up.** One line in the words of Home, where the mode's own line was, with "Catch up" and "Dismiss". The sheet has a chat to a row, six at most, then "and 3 more chats".
+
+**Who to pick.** One sentence under the people on Home with "Plug in" and "Not now", one chat at a time. In Add someone, "You open these most" comes first, three at most.
+
+**Updates and feedback.** One page under This app. What there is to know in one line, one button for what comes next, the daily look, and what the internet is used for. A new version is a row at the
+end of Home, never a dialog. This row and Debug log on Settings are one line each, to keep it at two screens.
+
 **Pulling plugs**: every plug that means something comes out: a person's on Home and on their page (off and on), everyone else's in Settings, an app's in App by app. A tap or a screen reader action does the same. One line on Home and in Settings says so until the first pull. When somebody writes while Home is open, a light runs down their cord; the message doesn't wait for it.
 **Debug log**: time, app, what happened to it in plain words. No marks. The detail page keeps its monospace, since it shows code.
 

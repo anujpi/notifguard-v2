@@ -113,7 +113,7 @@ interface GuardDao {
 | Persistence context, dirty checking | None. Changing an object changes nothing until you call an update |
 | `@OneToMany`, lazy loading | None. Join or query yourself |
 | `save()` | `@Upsert` |
-| `ddl-auto`, Flyway | `version = 2`. When a table changes, raise it and write a `Migration` |
+| `ddl-auto`, Flyway | `version = 3`. When a table changes, raise it and write a `Migration` |
 
 Queries worth reading, because JPA would have hidden them:
 
@@ -121,8 +121,8 @@ Queries worth reading, because JPA would have hidden them:
 - `markRead` uses `(:contactId IS NULL OR contactId = :contactId)` for an optional filter.
 - `insertMessages` ignores a row whose `hash` exists. That is how the same message is stored once.
 
-**Four tables**: `contacts`, `messages`, `seen` (people who wrote lately, for tap-to-link) and
-`debug`. `messages.box` is INBOX, QUIET, VAULT, or NOTE for shared text to be reminded of. `due` and `remind` say when. Settings are one JSON string in
+**Five tables**: `contacts`, `messages`, `seen` (people who wrote lately, for tap-to-link), `habits` (how often he opens or answers a
+chat he hasn't picked) and `debug`. `messages.box` is INBOX, QUIET, VAULT, or NOTE for shared text to be reminded of. `due` and `remind` say when. Settings are one JSON string in
 `SharedPreferences`, a small key-value file.
 
 **Encryption.** Names, texts and handles are turned into JSON, encrypted with AES-256-GCM, and saved
@@ -254,6 +254,7 @@ the kind of error and our own lines only, never what a message said.
 | A rule about who pings or hides | `DefaultGuardEngine.decide`, then a test in `core` |
 | An app whose notifications are read wrong | `DefaultNotificationParser`, with an exported sample |
 | A new field on a contact | `Contact` in `Model.kt`, with a default value. It lives in the encrypted JSON, so no migration |
+| Anything over the internet | `Updates.kt`, the only file that uses it. It asks GitHub and nobody else |
 | A new column or table | `GuardDatabase.kt`: raise `version`, add a `Migration` |
 | How anything looks or is worded | Read DESIGN.md first |
 | Colours, fonts | `ui/theme/Theme.kt` |
