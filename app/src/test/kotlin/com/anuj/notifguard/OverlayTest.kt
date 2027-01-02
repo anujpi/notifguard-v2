@@ -603,12 +603,16 @@ class OverlayWindowTest {
         touch(MotionEvent.ACTION_UP, x + 120)
     }
 
+    private val canvas = android.graphics.Bitmap.createBitmap(8, 8, android.graphics.Bitmap.Config.ARGB_8888)
+
     /** In step with the clock on the wall: the banner's timers run on it, its animations on frames. */
     private fun frames(millis: Long) {
         val end = System.nanoTime() + millis * 1_000_000
         while (System.nanoTime() < end) {
             Thread.sleep(15)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            // No window is ever drawn here by itself, and one that isn't is put up again.
+            views().map { it.first }.filter { it.visibility == View.VISIBLE && it.width > 0 }.forEach { it.draw(android.graphics.Canvas(canvas)) }
         }
     }
 
@@ -663,14 +667,16 @@ class OverlayWindowTest {
     }
 
     /** A phone that refuses the animation's window, but not the one that stays. */
-    private class Refusing(base: Context) : android.content.ContextWrapper(base) {
+    private class Refusing(base: Context, private val blank: Boolean = false) : android.content.ContextWrapper(base) {
         var refused = 0
         private val real = base.getSystemService(WindowManager::class.java)
         private val windows = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(WindowManager::class.java)) { _, method, args ->
             val params = args?.getOrNull(1) as? WindowManager.LayoutParams
             if (method.name == "addView" && tall(params!!)) {
                 refused++
-                throw WindowManager.BadTokenException("refused")
+                // Taken, but never drawn: only the first time.
+                if (blank) (args[0] as View).visibility = if (refused == 1) View.GONE else View.VISIBLE
+                else throw WindowManager.BadTokenException("refused")
             }
             method.invoke(real, *args.orEmpty())
         } as WindowManager
@@ -688,6 +694,23 @@ class OverlayWindowTest {
         frames(500)
         assertEquals(1, phone.refused)
         assertEquals("Animation: the phone refused its window, BadTokenException", said(presenter))
+        assertEquals("what stays by the camera", 1, views().size)
+        assertTrue(goesWithin(9_000))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun hersIsPutUpAgainWhenItWasNeverDrawn() {
+        ShadowSettings.setCanDrawOverlays(true)
+        val phone = Refusing(context, blank = true)
+        val presenter = OverlayBannerPresenter(phone)
+        presenter.show(secret(PrivateReveal.TAP_TO_PEEK))
+        val outcome = presenter.takeAnimation()!!
+        frames(1_000)
+        assertEquals("put up once more, and only once", 2, phone.refused)
+        frames(3_000)
+        assertTrue(outcome.getCompleted(), Regex("Animation: not drawn at first and put up again, \\d{2,} pictures in \\d{4} ms").matches(outcome.getCompleted()))
         assertEquals("what stays by the camera", 1, views().size)
         assertTrue(goesWithin(9_000))
     }

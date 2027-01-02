@@ -254,7 +254,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         return Window(params, content = content).also { capsule = it }.add()
     }
 
-    private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage): Boolean {
+    /** [retry] is a showing that came to nothing, to be done over. */
+    private fun openPrivate(id: Long, banner: Banner.Private, plain: Stage, retry: Playing? = null): Boolean {
         val style = banner.contact.privateStyle
         val stage = staged(plain, banner.contact)
         settled = false
@@ -274,15 +275,15 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             width = WindowManager.LayoutParams.MATCH_PARENT
             height = stage.height.roundToInt()
         }
-        val playing = Playing()
-        animation = playing
+        val playing = retry?.over() ?: Playing().also { animation = it }
         val scene = Window(lit) {
-            PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { playing.ended(); removeLight(id) }, onFrame = playing::frame)
+            PrivateLight(style, stage, banner.contact.aura.cord, onSettled = { if (entry?.id == id) settled = true }, onDone = { playing.ended(); removeLight(id) }, onFrame = playing::frame, onDrawn = playing::drawn)
         }
         if (scene.add()) {
             light = scene
             this.playing = playing
             playing.watch(scene)
+            if (retry == null) insist(id, banner, stage, playing)
         } else {
             // Without its window the animation's last picture still shows, by the camera.
             settled = true
@@ -299,6 +300,25 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
                 key(id) { PrivateHandle(it, stage, settled, onUnfold = ::unfold, onGone = { gone(id) }, onLeaving = { leaving(id) }, hurried = othersWait) }
             }
         }.also { capsule = it }.add()
+    }
+
+    /**
+     * At times the phone takes the window and then never draws it, and nothing says so: a private message with no banner
+     * at all. What hasn't been drawn by now is put up once more.
+     */
+    private fun insist(id: Long, banner: Banner.Private, stage: Stage, first: Playing) {
+        fun lost() = entry?.id == id && playing === first && !first.visible && canDraw &&
+            context.getSystemService(PowerManager::class.java).isInteractive
+        main.postDelayed({
+            // After a stall this runs before the picture that was held up with it, so that gets its turn.
+            if (lost()) main.postDelayed({
+                if (lost()) {
+                    light?.remove()
+                    capsule?.remove()
+                    if (!openPrivate(id, queue.current?.banner as? Banner.Private ?: banner, stage, first)) gone(id)
+                }
+            }, TURN_MILLIS)
+        }, DRAWN_BY_MILLIS)
     }
 
     override fun motion(): String {
@@ -396,14 +416,27 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     }
 
     /** What became of one private animation: a banner that shows only what rests must say why. */
-    private inner class Playing {
-        val outcome = CompletableDeferred<String>()
+    private inner class Playing(val outcome: CompletableDeferred<String> = CompletableDeferred(), private val before: String = "") {
         var onStart: () -> Unit = {}
         private var pictures = 0
         private var from = 0L
         /** Whether the phone itself says that the window was visible; null where it cannot tell. */
         private var seen: Boolean? = null
         private var stopWatching: () -> Unit = {}
+        private var drawn = false
+
+        val visible get() = drawn || seen == true
+
+        /** The very first picture is empty, and proves nothing. */
+        fun drawn() {
+            if (pictures > 0) drawn = true
+        }
+
+        /** Another go, reported as one with this. */
+        fun over(): Playing {
+            stopWatching()
+            return Playing(outcome, "not drawn at first and put up again, ").also { it.onStart = onStart }
+        }
 
         fun frame() {
             if (pictures++ > 0) return
@@ -412,6 +445,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }
 
         fun watch(window: Window) {
+            main.postDelayed({ finish("still going after $pictures pictures") }, LATEST_MILLIS)
             if (Build.VERSION.SDK_INT < 35) return
             stopWatching = window.watch { shown -> seen = seen == true || shown } ?: return
             seen = false
@@ -427,7 +461,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
                 false -> ", never seen on the screen"
                 null -> ""
             }
-            if (outcome.complete("Animation: $how$said")) stopWatching()
+            val unseen = if (drawn) "" else ", never drawn"
+            if (outcome.complete("Animation: $before$how$unseen$said")) stopWatching()
         }
     }
 
@@ -512,6 +547,11 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
     private companion object {
         /** Every exit is well under this. */
         const val SEEN_MILLIS = 100
+        /** The first picture normally comes within 150 ms. */
+        const val DRAWN_BY_MILLIS = 600L
+        const val TURN_MILLIS = 100L
+        /** Under what the debug log waits. */
+        const val LATEST_MILLIS = 5_500L
         const val EXIT_LIMIT_MILLIS = 1_500L
         const val WARM_DELAY_MILLIS = 1_500L
         const val REHEARSAL_MILLIS = 700L

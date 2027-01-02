@@ -239,7 +239,7 @@ class GuardProcessor(
         fun log(outcome: String) {
             if (!logs) return
             val seen = Seen(raw, contacts, settings, replay, others, decision)
-            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + outcome, seen) }
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + whose(decision.contact) + outcome, seen) }
         }
         val unseen = when {
             !decision.showBanner || frame != null -> ""
@@ -314,6 +314,9 @@ class GuardProcessor(
     private fun Contact.knowsAccount() = handles.any { it.packageName == AppNames.INSTAGRAM && it.type == HandleType.PERSON_KEY }
 
     /** Where the time went, so a slow banner can be blamed on the right one: the chat app, Android or this app. */
+    /** Every private person is called "Private" in the log. The number tells one from another and says no more. */
+    private fun whose(contact: Contact?) = if (contact?.tier == Tier.PRIVATE) ". Private person ${contact.id}" else ""
+
     private fun timing(decision: Decision, arrived: Long, announced: Long): String {
         val posted = decision.parsed.raw.postTime
         val sent = decision.newMessages.lastOrNull()?.time?.takeIf { decision.parsed.raw.messages.isNotEmpty() && it in 1..posted }
@@ -401,7 +404,7 @@ class GuardProcessor(
             val took = clock() - from
             if (repository.settings.value.debugLogging) {
                 val contacts = repository.contacts.value
-                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason. Tap: ${opened.said}, $took ms") }
+                writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), "$reason${whose(contact)}. Tap: ${opened.said}, $took ms") }
             }
             opened
         }
