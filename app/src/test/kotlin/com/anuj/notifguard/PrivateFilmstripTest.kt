@@ -16,6 +16,8 @@ import com.anuj.notifguard.overlay.drawPrivate
 import com.anuj.notifguard.overlay.handDrawn
 import com.anuj.notifguard.overlay.sampleSymbol
 import com.anuj.notifguard.overlay.suggestedSymbols
+import androidx.compose.ui.graphics.toArgb
+import com.anuj.notifguard.ui.theme.Steel
 import com.anuj.notifguard.ui.theme.cord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -117,6 +119,56 @@ class PrivateFilmstripTest {
                 assertTrue("$style at $x, $y", kotlin.math.abs(x - w / 2) <= 48 * px && y <= stage.restHeight)
             }
         }
+    }
+
+    /** The bare end of Plug in's tail is steel, over black and over white. */
+    @Test fun plugInRestsInSteel() {
+        val px = 3f
+        val w = (96 * px).toInt()
+        val h = (104 * px).toInt()
+        val stage = Stage(w.toFloat(), px, w / 2f, 17 * px, 6 * px, 34 * px)
+        stage.prepare(PrivateStyle.AFTERGLOW)
+        for (light in listOf(false, true)) {
+            val layer = frame(PrivateStyle.AFTERGLOW, 1f, stage, w, h, px)
+            val drawn = (0 until h).filter { y -> (0 until w).any { android.graphics.Color.alpha(layer.getPixel(it, y)) > 8 } }
+            val steel = (drawn.last() - (10 * px).toInt()..drawn.last()).sumOf { y -> (0 until w).count { layer.getPixel(it, y) == Steel.toArgb() } }
+            assertTrue("no steel at the end: $steel", steel > 10)
+            val sheet = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            Canvas(sheet).apply {
+                drawColor(if (light) 0xFFFFFFFF.toInt() else 0xFF0E1114.toInt())
+                drawBitmap(layer, 0f, 0f, null)
+            }
+            save("plug-rest-${if (light) "light" else "dark"}", sheet)
+        }
+    }
+
+    /** The last ten of twenty moments, on dark and on light. */
+    @Test fun plugInEnd() {
+        val px = 1.5f
+        val w = (384 * px).toInt()
+        val h = (150 * px).toInt()
+        val stage = Stage.preview(w.toFloat())
+        stage.prepare(PrivateStyle.AFTERGLOW)
+        val sheet = Bitmap.createBitmap((w + 6) * 2, (h + 6) * 10, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet)
+        canvas.drawColor(0xFF808080.toInt())
+        for (light in 0..1) for (i in 0..9) {
+            canvas.save()
+            canvas.translate(light * (w + 6f), i * (h + 6f))
+            canvas.clipRect(0, 0, w, h)
+            canvas.drawColor(if (light == 1) 0xFFFFFFFF.toInt() else 0xFF0E1114.toInt())
+            canvas.drawBitmap(frame(PrivateStyle.AFTERGLOW, (11 + i) / 20f, stage, w, h, px), 0f, 0f, null)
+            canvas.restore()
+        }
+        save("plug-end", sheet)
+    }
+
+    private fun frame(style: PrivateStyle, progress: Float, stage: Stage, w: Int, h: Int, px: Float): Bitmap {
+        val layer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        CanvasDrawScope().draw(Density(px), LayoutDirection.Ltr, ComposeCanvas(layer.asImageBitmap()), Size(w.toFloat(), h.toFloat())) {
+            drawPrivate(style, progress, stage, Aura.ROSE.cord)
+        }
+        return layer
     }
 
     /** Every offered symbol and three typed ones, as they stay by the camera: at phone size and large. */

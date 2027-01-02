@@ -2,6 +2,7 @@ package com.anuj.notifguard
 
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.Intent
 import android.os.PowerManager
 import com.anuj.notifguard.core.DefaultGuardEngine
 import com.anuj.notifguard.data.Crypto
@@ -40,6 +41,17 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
         phonesKnown = contactPhones::known, reading = Dispatchers.Default, lockNote = AndroidLockNote(app),
         againAlarm = { PingAgain.setFor(app, it) },
+        answer = { contactId, key ->
+            // The banner is still on screen, which is what lets the app come forward from here.
+            runCatching {
+                app.startActivity(
+                    Intent(app, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(MainActivity.ANSWER_OF, contactId)
+                        .putExtra(MainActivity.ANSWER_KEY, key),
+                )
+            }
+        },
     )
 
     fun isLocked(): Boolean {

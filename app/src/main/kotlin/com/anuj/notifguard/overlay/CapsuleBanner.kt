@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -47,7 +49,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.NameText
+import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.initial
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
@@ -115,6 +119,23 @@ fun CapsuleBanner(
         scope.launch { retract() }
     }
 
+    // Always the one shown now: a banner can change in place.
+    val answer = when (banner) {
+        is Banner.Person -> banner.answer
+        is Banner.Group -> banner.answer
+        is Banner.Private -> null
+    }
+    var canAnswer by remember { mutableStateOf(false) }
+    LaunchedEffect(entry, expanded) { canAnswer = expanded && answer?.ready?.invoke() == true }
+
+    /** The app's reply sheet, or the chat if it can't be answered from there any more. */
+    fun reply() {
+        if (leaving) return
+        if (answer?.ready?.invoke() != true) return open()
+        answer.open()
+        scope.launch { retract() }
+    }
+
     val gestures = Modifier
         .bannerGestures(
             drag, scope, { leaving },
@@ -149,21 +170,31 @@ fun CapsuleBanner(
                 scope.launch { retract() }
                 true
             }
+            // A screen reader can't pull it open, so it is offered the reply as it stands.
+            if (answer != null) customActions = listOf(CustomAccessibilityAction("Reply") { reply(); true })
         }
-    BannerPlate(entry, stage, act, gestures, modifier, expanded)
+    BannerPlate(entry, stage, act, gestures, modifier, expanded, if (canAnswer) ::reply else null)
 }
 
 /** The plate and everything on it, without what makes it come and go. */
 @Composable
-internal fun BannerPlate(entry: BannerQueue.Entry, stage: Stage, act: Act, gestures: Modifier, modifier: Modifier = Modifier, expanded: Boolean = false) {
+internal fun BannerPlate(
+    entry: BannerQueue.Entry,
+    stage: Stage,
+    act: Act,
+    gestures: Modifier,
+    modifier: Modifier = Modifier,
+    expanded: Boolean = false,
+    onReply: (() -> Unit)? = null,
+) {
     val banner = entry.banner
     HungPlate(stage, banner.cord, banner is Banner.Group, act.hang, act.drag, gestures, modifier, act) {
-        BannerContent(entry, expanded, act)
+        BannerContent(entry, expanded, act, onReply)
     }
 }
 
 @Composable
-private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean, act: Act) {
+private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean, act: Act, onReply: (() -> Unit)?) {
     val banner = entry.banner
     val board = LocalBoard.current
     val contact = banner.contact
@@ -228,6 +259,8 @@ private fun BannerContent(entry: BannerQueue.Entry, expanded: Boolean, act: Act)
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // With the column's own 3 dp, 8 dp under the words.
+            if (onReply != null) PlateButton("Reply", Modifier.padding(top = 5.dp), ButtonTone.FLAT, onClick = onReply)
         }
     }
 }
