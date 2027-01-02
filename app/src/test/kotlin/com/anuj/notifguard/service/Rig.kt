@@ -138,10 +138,13 @@ class Rig(
         clock: () -> Long = System::currentTimeMillis,
         pings: PingPlayer = player,
         alarm: (Long?) -> Unit = {},
+        saveNote: SaveNote? = null,
+        trace: (Throwable) -> Unit = {},
     ) = GuardProcessor(
         DefaultGuardEngine(), source, presenter, pings, opener, { locked },
         main, io, clock = clock, againAlarm = alarm, phonesOf = phonesOf, looks = listOf(0, 0, 0),
         phonesKnown = phonesKnown, reading = reading,
+        saveNote = saveNote, retryWaits = listOf(0, 0, 0), trace = trace,
         lockNote = object : LockNote {
             override fun show(count: Int) = notesAllowed.also { if (it) onLock = count }
             override fun clear() { onLock = null }

@@ -17,11 +17,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Finds the phone numbers behind a contact link. WhatsApp names its chats "...@lid", which holds no number,
  * and says who wrote only as content://com.android.contacts/contacts/lookup/...
  */
-class ContactPhones(private val context: Context) : (String) -> List<String> {
+class ContactPhones(
+    private val context: Context,
+    /** No more than one look at all the links in this long. */
+    private val gapMillis: Long = 60_000,
+) : (String) -> List<String> {
     private val known = ConcurrentHashMap<String, List<String>>()
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "contact-phones").apply { isDaemon = true } }
-    private val refresher = Executors.newSingleThreadExecutor { Thread(it, "contact-refresh").apply { isDaemon = true } }
+    private val refresher = Executors.newSingleThreadScheduledExecutor { Thread(it, "contact-refresh").apply { isDaemon = true } }
     private val refreshing = AtomicBoolean()
+    /** When the links were last read again, in nanoseconds of running. */
+    @Volatile private var refreshed: Long? = null
     private var watching = false
 
     fun allowed(): Boolean =
@@ -71,8 +77,8 @@ class ContactPhones(private val context: Context) : (String) -> List<String> {
     }
 
     /**
-     * A number added or changed in Contacts counts within moments. Until it is read the old answer stands: messaging
-     * apps touch Contacts all day, and a message must not wait for that.
+     * A number added or changed in Contacts counts within moments, or within [gapMillis] where the links were only just
+     * read. Until it is read the old answer stands: messaging apps touch Contacts all day, and a message must not wait for that.
      */
     private fun watch() {
         if (watching) return
@@ -81,7 +87,9 @@ class ContactPhones(private val context: Context) : (String) -> List<String> {
             object : ContentObserver(null) {
                 override fun onChange(selfChange: Boolean) {
                     // One look at the end covers a burst of changes.
-                    if (refreshing.compareAndSet(false, true)) refresher.execute(::refresh)
+                    if (!refreshing.compareAndSet(false, true)) return
+                    val since = refreshed?.let { TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - it) } ?: gapMillis
+                    refresher.schedule(::refresh, (gapMillis - since).coerceAtLeast(0), TimeUnit.MILLISECONDS)
                 }
             },
         )
@@ -90,6 +98,7 @@ class ContactPhones(private val context: Context) : (String) -> List<String> {
 
     private fun refresh() {
         refreshing.set(false)
+        refreshed = System.nanoTime()
         known.keys.toList().forEach { link ->
             val contact = contactUri(link) ?: return@forEach
             runCatching { read(contact) }.getOrNull()?.let { known[link] = it }

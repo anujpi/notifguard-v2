@@ -62,7 +62,7 @@ interface ShadeControl {
  */
 class GuardProcessor(
     private val engine: GuardEngine,
-    private val repository: GuardRepository,
+    stored: GuardRepository,
     private val banners: BannerPresenter,
     private val pings: PingPlayer,
     private val chats: ChatOpener,
@@ -83,6 +83,10 @@ class GuardProcessor(
     againAlarm: (Long?) -> Unit = {},
     /** Opens the app to answer the notification [key] of a picked person or group. */
     private val answer: (contactId: Long, key: String) -> Unit = { _, _ -> },
+    saveNote: SaveNote? = null,
+    retryWaits: List<Long> = listOf(500, 2_000, 5_000),
+    /** Writes a fault down. */
+    private val trace: (Throwable) -> Unit = {},
 ) {
     private class Waiting(val raw: RawNotification, val shade: ShadeControl, val replay: Boolean)
 
@@ -94,6 +98,11 @@ class GuardProcessor(
     private val missed = LinkedHashMap<Long, Missed>()
     /** Whether the lock screen took the last note, or null when none was tried. */
     private var noted: Boolean? = null
+    private val repository = Keeping(stored, saveNote, retryWaits, trace)
+    /** When each chat was last recorded as seen, and as what. */
+    private val recorded = object : LinkedHashMap<String, SeenSender>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SeenSender>) = size > 200
+    }
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
@@ -119,17 +128,55 @@ class GuardProcessor(
     }
 
     /** Somebody linked by number may have to be looked up first. Nothing else waits for that. */
-    private fun identified(raw: RawNotification, shade: ShadeControl, replay: Boolean) {
+    private fun identified(raw: RawNotification, shade: ShadeControl, replay: Boolean) = safely(raw, replay) {
         val arrived = clock()
         val unknown = if (repository.contacts.value.none(::byNumber)) emptySet() else raw.links().filter { phonesKnown(it) == null }.toSet()
-        if (unknown.isEmpty()) return handle(raw, shade, replay, arrived)
+        if (unknown.isEmpty()) return@safely handle(raw, shade, replay, arrived)
         main.launch {
-            withContext(reading) {
-                // A group can name many people; what isn't found in time counts as unknown.
-                unknown.forEach { if (clock() - arrived < LOOKUP_MILLIS) phonesOf(it) }
-            }
-            runCatching { handle(raw, shade, replay, arrived) }
+            runCatching {
+                withContext(reading) {
+                    // A group can name many people; what isn't found in time counts as unknown.
+                    unknown.forEach { if (clock() - arrived < LOOKUP_MILLIS) phonesOf(it) }
+                }
+            }.onFailure(trace)
+            safely(raw, replay) { handle(raw, shade, replay, arrived) }
         }
+    }
+
+    /** A fault in one notification must not take the listener, or those behind it, with it. */
+    private inline fun safely(raw: RawNotification, replay: Boolean, work: () -> Unit) {
+        runCatching(work).onFailure {
+            val audible = !replay && !raw.isOngoing && !raw.isGroupSummary && raw.importance >= 3
+            failed(it, raw.packageName, raw.messages.isNotEmpty() || raw.people.isNotEmpty(), audible)
+        }
+    }
+
+    /**
+     * Apps make no sound of their own while the guard is on, so one that could not be dealt with still gets the default
+     * ping. Where it might be from somebody private it stays silent, as a ping would tell on them.
+     */
+    fun failed(error: Throwable, packageName: String, conversation: Boolean, audible: Boolean) {
+        trace(error)
+        if (!audible) return
+        runCatching {
+            // Without the contacts nobody can be told apart.
+            if (!ready || repository.locked.value || !repository.settings.value.at(clock()).guardOn) return
+            val private = repository.contacts.value.filter { it.enabled && it.tier == Tier.PRIVATE }
+            val theirs = private.isNotEmpty() && (
+                conversation || packageName in AppNames.social || packageName in AppNames.mail || packageName in AppNames.sms ||
+                    private.any { c -> c.handles.any { it.packageName == packageName } }
+                )
+            if (!theirs) pings.pingDefault()
+        }.onFailure(trace)
+    }
+
+    /** Why a notification that would have gone is left where it is, or null. Never for somebody private: hiding goes on. */
+    private fun held(decision: Decision): String? {
+        if (decision.shade != Shade.CANCEL || decision.contact?.tier == Tier.PRIVATE) return null
+        if (repository.failing) return ". Left in the shade: messages can't be saved just now"
+        val raw = decision.parsed.raw
+        val empty = decision.parsed.messages.isEmpty() && (raw.bigText ?: raw.text ?: raw.title).isNullOrBlank()
+        return if (decision.reason == "tucked" && empty) ". Left in the shade: it has no words to keep" else null
     }
 
     private fun RawNotification.links() = (people + messages.mapNotNull { it.sender }).mapNotNull { it.uri }.filter { it.startsWith("content:") }
@@ -211,8 +258,11 @@ class GuardProcessor(
         }
         val decision = engine.decide(raw, contacts, settings, active, replay)
 
-        if (decision.shade == Shade.CANCEL) shade.cancel(raw.key)
+        val held = held(decision)
+        if (decision.shade == Shade.CANCEL && held == null) shade.cancel(raw.key)
         noted = null
+        // Queued before anything is shown, so that what has gone from the shade is on its way to being kept.
+        listOfNotNull(decision, decision.aside).forEach(::store)
         announce(decision)
         decision.aside?.let(::announce)
         val onLock = when (noted) {
@@ -223,8 +273,8 @@ class GuardProcessor(
         val announced = clock()
         listOfNotNull(decision, decision.aside).forEach { part ->
             chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
-            store(part)
-            remember(part)
+            // What is already in the shade was recorded when it came.
+            if (!replay) remember(part)
         }
         learn(decision)
         again.posted(decision, shade, arrived, replay)
@@ -239,7 +289,7 @@ class GuardProcessor(
         fun log(outcome: String) {
             if (!logs) return
             val seen = Seen(raw, contacts, settings, replay, others, decision)
-            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + whose(decision.contact) + outcome, seen) }
+            writes.trySend { repository.logRaw(engine.redactForLog(raw, contacts), decision.reason + timing + whose(decision.contact) + held.orEmpty() + outcome, seen) }
         }
         val unseen = when {
             !decision.showBanner || frame != null -> ""
@@ -497,6 +547,13 @@ class GuardProcessor(
             val display = TextCleaner.display(name)
             if (display.isEmpty()) return
             val sender = SeenSender(0, raw.packageName, display, isGroup, handles.filter { own(it.value) }, raw.postTime)
+            val chat = "${raw.packageName}|$isGroup|${TextCleaner.key(display)}"
+            val last = recorded[chat]
+            // A busy group would otherwise write the same rows for every message.
+            if (last != null && last.displayName == display && last.handles.containsAll(sender.handles) &&
+                sender.lastSeen - last.lastSeen in 0 until SEEN_AGAIN_MILLIS
+            ) return
+            recorded[chat] = sender
             writes.trySend { repository.recordSeen(sender) }
         }
         if (parsed.kind == ConversationKind.GROUP) {
@@ -516,6 +573,7 @@ class GuardProcessor(
 
     private companion object {
         const val LOOKUP_MILLIS = 1_500L
+        const val SEEN_AGAIN_MILLIS = 5 * 60_000L
         /** How long a chat's own notification may trail WhatsApp's line for all chats. */
         const val TWIN_MILLIS = 3_000L
         const val FRAME_WAIT_MILLIS = 2_000L

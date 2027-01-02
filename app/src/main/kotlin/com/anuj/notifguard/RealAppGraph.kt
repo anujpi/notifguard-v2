@@ -13,8 +13,10 @@ import com.anuj.notifguard.overlay.OverlayBannerPresenter
 import com.anuj.notifguard.service.ActionStore
 import com.anuj.notifguard.service.Alerter
 import com.anuj.notifguard.service.AndroidLockNote
+import com.anuj.notifguard.service.AndroidSaveNote
 import com.anuj.notifguard.service.AndroidSystemAccess
 import com.anuj.notifguard.service.ContactPhones
+import com.anuj.notifguard.service.Flight
 import com.anuj.notifguard.service.GuardProcessor
 import com.anuj.notifguard.service.PingAgain
 import kotlinx.coroutines.CoroutineScope
@@ -35,12 +37,13 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     override val pings: PingPlayer = Alerter(app)
 
     private val contactPhones = ContactPhones(app)
+    private val flight = Flight.of(app)
 
     val processor = GuardProcessor(
         DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
         phonesKnown = contactPhones::known, reading = Dispatchers.Default, lockNote = AndroidLockNote(app),
-        againAlarm = { PingAgain.setFor(app, it) },
+        againAlarm = { PingAgain.setFor(app, it) }, saveNote = AndroidSaveNote(app), trace = { flight.record(it) },
         answer = { contactId, key ->
             // The banner is still on screen, which is what lets the app come forward from here.
             runCatching {

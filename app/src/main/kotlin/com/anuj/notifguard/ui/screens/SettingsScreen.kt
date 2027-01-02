@@ -92,6 +92,7 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         }
 
         Section("This app")
+        StopsRow { go(Routes.SETUP) }
         LinkRow("Run setup again", "Access, battery and other apps") { go(Routes.SETUP) }
         LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
         LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
