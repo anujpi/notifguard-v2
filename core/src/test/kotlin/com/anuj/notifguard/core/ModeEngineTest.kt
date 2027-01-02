@@ -56,7 +56,7 @@ class ModeEngineTest {
                 val plain = decide(it, idle, people)
                 if (plain.contact?.tier != Tier.PRIVATE) return@forEach
                 // What is done for others in the same group may rest; what is done for them may not.
-                assertEquals(it.key, plain.copy(aside = null), decide(it, exam, people).copy(aside = null))
+                assertEquals(it.key, plain.copy(asides = emptyList()), decide(it, exam, people).copy(asides = emptyList()))
                 checked++
             }
         }
