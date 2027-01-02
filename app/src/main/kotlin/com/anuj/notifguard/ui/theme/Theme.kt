@@ -50,6 +50,9 @@ class Board(
 val GreenBoard = Board(Color(0xFF0F5141), Color(0xFF0A3D31), Color(0xFF86B5A4), Color(0xFFF4F7F3), Color(0xFFB9D5CA), Color(0xFF151817), false)
 val YellowBoard = Board(Color(0xFFFFC81F), Color(0xFFEFB500), Color(0xFF6B5710), Color(0xFF151817), Color(0xFF4A3D08), Color(0xFFF4F7F3), true)
 
+/** The same green much darker: the room for what is private, and for nothing else. */
+val VaultBoard = Board(Color(0xFF0B2B25), Color(0xFF061D18), Color(0xFF6E9F8F), Color(0xFFF4F7F3), Color(0xFFA8C9BD), Color(0xFF151817), false)
+
 val LocalBoard = compositionLocalOf { GreenBoard }
 
 /** Sockets, switches, the plate behind anything destructive. */
@@ -131,7 +134,7 @@ private val type = Typography(
     titleLarge = TextStyle(fontFamily = AnekNarrow, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
     titleMedium = TextStyle(fontFamily = Anek, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp),
     bodyLarge = TextStyle(fontFamily = Anek, fontWeight = FontWeight(450), fontSize = 18.sp, lineHeight = 24.sp),
-    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 21.sp, fontFeatureSettings = TABULAR),
+    bodySmall = TextStyle(fontFamily = Anek, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = TABULAR),
 )
 
 private val scheme = darkColorScheme(

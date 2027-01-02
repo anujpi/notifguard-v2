@@ -332,13 +332,19 @@ internal fun DrawScope.drawPlugIn(progress: Float, s: Stage, colors: CordColors)
     val scene = s.plugIn
     val seat = scene.seat(s, progress) ?: return drawHole(s)
     val home = progress >= CLICK - 0.005f
-    val path = scene.strand.path()
+    val strand = scene.strand
+    // The cord stops short and ends in its steel, so nothing reaches further than the bare cord did.
+    val end = strand.back(scene.stroke.width * TIP)
+    val path = strand.path(to = end)
     // Once home nothing shows above the socket, including the white edge that would frame the camera.
     clipRect(s.holeX - s.width, if (home) s.holeY else -size.height, s.holeX + s.width, s.height) {
         // The plug's white edge goes under the cord, or it would cut a line across where they join.
         drawPlug(seat, colors, UNIT * s.dp, scene.degrees, seated = home, halo = Color.White)
         drawCord(path, colors, scene.stroke, lift = 0f, halo = Color.White)
         drawPlug(seat, colors, UNIT * s.dp, scene.degrees, seated = home)
+        val x = strand.at(strand.x, end)
+        val y = strand.at(strand.y, end)
+        drawTip(x, y, x - strand.at(strand.x, end - 2f), y - strand.at(strand.y, end - 2f), scene.stroke.width)
     }
     drawHole(s)
     click(progress.span(CLICK, CLICK + 0.14f), s, colors)

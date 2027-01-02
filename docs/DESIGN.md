@@ -40,9 +40,11 @@ switches), `Runs.kt` (cords across a page), `Controls.kt` (everything else), `ui
 |---|---|---|---|---|---|---|
 | Green: guarding | `#0F5141` | `#0A3D31` | `#86B5A4` | `#F4F7F3` | `#B9D5CA` | `#151817` |
 | Yellow: not guarding | `#FFC81F` | `#EFB500` | `#6B5710` | `#151817` | `#4A3D08` | `#F4F7F3` |
+| Vault: what is private | `#0B2B25` | `#061D18` | `#6E9F8F` | `#F4F7F3` | `#A8C9BD` | `#151817` |
 
 Contrast on ground: green ink 8.6, sub 5.9 (7.8 on low), line 4.0. Yellow ink 11.5, sub 6.9 (5.8 on low), line
-4.5. **Read colours from `LocalBoard.current`**, never from a fixed board, or the yellow state breaks. Don't
+4.5. Vault ink 14, sub 8.5 (9.8 on low), line 5, every cord 5.4 or more. The vault's board is the same green much darker, 1.64 beside it:
+enough to see at a glance that it is another room. It is for what is private and for nothing else. **Read colours from `LocalBoard.current`**, never from a fixed board, or the yellow state breaks. Don't
 put alpha on text.
 
 There is no light and dark theme. The app is green because it is mostly opened in a dim room, and because
@@ -71,7 +73,7 @@ Four sizes, and one small one for what comes second. These six styles are all th
 | titleLarge | 22 / 28 narrow bold | Section and sheet titles, a step's title, sender in a list, name on a banner |
 | titleMedium | 18 / 24 semibold | Row titles, buttons, chips, tabs, an unread message |
 | bodyLarge | 18 / 24 | Messages, and notes under a title or a control (`Note`) |
-| bodySmall | 16 / 21 medium, tabular | The second line of a row (`Detail`), times and app names (`Time`) |
+| bodySmall | 15 / 20 medium, tabular | The second line of a row (`Detail`), times and app names (`Time`) |
 
 The vault sets messages in 22 / 30 regular, because it is the one page only for reading.
 
@@ -206,7 +208,9 @@ groups choose between Marble, Cat and Sloth; private people between Plug in, Win
 closes the others. The bar at the bottom is there only when it can save.
 What is missing is said once, where it is missing.
 
-**Vault.** Locked: a white cord from the camera in one wide curve into a plug at the side of the big closed lock. The lock is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
+**Vault.** Another room: the vault and a private person's page stand on the vault's board, from their first frame and locked or not. Choosing
+Private in the editor floods the page with it from the camera, and choosing Person floods it back. Home's Private row looks the same whoever is private.
+A banner stays green. Locked: a white cord from the camera in one wide curve into a plug at the side of the big closed lock. The lock is about 140 dp and exact, and the cord is thin: the word and the button carry the page. Title "Private", one line, Unlock. White, because the page may not say whose it is. Unlocking slides the cover up. Open: one lane in their colour from the
 camera down the page, coming round below Back, name under that with the face on the lane, messages beside it as plain text with their time, newest at the
 bottom, day headings between. No bubbles. A few messages start under the name; more than a screenful opens at the newest.
 
@@ -260,7 +264,10 @@ cord, which goes into a socket on the plate's left.
 - In: the plate is there on the first frame, already hung on its cord; it falls the last 5 dp and swings once around the camera, 0.3°
   at most. Out by itself: reeled up past the top edge. Swipe up, sideways, pull down and hold work as now.
 - It stays 5 s (9 s pulled open, 2.5 s with others waiting), longer if the phone's accessibility timeout asks for it. TalkBack is
-  offered "Open chat" and "Dismiss".
+  offered "Open chat" and "Dismiss", and "Reply" where it can be answered.
+- Pulled open, a picked person's or group's banner has a flat "Reply" plate 8 dp under the words, on their left edge, if their app's answer
+  is held and the phone is unlocked. It opens the reply sheet in the app, over whatever page is there, and the banner leaves. There is no
+  keyboard in the overlay, and the banner's time does not stop. A private banner never has it.
 - The cord runs onto the plate in one piece: the plate's edge never draws over it, and its own clear edge stops where the
   plate's rim begins.
 - The window is the plate and the cord above it: 10 dp between camera and plate, and below it only what the swing needs.
@@ -287,7 +294,7 @@ ties a plain loop. The last three are the same characters as on the banners, but
 
 | Stored as | Called | What happens | Ends as |
 |---|---|---|---|
-| AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail |
+| AFTERGLOW | Plug in | A cord swings in from the right edge, misses the camera by a little, finds it, clicks in and kicks; the slack runs up. 2.0 s, slow then sudden | A plug in the camera, pointing up, with a short tail that ends in steel |
 | HEARTBEAT | Wind | A cord flies in from the right edge, catches the camera and is thrown round it, one turn on each of two beats, with a snap and a small give. 1.6 s, fast then sudden | Two tight turns round the camera with a short end hanging |
 | STARDUST | Draw | A cord comes out of the camera and draws his symbol's outline, or the loop, in one line; then it is pulled small. 2.2 s, steady | The small drawing hanging from the camera |
 | MARBLE | Marble | A marble drops out of the camera on its cord, is caught, and swings out. 1.6 s | The marble hanging still |

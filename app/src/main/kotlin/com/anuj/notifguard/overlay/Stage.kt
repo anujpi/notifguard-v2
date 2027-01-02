@@ -114,6 +114,17 @@ internal class Strand(val size: Int) {
         return path
     }
 
+    /** The point [length] pixels of line short of the far end. */
+    fun back(length: Float): Float {
+        var left = length
+        for (i in filled - 1 downTo 1) {
+            val step = kotlin.math.hypot(x[i] - x[i - 1], y[i] - y[i - 1])
+            if (step >= left) return i - left / step.coerceAtLeast(0.001f)
+            left -= step
+        }
+        return 0f
+    }
+
     fun at(v: FloatArray, i: Float): Float {
         val k = i.toInt().coerceIn(0, size - 2)
         return mix(v[k], v[k + 1], (i - k).coerceIn(0f, 1f))
@@ -126,6 +137,9 @@ internal fun DrawScope.drawHole(s: Stage) {
     if (s.camera) drawCircle(Color.Black, s.holeRadius, at) else drawSocket(at, 9 * s.dp, Color.White)
 }
 
+/** How far the steel reaches past the cord it ends, in cord widths; its round end is on top of that. */
+internal const val TIP = 0.85f
+
 /** The steel end of a bare cord, pointing along ([dx], [dy]). */
 internal fun DrawScope.drawTip(x: Float, y: Float, dx: Float, dy: Float, width: Float, out: Float = 1f) {
     if (out <= 0f) return
@@ -134,7 +148,7 @@ internal fun DrawScope.drawTip(x: Float, y: Float, dx: Float, dy: Float, width: 
     val len = kotlin.math.hypot(dx, dy).coerceAtLeast(0.001f)
     val ux = dx / len
     val uy = dy / len
-    val end = Offset(x + ux * width * 0.85f * out, y + uy * width * 0.85f * out)
+    val end = Offset(x + ux * width * TIP * out, y + uy * width * TIP * out)
     drawLine(Color.White, Offset(x, y), end, thick * 0.95f)
     drawCircle(Color.White, thick * 0.475f, end)
     drawLine(SteelDark, Offset(x, y), end, thick * 0.62f)
