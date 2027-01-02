@@ -24,6 +24,8 @@ data class Reading(val topic: String, val change: DateChange?, val date: DueDate
 object Dates {
     private const val NEAR = 60
     private const val HALF_YEAR = 183L
+    /** How far before and after a date its telling words are looked for. */
+    private const val BESIDE = 48
 
     private fun words(pattern: String) = Regex("(?<![\\p{L}\\p{N}])(?:$pattern)(?![\\p{L}\\p{N}])")
 
@@ -74,7 +76,7 @@ object Dates {
 
     /** Null when nothing here is about an exam, a deadline or a class. */
     fun read(text: String, sent: Long, zone: ZoneId = ZoneId.systemDefault()): Reading? {
-        val spelled = text.replace(Regex("(?i)\\b([ap])\\.m\\.?"), "$1m")
+        val spelled = text.take(TextCleaner.TEXT).replace(Regex("(?i)\\b([ap])\\.m\\.?"), "$1m")
         val lower = spelled.lowercase().let { if (it.length == spelled.length) it else spelled }
         if (noise.containsMatchIn(lower)) return null
         val now = Instant.ofEpochMilli(sent).atZone(zone)
@@ -123,8 +125,9 @@ object Dates {
                 all += Found(range, date ?: LocalDate.MIN)
             }
         }
-        fun before(m: MatchResult) = sentence.substring(0, m.range.first)
-        fun after(m: MatchResult) = sentence.substring(m.range.last + 1)
+        fun upTo(end: Int) = sentence.substring((end - BESIDE).coerceAtLeast(0), end)
+        fun before(m: MatchResult) = upTo(m.range.first)
+        fun after(m: MatchResult) = sentence.substring(m.range.last + 1, (m.range.last + 1 + BESIDE).coerceAtMost(sentence.length))
 
         dotted.findAll(sentence).forEach { add(it.range, calendar(it.num(1), it.num(3), it.num(4), today)) }
         slashed.findAll(sentence).forEach { m ->
@@ -171,7 +174,7 @@ object Dates {
         fun distance(found: Found) = cues.minOf { maxOf(it.first - found.range.last, found.range.first - it.last, 0) }
         val near = all.filter { it.date != LocalDate.MIN && distance(it) <= NEAR }
         // "Postponed from the 12th to the 20th" means the 20th.
-        val newer = if (change == DateChange.POSTPONED) near.lastOrNull { Regex("(?<![a-z])(?:to|till|until) +(?:the )?$").containsMatchIn(sentence.substring(0, it.range.first)) } else null
+        val newer = if (change == DateChange.POSTPONED) near.lastOrNull { Regex("(?<![a-z])(?:to|till|until) +(?:the )?$").containsMatchIn(upTo(it.range.first)) } else null
         return (newer ?: near.minByOrNull(::distance))?.date
     }
 

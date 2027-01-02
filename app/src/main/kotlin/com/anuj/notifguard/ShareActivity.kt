@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.ui.GraphOwner
 import com.anuj.notifguard.ui.screens.RemindSheet
 import com.anuj.notifguard.ui.screens.remindSet
@@ -23,7 +24,7 @@ import kotlinx.coroutines.launch
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val text = intent.takeIf { it.action == Intent.ACTION_SEND }?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()
+        val text = intent.takeIf { it.action == Intent.ACTION_SEND }?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { TextCleaner.clip(it, TextCleaner.TEXT) }?.trim()
         val graph = (application as? GraphOwner)?.graph
         if (text.isNullOrEmpty() || graph == null) return finish()
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)

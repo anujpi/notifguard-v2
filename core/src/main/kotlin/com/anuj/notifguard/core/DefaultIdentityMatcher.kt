@@ -155,8 +155,8 @@ class DefaultIdentityMatcher : IdentityMatcher {
 
     private companion object {
         val username = Regex("[a-z0-9._]{2,30}")
-        val severalCalls = Regex("\\d+\\s+(missed|मिस|छूटी)|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
-        val callerList = Regex(",\\s*|\\s+(?:and|&|और)\\s+")
-        val callCount = Regex("\\s*\\(\\d+\\)\\s*$")
+        val severalCalls = Regex("(?<!\\d)\\d+\\s+(missed|मिस|छूटी)|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
+        val callerList = Regex(",\\s*|(?<!\\s)\\s+(?:and|&|और)\\s+")
+        val callCount = Regex("(?<!\\s)\\s*\\(\\d+\\)\\s*$")
     }
 }

@@ -23,11 +23,18 @@ object OneTimeCode {
     private val after = Regex("^(?:[.,/:-]\\d|/-| \\d{3}|\\s?%|\\s?(?:rs|rupees|inr)(?![\\p{L}]))", RegexOption.IGNORE_CASE)
 
     private const val NEAR = 30
+    /** A title, a text and a few lines of an inbox. */
+    private const val READ = 2 * TextCleaner.TEXT
+    /** How far round a number [before] and [after] can see. */
+    private const val LEAD = 64
+    private const val TRAIL = 12
 
     fun isIn(text: String): Boolean {
-        val plain = otherCodes.replace(text, " ")
+        val plain = otherCodes.replace(text.take(READ), " ")
         val numbers = number.findAll(plain).filter {
-            !before.containsMatchIn(plain.substring(0, it.range.first)) && !after.containsMatchIn(plain.substring(it.range.last + 1))
+            // Only what is right beside it: the whole text for each number would take for ever.
+            !before.containsMatchIn(plain.substring((it.range.first - LEAD).coerceAtLeast(0), it.range.first)) &&
+                !after.containsMatchIn(plain.substring(it.range.last + 1, (it.range.last + 1 + TRAIL).coerceAtMost(plain.length)))
         }.toList()
         if (numbers.isEmpty()) return false
         if (sure.containsMatchIn(plain)) return true

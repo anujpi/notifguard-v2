@@ -213,7 +213,7 @@ class Pseudonyms(private val hash: (String) -> String) {
         val wording = listOf(
             "\\(\\s*\\d+\\s*(?:new\\s+)?(?:messages?|msgs?)\\s*\\)",
             "^\\s*\\d+ (?:new )?messages?(?: from \\d+ chats)?\\s*$",
-            "(?:\\d+\\s+)?missed\\s+(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?calls?(?:\\s*\\(\\d+\\))?(?:\\s+from\\b)?",
+            "(?:(?<!\\d)\\d+\\s+)?missed\\s+(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?calls?(?:\\s*\\(\\d+\\))?(?:\\s+from\\b)?",
             "^\\W*(?:(?:incoming|ongoing)\\s+)?(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?call(?:ing)?\\W*$",
             "^(?:incoming|ringing)\\W*$",
             "checking for (?:new )?messages|whatsapp web is|you may have new messages",
