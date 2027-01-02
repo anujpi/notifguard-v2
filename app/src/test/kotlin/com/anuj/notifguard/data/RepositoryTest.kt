@@ -121,6 +121,38 @@ class RepositoryTest {
         }
     }
 
+    private fun raw(title: String) = RawNotification(key = title, packageName = "com.whatsapp", postTime = 1, title = title)
+
+    @Test
+    fun `switching the debug log off clears it`() = runBlocking {
+        val repository = open()
+        repository.updateSettings { it.copy(debugLogging = true) }
+        repository.logRaw(raw("a"), "allowed")
+        repository.updateSettings { it.copy(guardOn = false) }
+        assertEquals(1, repository.debugLog().first().size)
+        repository.updateSettings { it.copy(debugLogging = false) }
+        assertTrue(repository.debugLog().first().isEmpty())
+    }
+
+    @Test
+    fun `the debug log keeps a week`() = runBlocking {
+        val day = 24 * 60 * 60_000L
+        var now = 100 * day
+        fun at() = RoomGuardRepository(context, FakeCrypto(key), scope, clock = { now }).also { runBlocking { it.awaitReady() } }
+        val first = at()
+        first.logRaw(raw("a"), "allowed")
+        now += 6 * day
+        first.logRaw(raw("b"), "allowed")
+        assertEquals(2, first.debugLog().first().size)
+        now += 2 * day
+        assertEquals(listOf("b"), first.debugLog().first().map { it.raw.title })
+        first.close()
+        // A start takes it off the disk too.
+        at().close()
+        now = 100 * day
+        assertEquals(listOf("b"), at().debugLog().first().map { it.raw.title })
+    }
+
     @Test
     fun `a copy brought back under somebody private leaves its messages in their vault`() = runBlocking {
         val repository = open()

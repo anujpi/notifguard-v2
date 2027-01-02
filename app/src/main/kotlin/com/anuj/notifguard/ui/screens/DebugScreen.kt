@@ -153,7 +153,7 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         "A copy of each notification, kept on this phone. Private names and words are masked. Everyone else's messages are readable.",
                         Modifier.padding(horizontal = Side, vertical = 8.dp),
                     )
-                    ToggleRow("Record notifications", null, settings.debugLogging) { on ->
+                    ToggleRow("Record notifications", "Kept for 7 days. Switching off clears the log.", settings.debugLogging) { on ->
                         scope.launch { graph.repository.updateSettings { it.copy(debugLogging = on) } }
                     }
                     if (!log.isNullOrEmpty()) {

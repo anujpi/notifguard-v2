@@ -153,6 +153,9 @@ interface GuardDao {
 
     @Query("DELETE FROM debug")
     suspend fun clearDebug()
+
+    @Query("DELETE FROM debug WHERE time < :before")
+    suspend fun expireDebug(before: Long)
 }
 
 @Database(

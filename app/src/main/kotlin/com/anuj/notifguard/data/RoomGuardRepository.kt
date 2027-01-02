@@ -72,7 +72,7 @@ class RoomGuardRepository(
     private val crypto: Crypto,
     scope: CoroutineScope,
     databaseName: String = "guard.db",
-    clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
@@ -140,6 +140,7 @@ class RoomGuardRepository(
                     setKeyMissing(false)
                     roomHabits.tidy()
                     if (whole) sweepVault()
+                    expireLog()
                 }
             } finally {
                 ready.complete(Unit)
@@ -335,9 +336,11 @@ class RoomGuardRepository(
 
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
         writing.withLock {
-            val next = change(settingsState.value)
+            val before = settingsState.value
+            val next = change(before)
             store(next)
             settingsState.value = next
+            if (before.debugLogging && !next.debugLogging) forgetLog()
         }
     }
 
@@ -445,8 +448,18 @@ class RoomGuardRepository(
         }
     }
 
+    private fun logFloor() = clock() - DEBUG_KEPT_MILLIS
+
+    private suspend fun expireLog() = dao.expireDebug(logFloor())
+
+    /** Switched off, nothing of it stays, nor of what was shared from it. */
+    private suspend fun forgetLog() {
+        dao.clearDebug()
+        exports.deleteRecursively()
+    }
+
     override fun debugLog(): Flow<List<DebugEntry>> = dao.debug().map { rows ->
-        rows.mapNotNull { row ->
+        rows.filter { it.time >= logFloor() }.mapNotNull { row ->
             val entry = open(DebugPayload.serializer(), row.data) ?: return@mapNotNull null
             DebugEntry(row.id, row.time, entry.raw, entry.reason, entry.sample)
         }
@@ -457,7 +470,8 @@ class RoomGuardRepository(
         val sample = seen?.let { runCatching { shareable(it, reason) }.getOrNull() }
         val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason, sample))
         db.withTransaction {
-            dao.insertDebug(DebugRow(time = System.currentTimeMillis(), data = data))
+            dao.insertDebug(DebugRow(time = clock(), data = data))
+            expireLog()
             dao.trimDebug(DEBUG_CAP)
         }
     }
@@ -510,6 +524,7 @@ class RoomGuardRepository(
         const val INBOX_CAP = 2000
         const val DEBUG_CAP = 200
         const val SEEN_CAP = 200
+        private const val DEBUG_KEPT_MILLIS = 7 * 24 * 60 * 60_000L
         private const val KEY_TRIES = 15
         private const val SETTINGS = "settings"
         private const val PREFS = "guard_settings"
