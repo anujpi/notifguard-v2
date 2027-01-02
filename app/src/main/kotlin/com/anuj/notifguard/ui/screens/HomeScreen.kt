@@ -166,7 +166,8 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             .sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id })
     }
     val private = contacts.any { it.tier == Tier.PRIVATE }
-    val quietCount = remember(quiet, contacts) { quiet?.let { discreet(it, contacts).size } }
+    val unheard = rememberUnheard(graph, contacts, latest.keys)
+    val quietCount = remember(quiet, contacts) { quiet?.let { discreet(it, contacts).count { m -> !m.read } } }
     val large = LocalDensity.current.fontScale > 1.15f
     val scroll = rememberScrollState()
     val board = LocalBoard.current
@@ -243,7 +244,9 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                             scope.launch { graph.repository.markRead(MessageBox.INBOX, c.id) }
                         }
                     },
+                    unheard = c.id in unheard,
                 )
+                if (message == null && c.enabled) MaybeThem(graph, c, unheard[c.id], Modifier.padding(end = Patch.Room))
             }
         }
         if (people.isEmpty() && !locked) {
@@ -367,7 +370,7 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
  * 4 dp from name to message and 24 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
-private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit) {
+private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit, unheard: Boolean = false) {
     val board = LocalBoard.current
     val open = message.takeIf { c.enabled }
     val unread = open != null && !open.read
@@ -378,10 +381,11 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
     val room = with(density) { (LocalConfiguration.current.screenWidthDp.dp - Side - Patch.SocketRoom).roundToPx() } -
         sides.getLeft(density, LayoutDirection.Ltr) - sides.getRight(density, LayoutDirection.Ltr)
     val under = large || !fitsBeside(c.name, time, headline, room)
+    val nothing = if (unheard) "Not heard from yet" else "No messages yet"
     // The description stands in for everything inside, so what else is there to see is said as the state.
     val state = when {
         !c.enabled -> c.backAt?.let { "Switched off until ${clock(it)}" } ?: "Switched off"
-        open == null -> "No messages yet"
+        open == null -> nothing
         under -> null
         else -> time
     }
@@ -401,7 +405,7 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
             Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
         if (open == null) {
-            if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 16.dp else 0.dp).then(Clear))
+            if (c.backAt == null) Note(if (c.enabled) nothing else "Switched off", Modifier.padding(bottom = if (later == null) 16.dp else 0.dp).then(Clear))
             if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 2.dp else 0.dp).then(Clear), later)
         } else {
             val words = @Composable { modifier: Modifier ->
