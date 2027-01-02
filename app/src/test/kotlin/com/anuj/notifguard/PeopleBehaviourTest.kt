@@ -177,6 +177,22 @@ class PeopleBehaviourTest {
         assertEquals(0, graph.repository.stored.value.count { it.box == Box.VAULT })
     }
 
+    @Test fun `erasing a private person's messages asks first`() {
+        val graph = Demo.graph()
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        fun kept() = graph.repository.stored.value.count { it.box == Box.VAULT }
+        val before = kept()
+        compose.tap("Erase messages")
+        compose.tap("Keep")
+        assertEquals(before, kept())
+        compose.tap("Erase messages")
+        compose.tap("Erase")
+        assertEquals(0, kept())
+        compose.onNodeWithText("Nothing yet").assertIsDisplayed()
+        assertEquals(0, count("Erase messages"))
+    }
+
     @Test fun `a second private person can be added`() {
         val graph = Demo.graph()
         compose.launch(graph)
