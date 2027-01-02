@@ -10,7 +10,9 @@ import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.data.chat
 import com.anuj.notifguard.overlay.BannerPresenter
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Everything the UI and the service share. One instance, owned by GuardApp. */
 interface AppGraph {
@@ -33,16 +35,23 @@ data class AccessStatus(
     val notifications: Boolean = true,
     /** Needed only for "Ping again if I miss it" to be on time. */
     val onTime: Boolean = true,
+    /** Granted and not connected, but it may only be binding still. */
+    val connecting: Boolean = false,
 ) {
     /** False means nobody is being kept quiet, whatever the guard switch says. */
-    val guards: Boolean get() = notificationAccess && listenerConnected
+    val guards: Boolean get() = notificationAccess && (listenerConnected || connecting)
 }
+
+/** What to do about a listener that Android dropped. Home, setup and the notice say it in the same words. */
+const val TURN_AGAIN = "Turn notification access off and on again."
 
 data class InstalledApp(val packageName: String, val label: String)
 
 interface SystemAccess {
     /** Cheap; call again on every resume. */
     fun status(): AccessStatus
+    /** Fires when [status] may have changed with nobody leaving the page. */
+    val changes: Flow<Unit> get() = emptyFlow()
     fun notificationAccessIntent(): Intent
     /** App info, where Android 13+ hides "Allow restricted settings" for sideloaded apps. */
     fun appInfoIntent(): Intent

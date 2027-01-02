@@ -1,6 +1,18 @@
 package com.anuj.notifguard.ui.screens
 
 import com.anuj.notifguard.ui.standing
+import com.anuj.notifguard.TURN_AGAIN
+import com.anuj.notifguard.ui.components.BarFade
+import com.anuj.notifguard.ui.components.QuietFront
+import com.anuj.notifguard.ui.components.leftCord
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.anuj.notifguard.ui.clock
@@ -113,12 +125,13 @@ fun rememberAccess(graph: AppGraph): AccessStatus {
         delay(1500)
         status = graph.access.status()
     }
+    LaunchedEffect(graph) { graph.access.changes.collect { status = graph.access.status() } }
     return status
 }
 
 private fun warningFor(status: AccessStatus, byNumber: Boolean = false, counts: Boolean = false): Pair<String, String>? = when {
     !status.notificationAccess -> "The guard can't work" to "Notification access is off, so nothing is held back."
-    !status.listenerConnected -> "The guard stopped" to "Android cut it off. Turn notification access off and on again."
+    !status.listenerConnected && !status.connecting -> "The guard stopped" to "Android cut it off. $TURN_AGAIN"
     !status.overlay -> "Banners can't show" to "Show over other apps is off."
     byNumber && !status.contacts -> "Numbers can't be matched" to "Someone is linked by phone number, and Contacts access is off."
     counts && !status.notifications -> "Private messages can't show" to "Allow notifications to see on the lock screen and in the shade that one came."
@@ -132,12 +145,6 @@ private fun sentence(guarding: Boolean, chats: Int) = when {
     else -> "$chats chats can reach you"
 }
 
-private fun quietSentence(count: Int) = when (count) {
-    0 -> "The Quiet box is empty"
-    1 -> "1 message in the Quiet box"
-    else -> "$count messages in the Quiet box"
-}
-
 @Composable
 fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val saved by graph.repository.contacts.collectAsStateWithLifecycle()
@@ -146,7 +153,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val contacts = standing(saved)
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     val inbox by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(emptyList())
-    val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(emptyList())
+    val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
     val status = rememberAccess(graph)
     val scope = rememberCoroutineScope()
 
@@ -159,7 +166,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             .sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id })
     }
     val private = contacts.any { it.tier == Tier.PRIVATE }
-    val quietCount = remember(quiet, contacts) { discreet(quiet, contacts).size }
+    val quietCount = remember(quiet, contacts) { quiet?.let { discreet(it, contacts).size } }
     val large = LocalDensity.current.fontScale > 1.15f
     val scroll = rememberScrollState()
     val board = LocalBoard.current
@@ -188,9 +195,17 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val pulse = remember { Pulse() }
     val sway = rememberNudge(people.firstNotNullOfOrNull { latest[it.id] }, pulse)
 
+    // A phone on its side has no height to spare: the box scrolls with the rest, and no cord runs to it.
+    val low = LocalConfiguration.current.screenHeightDp < 560
+    var front by remember { mutableIntStateOf(0) }
+    val camera = LocalCamera.current
     Column(
-        Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll)
-            .patch(patch, LocalCamera.current, board.line, board.isLight, { crowded.value }, { sway.value }, grip, pulse),
+        Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }
+            .then(if (low) Modifier else Modifier.leftCord(camera, board.line, { scroll.value.toFloat() }, { crowded.value }, { front })),
+    ) {
+    Column(
+        Modifier.weight(1f).fillMaxWidth().fadeBeside(board.ground, if (low) 0.dp else Side - 4.dp).verticalScroll(scroll)
+            .patch(patch, camera, board.line, board.isLight, { crowded.value }, { sway.value }, grip, pulse),
     ) {
         Header(
             guardOn = settings.guardOn,
@@ -242,8 +257,21 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         if (people.isNotEmpty()) {
             SmallRow("Add someone", "Add someone", { go(Routes.editor(0)) }) { GlyphIcon(Glyph.PLUS, Modifier.offset(x = 5.dp), board.ink, 24.dp) }
         }
-        SmallRow(quietSentence(quietCount), null, { go(Routes.QUIET) }) { GlyphIcon(Glyph.NEXT, Modifier.offset(x = 7.3.dp), board.sub, 24.dp) }
+        if (low) QuietFront(quietCount) { go(Routes.QUIET) }
         Spacer(Modifier.height(TabBarSpace))
+    }
+    if (!low) QuietFront(quietCount, Modifier.onSizeChanged { front = it.height }) { go(Routes.QUIET) }
+    }
+}
+
+/** [fadeIntoBoard], but not over the left margin [from] the edge: the cord there runs whole into the box. */
+private fun Modifier.fadeBeside(ground: Color, from: Dp): Modifier = drawWithCache {
+    val top = size.height - BarFade.toPx()
+    val fade = Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), top, size.height)
+    val left = from.toPx()
+    onDrawWithContent {
+        drawContent()
+        drawRect(fade, Offset(left, top), Size(size.width - left, BarFade.toPx()))
     }
 }
 
@@ -336,7 +364,7 @@ private fun SmallRow(title: String, label: String?, onClick: () -> Unit, mark: @
  * One person: the name opens the editor, their latest message opens the chat, and their cord comes in
  * beside the name. With no message to open, the whole row goes to the editor.
  *
- * 4 dp from name to message and 28 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
+ * 4 dp from name to message and 24 to the next name, whatever they hold. Both reach into those gaps to be 48 dp to the touch.
  */
 @Composable
 private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socket: Modifier, onPlug: (Boolean) -> Unit, later: ((Long?) -> Unit)?, onAnswer: (() -> Unit)?, onEdit: () -> Unit, onOpen: () -> Unit) {
@@ -373,20 +401,20 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
             Spacer(socket.size(Patch.SocketRoom, with(LocalDensity.current) { MaterialTheme.typography.headlineLarge.lineHeight.toDp() }))
         }
         if (open == null) {
-            if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 20.dp else 0.dp).then(Clear))
-            if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 6.dp else 0.dp).then(Clear), later)
+            if (c.backAt == null) Note(if (c.enabled) "No messages yet" else "Switched off", Modifier.padding(bottom = if (later == null) 16.dp else 0.dp).then(Clear))
+            if (later != null) Later(c.backAt, "Switched off", Modifier.offset(y = if (c.backAt == null) 0.dp else (-12).dp).padding(bottom = if (c.backAt == null) 2.dp else 0.dp).then(Clear), later)
         } else {
             val words = @Composable { modifier: Modifier ->
                 Column(
                     modifier.pressable(label = "Open chat", onClick = onOpen)
                         .semantics(mergeDescendants = true) { if (unread) stateDescription = "Unread" }
-                        .padding(start = Side, bottom = if (onAnswer != null && large) 0.dp else 20.dp),
+                        .padding(start = Side, bottom = if (onAnswer != null && large) 0.dp else 16.dp),
                 ) {
                     Text(
                         open.line,
-                        style = if (unread) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = if (unread) board.ink else board.sub,
-                        maxLines = if (unread) 3 else 2,
+                        maxLines = if (unread) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (under) Time(time, Modifier.padding(top = 4.dp), strong = unread)
@@ -399,14 +427,14 @@ private fun PersonRow(c: Contact, message: StoredMessage?, large: Boolean, socke
                 onAnswer == null -> words(Modifier.fillMaxWidth().padding(end = Patch.Room))
                 large -> {
                     words(Modifier.fillMaxWidth().padding(end = Patch.Room))
-                    reply(Modifier.padding(start = Side - TextReach, bottom = 6.dp))
+                    reply(Modifier.padding(start = Side - TextReach, bottom = 2.dp))
                 }
                 // Beside the words, on their first line, its 48 dp reaching into the space above and below.
                 else -> Row(Modifier.fillMaxWidth().padding(end = Patch.Room)) {
                     words(Modifier.weight(1f))
                     reply(
                         Modifier.padding(start = 12.dp - TextReach).offset(x = TextReach)
-                            .height(with(density) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }).wrapContentHeight(unbounded = true),
+                            .height(with(density) { MaterialTheme.typography.bodyLarge.lineHeight.toDp() }).wrapContentHeight(unbounded = true),
                     )
                 }
             }
