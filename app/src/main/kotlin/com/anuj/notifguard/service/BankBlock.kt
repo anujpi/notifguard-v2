@@ -47,10 +47,15 @@ class BankBlock(context: Context, private val sdk: Int = Build.VERSION.SDK_INT) 
         }
     }
 
+    /** He goes to Android's page to block them, so only what arrives from [now] on counts. */
+    fun looked(now: Long) {
+        if (prefs.contains(ASKED)) prefs.edit().remove(REACHED).putLong(AT, now).apply()
+    }
+
     /** How bank apps stand, in the words of their row. [label] names an app. */
     fun says(label: (String) -> String): String {
         if (sdk < 31 || !prefs.contains(ASKED)) return "Never read"
-        val through = set(REACHED).minOrNull() ?: return "Blocked by Android"
+        val through = set(REACHED).minOrNull() ?: return "Android was asked to block them"
         return "${label(through)} can still reach Raku"
     }
 

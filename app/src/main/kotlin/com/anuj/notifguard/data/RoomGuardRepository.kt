@@ -508,9 +508,10 @@ class RoomGuardRepository(
         dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text in setOf(WORDLESS, UNSURE) }.map { it.id })
 
     override suspend fun clear(box: Box, contactId: Long?) {
-        dao.clear(box.name, contactId)
-        // Erased from the vault, no copy set aside may go on holding it.
-        if (box == Box.VAULT) damage.dropCopies()
+        if (box != Box.VAULT || contactId == null) return dao.clear(box.name, contactId)
+        // All of it, also what tells of something still to come. Nor may a copy set aside go on holding it.
+        dao.eraseVault(contactId)
+        damage.dropCopies()
     }
 
     override fun seenSenders(): Flow<List<SeenSender>> = combine(dao.seen(), contactState) { rows, contacts ->

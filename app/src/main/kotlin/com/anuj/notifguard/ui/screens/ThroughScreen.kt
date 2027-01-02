@@ -69,7 +69,10 @@ fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                 onPauseOrDispose {}
             }
             val context = LocalContext.current
-            LinkRow("Bank apps", banks) { runCatching { context.startActivity(graph.access.notificationAccessIntent()) } }
+            LinkRow("Bank apps", banks) {
+                graph.access.blockingBanks()
+                runCatching { context.startActivity(graph.access.notificationAccessIntent()) }
+            }
             Note("A blocked bank app still shows, silently.", Modifier.padding(horizontal = Side, vertical = 8.dp))
         }
     }

@@ -110,8 +110,8 @@ class BackupTest {
         fun links(n: Int) = Demo.rahul.copy(handles = List(n) { Handle(null, HandleType.NAME, "r$it") })
         assertEquals(1000, BackupFormat.open(seal(List(1000) { Demo.rahul }), password).contacts.size)
         assertEquals(BackupFormat.DAMAGED, said(seal(List(1001) { Demo.rahul })))
-        assertEquals(1, BackupFormat.open(seal(listOf(links(200))), password).contacts.size)
-        assertEquals(BackupFormat.DAMAGED, said(seal(listOf(links(201)))))
+        assertEquals(1, BackupFormat.open(seal(listOf(links(2000))), password).contacts.size)
+        assertEquals(BackupFormat.DAMAGED, said(seal(listOf(links(2001)))))
     }
 
     @Test fun `this phone keeps its debug log and what a private banner shows`() = runBlocking {

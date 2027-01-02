@@ -72,6 +72,8 @@ interface SystemAccess {
     fun appIcon(packageName: String, side: Int): Bitmap?
     /** How bank apps stand with Raku, in the words of their row. */
     fun bankApps(): String = "Never read"
+    /** He is on his way to Android's page to block them. */
+    fun blockingBanks() {}
 }
 
 interface ChatOpener {

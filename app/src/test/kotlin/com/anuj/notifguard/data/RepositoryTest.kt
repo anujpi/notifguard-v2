@@ -323,7 +323,9 @@ class RepositoryTest {
     @Test
     fun `clearing one person leaves the others`() = runBlocking {
         val repository = open()
-        repository.addMessages(listOf(message(1, Box.VAULT), message(2, Box.VAULT).copy(contactId = 2)))
+        repository.addMessages(listOf(message(1, Box.VAULT), message(2, Box.VAULT).copy(contactId = 2), message(3, Box.VAULT)))
+        // Erased means all of it, also what he wanted to be reminded of.
+        repository.dues.remind(repository.messages(Box.VAULT).first().first { it.text == "m3" }.id, System.currentTimeMillis() + 60_000)
         repository.clear(Box.VAULT, 1)
         assertEquals(listOf(2L), repository.messages(Box.VAULT).first().map { it.contactId })
     }

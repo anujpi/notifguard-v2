@@ -256,7 +256,7 @@ class BankBlockTest {
         val apps = asked.single()
         assertTrue(BANK in apps)
         assertFalse("com.phonepe.app" in apps || "net.one97.paytm" in apps)
-        assertEquals("Blocked by Android", banks.says(label))
+        assertEquals("Android was asked to block them", banks.says(label))
     }
 
     @Test
@@ -265,11 +265,16 @@ class BankBlockTest {
         banks.connected(emptyList(), GuardSettings(allowedPackages = setOf(BANK)), 100, asked::add)
         // Was in the shade before the asking.
         banks.arrived(BANK, 50, emptyList(), GuardSettings(), asked::add)
-        assertEquals("Blocked by Android", banks.says(label))
+        assertEquals("Android was asked to block them", banks.says(label))
         banks.arrived(BANK, 150, emptyList(), GuardSettings(), asked::add)
         banks.arrived(BANK, 160, emptyList(), GuardSettings(), asked::add)
         assertEquals(2, asked.size)
         assertTrue(BANK in asked.last())
+        assertEquals("hdfc can still reach Raku", banks.says(label))
+        // He went to block it, so what came before says nothing any more.
+        banks.looked(200)
+        assertEquals("Android was asked to block them", banks.says(label))
+        banks.arrived(BANK, 210, emptyList(), GuardSettings(), asked::add)
         assertEquals("hdfc can still reach Raku", banks.says(label))
     }
 

@@ -52,7 +52,7 @@ object BackupFormat {
     const val DAMAGED = "That file is damaged."
     /** More than anyone could have picked. A file with more was not made here. */
     const val MAX_CONTACTS = 1000
-    const val MAX_HANDLES = 200
+    const val MAX_HANDLES = 2000
     const val TOO_BIG = "That file is too big to be one of ours."
 
     private val json = Json {
