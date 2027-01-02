@@ -60,6 +60,17 @@ interface GuardDao {
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun deleteContact(id: Long)
 
+    /** What was hidden of somebody who no longer is. */
+    @Query("UPDATE messages SET box = 'INBOX' WHERE box = 'VAULT' AND contactId = :contactId")
+    suspend fun releaseVault(contactId: Long)
+
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId = :contactId")
+    suspend fun eraseVault(contactId: Long)
+
+    /** Hidden under somebody who is gone, where nobody can see or erase it. */
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId NOT IN (SELECT id FROM contacts)")
+    suspend fun eraseOrphanVault()
+
     @Query("SELECT * FROM messages WHERE box = :box ORDER BY time DESC, id DESC")
     fun messages(box: String): Flow<List<MessageRow>>
 

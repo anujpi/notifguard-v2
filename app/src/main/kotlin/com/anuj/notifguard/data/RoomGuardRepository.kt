@@ -134,11 +134,12 @@ class RoomGuardRepository(
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
-                    inspect()
+                    val whole = inspect()
                     contactState.value = loadContacts()
                     noteSaved()
                     setKeyMissing(false)
                     roomHabits.tidy()
+                    if (whole) sweepVault()
                 }
             } finally {
                 ready.complete(Unit)
@@ -161,10 +162,12 @@ class RoomGuardRepository(
         setKeyMissing(keyMissing.value)
     }
 
-    /** Finds people who were saved and can't be had back, and sets aside what is left of them. */
-    private suspend fun inspect() {
+    /**
+     * Finds people who were saved and can't be had back, and sets aside what is left of them. False if there were any.
+     */
+    private suspend fun inspect(): Boolean {
         val before = damage.marker
-        val rows = damage.contactRows() ?: return
+        val rows = damage.contactRows() ?: return true
         val bad = rows.filter { open(Contact.serializer(), it.second) == null }
         val newKey = before != null && before.key.isNotEmpty() && before.key != crypto.fingerprint(MARK)
         when {
@@ -178,6 +181,22 @@ class RoomGuardRepository(
                 if (before != null) flag()
             }
             rows.isEmpty() && before?.people == true -> flag()
+        }
+        return bad.isEmpty()
+    }
+
+    /**
+     * Puts right what is left in the vault of somebody deleted or no longer private. Only when every contact can be
+     * read: one that can't may be the very person it belongs to.
+     */
+    private suspend fun sweepVault() {
+        if (damagedState.value) return
+        db.withTransaction {
+            val rows = dao.contacts()
+            val people = rows.mapNotNull { row -> open(Contact.serializer(), row.data)?.copy(id = row.id) }
+            if (people.size != rows.size) return@withTransaction
+            dao.eraseOrphanVault()
+            people.filter { it.tier != Tier.PRIVATE }.forEach { dao.releaseVault(it.id) }
         }
     }
 
@@ -234,7 +253,12 @@ class RoomGuardRepository(
             val before = contactState.value.firstOrNull { it.id == contact.id }
             // Switched off they weren't to be heard from; private, that would leave them in the open.
             val next = if (contact.tier == Tier.PRIVATE && before != null && before.tier != Tier.PRIVATE) contact.switched(true) else contact
-            val inserted = dao.upsertContact(ContactRow(next.id, seal(Contact.serializer(), next)))
+            val row = ContactRow(next.id, seal(Contact.serializer(), next))
+            val inserted = db.withTransaction {
+                // No longer private, what was hidden of theirs would be left where nobody can see it.
+                if (before?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) dao.releaseVault(next.id)
+                dao.upsertContact(row)
+            }
             val id = if (next.id == 0L) inserted else next.id
             val saved = next.copy(id = id)
             contactState.value = loadContacts()
@@ -252,7 +276,10 @@ class RoomGuardRepository(
         writing.withLock {
             // Ahead of the delete, so that stopping in between never reads as damage.
             if (contactState.value.all { it.id == id }) damage.mark { it.copy(people = false) }
-            dao.deleteContact(id)
+            db.withTransaction {
+                dao.eraseVault(id)
+                dao.deleteContact(id)
+            }
             contactState.value = loadContacts()
         }
     }

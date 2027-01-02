@@ -53,6 +53,74 @@ class RepositoryTest {
         assertEquals(GuardSettings(guardOn = false, allowedPackages = setOf("a")), second.settings.value)
     }
 
+    private fun rows(repository: GuardRepository, box: Box) = runBlocking { repository.messages(box).first().map { it.text } }
+
+    @Test
+    fun `somebody no longer private gets their vault back in the Inbox`() = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val neha = repository.saveContact(PRIYA.copy(name = "Neha", handles = emptyList()))
+        repository.addMessages(listOf(message(1, Box.VAULT).copy(contactId = priya), message(2, Box.VAULT).copy(contactId = neha)))
+        repository.saveContact(repository.contacts.value.first { it.id == priya }.copy(tier = Tier.PICKED))
+        assertEquals(listOf("m1"), rows(repository, Box.INBOX))
+        assertEquals(listOf("m2"), rows(repository, Box.VAULT))
+        assertTrue(repository.messages(Box.INBOX).first().all { it.contactId == priya })
+    }
+
+    @Test
+    fun `deleting somebody takes their vault with them and nothing else`() = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val neha = repository.saveContact(PRIYA.copy(name = "Neha", handles = emptyList()))
+        repository.addMessages(
+            listOf(
+                message(1, Box.VAULT).copy(contactId = priya), message(2, Box.INBOX).copy(contactId = priya),
+                message(3, Box.VAULT).copy(contactId = neha),
+            ),
+        )
+        repository.deleteContact(priya)
+        assertEquals(listOf("m3"), rows(repository, Box.VAULT))
+        assertEquals(listOf("m2"), rows(repository, Box.INBOX))
+    }
+
+    /** Rows as an older version could leave them: under a private person, under one no longer, and under nobody. */
+    private fun leftBehind(): List<Long> = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val rahul = repository.saveContact(RAHUL)
+        repository.addMessages(
+            listOf(
+                message(1, Box.VAULT).copy(contactId = priya), message(2, Box.VAULT).copy(contactId = rahul),
+                message(3, Box.VAULT).copy(contactId = 99),
+            ),
+        )
+        repository.close()
+        listOf(priya, rahul)
+    }
+
+    @Test
+    fun `at start what nobody can see in the vault is put right`() = runBlocking {
+        val (priya, rahul) = leftBehind()
+        val repository = open()
+        assertEquals(listOf("m1"), rows(repository, Box.VAULT))
+        assertEquals(listOf(rahul), repository.messages(Box.INBOX).first().map { it.contactId })
+        assertEquals(listOf(priya), repository.messages(Box.VAULT).first().map { it.contactId })
+    }
+
+    @Test
+    fun `nothing is swept while somebody can't be read`() = runBlocking {
+        leftBehind()
+        android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("guard.db").path, null, 0).use {
+            it.execSQL("UPDATE contacts SET data = x'010203' WHERE id = (SELECT MIN(id) FROM contacts)")
+        }
+        // The start that finds it, and the one after.
+        repeat(2) {
+            val repository = open()
+            assertEquals(listOf("m3", "m2", "m1"), rows(repository, Box.VAULT))
+            repository.close()
+        }
+    }
+
     @Test
     fun `a copy brought back under somebody private leaves its messages in their vault`() = runBlocking {
         val repository = open()
