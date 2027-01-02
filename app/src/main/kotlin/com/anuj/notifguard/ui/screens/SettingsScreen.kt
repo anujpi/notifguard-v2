@@ -27,10 +27,7 @@ import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
-import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Choice
-import com.anuj.notifguard.ui.components.PlateButton
-import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
@@ -38,6 +35,8 @@ import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Side
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.coverStatusBar
+import com.anuj.notifguard.service.ProofRecord
+import androidx.compose.ui.platform.LocalContext
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.launch
 
@@ -54,7 +53,6 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         scope.launch { graph.repository.updateSettings(change) }
     }
     val scroll = rememberScrollState()
-    var originals by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
         // Where the Inbox has its title, in the same size: both tabs say their word below already.
         Text(
@@ -97,15 +95,12 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         ToggleRow("Show on the lock screen", "Says one came, not from whom", settings.privateOnLock) { on ->
             update { it.copy(privateOnLock = on) }
         }
-        // Underlined words and not a row: the page is to stay two screens.
-        PlateButton("Hide the originals", Modifier.padding(start = Side - TextReach).height(48.dp), ButtonTone.TEXT) { originals = true }
 
         Section("This app")
         StopsRow { go(Routes.SETUP) }
-        LinkRow("Run setup again", "Access, battery and other apps") { go(Routes.SETUP) }
+        LinkRow("Run setup again", ProofRecord(LocalContext.current).line() ?: "Access, other apps, and proof that it works") { go(Routes.SETUP) }
         LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
         LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
         Spacer(Modifier.height(TabBarSpace))
     }
-    OriginalsSheet(graph, originals) { originals = false }
 }

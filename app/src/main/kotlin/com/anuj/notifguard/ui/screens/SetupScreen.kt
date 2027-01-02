@@ -101,6 +101,7 @@ import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.flood
 import com.anuj.notifguard.ui.theme.Board
 import com.anuj.notifguard.ui.theme.GreenBoard
+import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.Rubber
 import com.anuj.notifguard.ui.theme.StrangerCord
@@ -277,6 +278,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
     val status = rememberAccess(graph)
     val scope = rememberCoroutineScope()
     var adding by rememberSaveable { mutableStateOf(false) }
+    var originals by rememberSaveable { mutableStateOf(false) }
     var skipped by rememberSaveable { mutableStateOf(false) }
     val sleepList = remember { graph.access.neverSleepingIntent() }
     fun open(intent: Intent) {
@@ -409,7 +411,9 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
                     open(graph.access.notificationSettingsIntent(whatsApp))
                 }
                 Note("Chats muted inside WhatsApp itself send NotifGuard nothing.")
+                if (!first) PlateButton("Hide the originals", Modifier.offset(x = -TextReach).padding(top = 8.dp), ButtonTone.TEXT) { originals = true }
             }
+            if (!first) ProofRow { go(Routes.PROOF) }
             Spacer(Modifier.height(16.dp))
         }
         // With nobody picked everyone is silenced, so finishing like that has to be asked for first.
@@ -422,6 +426,7 @@ private fun Steps(graph: AppGraph, first: Boolean, finish: () -> Unit, back: () 
         )
     }
     AddSheet(graph, adding, { adding = false }, go)
+    OriginalsSheet(graph, originals) { originals = false }
 }
 
 private val CordWidth = 4.dp

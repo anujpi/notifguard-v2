@@ -67,8 +67,11 @@ class GuardListenerService : NotificationListenerService() {
     private var watchingScreen = false
     private val alarms by lazy { AlarmSound(applicationContext) }
 
+    private val proof = ProofListener(::silence, { graph.repository.settings.value.guardOn && !graph.repository.locked.value }, ::alertedAt)
+
     override fun onListenerConnected() {
         GuardState.connected.value = true
+        ProofLine.listener = proof
         (application as GuardApp).watchdog.connected()
         watchScreen()
         scope?.cancel()
@@ -113,6 +116,7 @@ class GuardListenerService : NotificationListenerService() {
             it.stale()
             arrived += sbn.key
         }
+        ProofLine.posted(sbn, packageName)
         handle(sbn, replay = false)
     }
 
@@ -132,6 +136,8 @@ class GuardListenerService : NotificationListenerService() {
 
     private fun stop() {
         GuardState.connected.value = false
+        proof.restore()
+        if (ProofLine.listener === proof) ProofLine.listener = null
         scope?.cancel()
         scope = null
         alarms.muted = false
@@ -169,6 +175,12 @@ class GuardListenerService : NotificationListenerService() {
         } finally {
             if (sweeping === snapshot) sweeping = null
         }
+    }
+
+    private fun alertedAt(key: String): Long {
+        val ranking = Ranking()
+        val found = runCatching { currentRanking?.getRanking(key, ranking) == true }.getOrDefault(false)
+        return if (found) ranking.lastAudiblyAlertedMillis.coerceAtLeast(0) else 0
     }
 
     private fun current(): List<StatusBarNotification> =

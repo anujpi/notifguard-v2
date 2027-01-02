@@ -267,6 +267,9 @@ class GuardProcessor(
         if (repository.settings.value.privateOnLock) noted = lockNote?.show(missed.values.sumOf { it.count })
     }
 
+    /** The ping and banner a message would bring, with nothing stored, remembered or counted. For the self-test. */
+    fun rehearse(decision: Decision) = announce(decision)
+
     /** Returns once everything queued for storage so far has been written. */
     suspend fun flush() {
         val done = CompletableDeferred<Unit>()

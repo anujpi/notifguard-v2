@@ -209,6 +209,7 @@ class AddSheetTest {
     @Test fun `hiding the originals can be read again from Settings`() {
         compose.launch(Demo.graph())
         compose.tapLabel("Settings tab")
+        compose.tap("Run setup again", scroll = true)
         compose.tap("Hide the originals", scroll = true)
         compose.onNodeWithText("turn off Pop-up", substring = true).assertIsDisplayed()
         assertEquals(1, compose.onAllNodesWithContentDescription("Close").fetchSemanticsNodes().size)
