@@ -101,7 +101,7 @@ different kinds, never between rows.
 | `Segmented` | Two or three options side by side, white key inside the frame on the chosen one | disabled option shows a lock |
 | `Chip` | Filters, and small sets that wrap | flat dark, selected is a white plate; `dot` adds a person's colour |
 | `PlateButton` | SOLID, FLAT, TEXT, DANGER | SOLID goes down 3 dp when pressed. Disabled is a 1 dp outline with the words for what is missing; don't show one where something else on the page already says it. TEXT reaches `TextReach` past its words, and `TopBar` allows for it. On yellow DANGER is the light plate, since SOLID is black there |
-| `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub` |
+| `Field` | Hole in the board with a 2 dp edge | focused edge is ink; placeholder is `sub`. `secret` shows dots and gets a password keyboard |
 | `LinkRow` | Goes somewhere; the arrow itself ends on the 24 dp edge, not its box | optional value at the right |
 | `dissolve`, `fadeIntoBoard` | The one 16 dp fade (`BarFade`). `fadeIntoBoard` above a fixed bar on a plain board; `dissolve` where cords or a sheet are behind | |
 | `Alert` | Yellow plate: what is wrong, and one button | has an ink edge on a yellow board |
@@ -239,9 +239,18 @@ is one step that explains Android's first refusal in the order he will meet it. 
 what won't work without it.
 
 **Welcome.** The idea in one picture, and it fills everything the words leave: three cords from the camera, each straight down into
-its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, and "Set it up". It opens yellow, with ten dark
+its own 44 dp socket, drawn half as big again as on Home. Under it the sentence, one line, the lever, "Set it up", and in underlined words
+"Bring back from a file". It opens yellow, with ten dark
 cords pouring out to both edges between the three, "Everyone can reach you". Switched on it turns green, the ten go back in, the three
 haven't moved, and it says "Only people you pick can reach you". The three have no names, so they can't be taken for real ones.
+
+**Save and bring back.** From Settings, a first choice, "Save them" or "Bring them back", then one page each, "Save" and "Bring back"; Welcome
+leads straight to the second. Back goes to the choice, or out where the page began. Each ends in "Done". Over the controls is a flat steel
+case, made as the Quiet box is, with two latches and a hinged lid: open with four plugs lying in it, or shut. A good save shuts it in 420 ms,
+latches last, with one tick of the phone; bringing back opens it; a failure moves nothing. The plugs are always the same four colours,
+whoever is saved, and it has no number and nothing for a screen reader, so it tells nothing. It isn't there while he types or with the phone
+on its side. What is typed or chosen lasts through a turn of the phone and is only in memory. Nobody private here or in the file comes out
+of it picked: whoever shares a link or a name with them becomes one with them, and the page never says so.
 
 **Quiet box.** The other side of Home: everyone who isn't connected. The page is the box. "Quiet box", the count under it, then a
 steel box with a card of paper per app standing in it, each over the foot of the one behind, and the box's front after the last. It

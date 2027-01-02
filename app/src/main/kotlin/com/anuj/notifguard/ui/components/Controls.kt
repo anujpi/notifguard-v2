@@ -88,10 +88,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
@@ -438,6 +441,8 @@ fun Field(
     modifier: Modifier = Modifier,
     keyboard: KeyboardType = KeyboardType.Text,
     lines: Int = 1,
+    /** A password: dots, and a keyboard that neither corrects nor suggests. */
+    secret: Boolean = false,
     /** The keyboard's own key sends it. */
     onSend: (() -> Unit)? = null,
 ) {
@@ -447,13 +452,14 @@ fun Field(
     Unlearned { BasicTextField(
         value,
         onChange,
-        modifier.fillMaxWidth().labelled(placeholder, value),
+        modifier.fillMaxWidth().labelled(placeholder, value).then(if (secret) Modifier.semantics { password() } else Modifier),
         singleLine = lines == 1,
         maxLines = lines,
         interactionSource = source,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = board.ink),
         cursorBrush = SolidColor(board.ink),
-        keyboardOptions = fieldKeyboard(keyboard, onSend),
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = if (secret) KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false) else fieldKeyboard(keyboard, onSend),
         keyboardActions = KeyboardActions(onSend = { onSend?.invoke() }),
         decorationBox = { inner -> FieldPlate(value, placeholder, focused, inner) },
     ) }
