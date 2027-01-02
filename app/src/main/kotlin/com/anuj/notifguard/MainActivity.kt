@@ -29,8 +29,9 @@ class MainActivity : FragmentActivity() {
     private val answerOf = MutableStateFlow<Asked?>(null)
 
     override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        asked(intent)
+        val safe = known(intent)
+        super.onNewIntent(safe)
+        asked(safe)
     }
 
     override fun onResume() {
@@ -52,6 +53,22 @@ class MainActivity : FragmentActivity() {
         const val ANSWER_KEY = "answer_key"
 
         /**
+         * [intent] with nothing in it but what this app puts there. Any app can open this one, and with something in it
+         * that can't be read, the first look at it would take the app down, and the guard with it.
+         */
+        internal fun known(intent: Intent?): Intent {
+            val safe = (if (intent == null) Intent() else Intent(intent)).replaceExtras(null as Bundle?)
+            runCatching {
+                val vault = intent?.getLongExtra(VAULT_OF, 0) ?: 0
+                val answer = intent?.getLongExtra(ANSWER_OF, 0) ?: 0
+                val key = intent?.getStringExtra(ANSWER_KEY)
+                if (vault != 0L) safe.putExtra(VAULT_OF, vault)
+                if (answer != 0L) safe.putExtra(ANSWER_OF, answer).putExtra(ANSWER_KEY, key)
+            }
+            return safe
+        }
+
+        /**
          * Opens the app from a notification or tile. [from] only keeps the intents apart: Android takes two that differ
          * in their extras alone for one, and each would overwrite the other's. Nothing reads it.
          */
@@ -60,6 +77,8 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before Android or anything else reads it.
+        intent = known(intent)
         super.onCreate(savedInstanceState)
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)

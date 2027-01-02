@@ -250,4 +250,30 @@ class BackupTest {
         repository.bringBack(Backup(listOf(open.copy(enabled = false)), settings))
         assertTrue(repository.contacts.value.single().enabled)
     }
+
+    @Test fun `a bank is not brought back, and he hears how many`() {
+        fun sms(name: String, tier: Tier = Tier.PICKED) = Contact(name = name, tier = tier, handles = listOf(Handle(AppNames.GOOGLE_MESSAGES, HandleType.NAME, name)))
+        val friend = Demo.rahul.copy(id = 0, handles = Demo.rahul.handles + Handle(AppNames.GOOGLE_MESSAGES, HandleType.NAME, "VM-HDFCBK"))
+        val from = Backup(listOf(sms("VM-HDFCBK"), Contact(name = "HDFC Bank"), friend, sms("143", Tier.PRIVATE)), GuardSettings(allowedPackages = setOf("com.phonepe.app", "in.swiggy.android")))
+        val repo = FakeRepository()
+        assertEquals(2, runBlocking { repo.bringBack(from) })
+        assertEquals(listOf(friend.name, "143"), repo.contacts.value.map { it.name })
+        assertFalse(repo.contacts.value.first().handles.any { it.value == "VM-HDFCBK" })
+        assertEquals(setOf("in.swiggy.android"), repo.settings.value.allowedPackages)
+
+        // Picked by himself on this phone: that stands.
+        val his = FakeRepository()
+        runBlocking { his.saveContact(sms("VM-HDFCBK")) }
+        assertEquals(0, runBlocking { his.bringBack(Backup(listOf(sms("VM-HDFCBK")), GuardSettings())) })
+        assertEquals(1, his.contacts.value.size)
+    }
+
+    @Test fun `a file can't hold more words, times or apps than anybody would`() {
+        val many = (1..50_000).map { "word$it" }
+        val big = settings.copy(words = many, answers = many, allowedPackages = many.toSet(), notThem = many.toSet())
+        val back = BackupFormat.open(BackupFormat.seal(Backup(listOf(Demo.rahul.copy(name = "n".repeat(1_000_000))), big), password), password)
+        assertTrue(back.settings.words.size <= 200 && back.settings.answers.size <= 200)
+        assertTrue(back.settings.allowedPackages.size <= 2000 && back.settings.notThem.size <= 2000)
+        assertTrue(back.contacts.single().name.length <= 500)
+    }
 }

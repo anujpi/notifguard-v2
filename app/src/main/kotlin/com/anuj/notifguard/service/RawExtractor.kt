@@ -17,6 +17,8 @@ import com.anuj.notifguard.core.TextCleaner
 object RawExtractor {
     private const val LINES = 50
     private const val MESSAGES = 100
+    /** All the messages of one notification together. Chat apps send a couple of dozen short ones. */
+    private const val WORDS = 40_000
     private const val PEOPLE = 100
     private const val EXTRAS = 50
 
@@ -46,6 +48,7 @@ object RawExtractor {
         importance: Int = 3,
         rankedShortcutId: String? = null,
         redacted: String? = redactedText(),
+        doubted: Boolean = false,
     ): RawNotification {
         val n = sbn.notification
         val extras = n.extras ?: Bundle()
@@ -78,6 +81,10 @@ object RawExtractor {
                 .take(PEOPLE).filterNotNull().map { RawPerson(uri = it.clip()) }
         }
 
+        val all = (messages(Notification.EXTRA_HISTORIC_MESSAGES) + messages(Notification.EXTRA_MESSAGES)).takeLast(MESSAGES)
+        // Anybody can write what Android writes in place of words it holds back. Android does it to the whole notification.
+        val held = redacted != null && all.isNotEmpty() && all.all { it.text == null || it.text == redacted } && all.any { it.text != null }
+        val kept = within(if (held || redacted == null) all else all.filterNot { it.text == redacted })
         val raw = RawNotification(
             // The keys stay whole: Android takes a notification down by its exact one.
             key = sbn.key,
@@ -104,7 +111,9 @@ object RawExtractor {
                 .take(LINES).mapNotNull { it?.clip() },
             conversationTitle = name(Notification.EXTRA_CONVERSATION_TITLE),
             isGroupConversation = safe { extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION) } == true,
-            messages = (messages(Notification.EXTRA_HISTORIC_MESSAGES) + messages(Notification.EXTRA_MESSAGES)).takeLast(MESSAGES),
+            messages = kept.first,
+            cut = kept.second,
+            doubted = doubted,
             people = people,
             selfName = selfName,
             shortcutId = (safe { n.shortcutId } ?: rankedShortcutId)?.clip(),
@@ -119,8 +128,19 @@ object RawExtractor {
                 }
                 .toMap(),
         )
-        val words = listOf(raw.title, raw.text, raw.bigText) + raw.messages.map { it.text }
-        return if (redacted != null && redacted in words) raw.copy(hidden = true) else raw
+        val hidden = held || redacted != null && all.isEmpty() && redacted in listOf(raw.title, raw.text, raw.bigText)
+        return if (hidden) raw.copy(hidden = true) else raw
+    }
+
+    /** [messages] with no more than [WORDS] characters, and whether any lost theirs. The newest keep them, and who wrote stays on all. */
+    private fun within(messages: List<RawMessage>): Pair<List<RawMessage>, Boolean> {
+        var left = WORDS
+        var cut = false
+        val kept = messages.asReversed().map {
+            left -= it.text?.length ?: 0
+            if (left >= 0 || it.text.isNullOrEmpty()) it else it.copy(text = null).also { cut = true }
+        }
+        return kept.asReversed() to cut
     }
 
     private fun message(bundle: Bundle, self: Person?): RawMessage {

@@ -12,20 +12,23 @@ maintainer sees. Say what you did, what happened, and the version (Settings, Upd
 | | Read | Kept |
 |---|---|---|
 | Bank and UPI apps it knows | **Never**, not even the title. On Android 12 and later it also asks Android, once, not to send them at all. "Bank apps" under "What else gets through" says if one still gets in | Nothing |
-| Texts from a business or short number, such as `VM-HDFCBK` or `56161` | The sender only | Nothing |
+| Texts from a business or short number, such as `VM-HDFCBK`, `HDFC Bank` or `56161`, in an SMS app Raku knows, Truecaller or the phone's own SMS app | The sender only | Nothing |
 | Mail from a bank or payment service, such as `HDFC Bank` or `alerts@hdfcbank.net` | The sender only | Nothing |
-| A one-time code or bank message that comes another way, such as WhatsApp or the subject of a mail | In memory, to recognise it | Nothing, unless it is from someone you picked |
+| A one-time code that comes another way, such as WhatsApp or the subject of a mail | In memory, to recognise it | Nothing, unless someone you picked or made private wrote it, or it is in a group you picked |
+| A bank message in a chat app, when the sender is called like a bank or it is written as only a bank writes | In memory, to recognise it | Nothing, with the same exceptions |
 | People you picked | Yes | Inbox, encrypted |
 | Private people | Yes | Vault, encrypted, behind your fingerprint or PIN |
 | Everyone else | Yes | Quiet box, encrypted, the last 1,000 messages |
 | The debug log, if you switch it on | Yes | Encrypted, for 7 days. Codes and bank messages are blanked |
 
-If you pick a bank, or a business number, yourself, it is treated like anybody you picked.
+If you pick a bank, or a business number, yourself, it is treated like anybody you picked. So is a person whose name looks like a bank's, once you add them.
 
 Backup files hold people and settings, never messages. Codes and bank messages that versions before 1.5.2 kept are deleted when 1.5.2 first starts.
 
 ### What that does not mean
 
+- **Recognising a code is guesswork.** Raku looks for a word for it with a number close by, in English, Hindi and Marathi. A code on its own, in a picture, or worded in some new way is a message like any
+  other, and can be in the Quiet box. So can a friend's message about money.
 - Android hands a whole notification to an app with notification access. For a text or mail from a bank, "the sender only" means that Raku's code looks at nothing else, and a test fails if it does.
   It is not a wall built by Android. Only blocking the app in Android's own settings is: **Notification access, Raku**, and switch off the app. Do that for your SMS or
   mail app if you want Raku to see nothing in it; people who write there then can't ring either, and your words aren't looked for.
@@ -34,6 +37,14 @@ Backup files hold people and settings, never messages. Codes and bank messages t
 - Bank apps, and banks that send mail, are known by a list. One that isn't on it is caught by its words, if they look like a bank's. Block it in Android's settings to be sure, and
   [tell us its name](https://github.com/anujpi/raku-android/issues/new/choose).
 - Promotional texts, whose sender ends in `-P`, are treated like any other.
+
+## Who somebody is
+
+- Raku knows people by what a notification shows. Where an app gives each chat an id, and you linked the chat, a different id with the same name is marked as "a chat you didn't link". Where there is no id,
+  or you added someone by name only, **anyone with that name looks the same**. Link the chat, and check in the app itself before you send money or a code.
+- An app that came with the phone or from a store that did is taken for what its name says. Any other, such as one installed from a file, can only show people whose chat in it you linked.
+- For private people it is the other way round: when in doubt, Raku hides. So somebody who uses their name can have a message of their own hidden.
+- Instagram shows names only, and they change. Raku remembers up to five accounts that came with the name you linked, and hides them all.
 
 ## The internet
 

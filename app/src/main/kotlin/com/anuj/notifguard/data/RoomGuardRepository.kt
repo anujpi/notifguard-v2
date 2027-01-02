@@ -187,16 +187,16 @@ class RoomGuardRepository(
             val gone = batch.filter { row ->
                 val message = open(MessagePayload.serializer(), row.data) ?: return@filter false
                 NeverRead.holds(row.packageName, message.group ?: message.sender, people) ||
-                    NeverKeep.holds(message.text, row.packageName) ||
+                    NeverKeep.holds(message.text, row.packageName, message.sender) ||
                     NeverKeep.holds("${message.sender}\n${message.text}", row.packageName)
             }
             if (gone.isNotEmpty()) dao.deleteMessages(gone.map { it.id })
         }
         val seen = dao.allSeen().filter { row ->
-            open(SeenPayload.serializer(), row.data)?.let { NeverRead.holds(it.packageName, it.name, people) } == true
+            open(SeenPayload.serializer(), row.data)?.let { NeverRead.holds(it.packageName, it.name, people) || NeverKeep.holds(it.name, it.packageName) } == true
         }
         seen.map { it.id }.chunked(BATCH).forEach { dao.deleteSeen(it) }
-        roomHabits.forget { NeverRead.holds(it.packageName, it.displayName, people) }
+        roomHabits.forget { NeverRead.holds(it.packageName, it.displayName, people) || NeverKeep.holds(it.displayName, it.packageName) }
         exports.deleteRecursively()
         if (able()) prefs.edit().putBoolean(CLEANED, true).apply()
     }
@@ -493,12 +493,20 @@ class RoomGuardRepository(
             }
             messages.map { it.box }.distinct().forEach { box ->
                 when (box) {
-                    Box.QUIET -> dao.trimMessages(box.name, QUIET_CAP)
-                    Box.INBOX -> dao.trimMessages(box.name, INBOX_CAP)
+                    Box.QUIET -> trim(box, QUIET_CAP)
+                    Box.INBOX -> trim(box, INBOX_CAP)
                     Box.VAULT -> Unit
                 }
             }
+            messages.filter { it.box != Box.VAULT }.distinctBy { it.box to it.packageName }.forEach { dao.trimDated(it.box.name, it.packageName, DATED_CAP) }
+            messages.filter { it.box == Box.VAULT && it.notificationKey == POSED && it.contactId != null }.distinctBy { it.contactId to it.packageName }
+                .forEach { dao.trimPosed(it.contactId!!, it.packageName, POSED_CAP) }
         }
+    }
+
+    /** Room is made where the most is, so that one app can't push out what came from the others. */
+    private suspend fun trim(box: Box, cap: Int) {
+        for ((app, count) in overfull(dao.held(box.name).associate { it.packageName to it.count }, cap)) dao.dropOldest(box.name, app, count)
     }
 
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = dao.markRead(box.name, contactId, packageName)
@@ -543,7 +551,10 @@ class RoomGuardRepository(
             dao.upsertSeen(
                 SeenRow(old?.id ?: 0, fingerprint, sender.lastSeen, seal(SeenPayload.serializer(), merged)),
             )
-            dao.trimSeen(SEEN_CAP)
+            if (dao.seenCount() > SEEN_CAP) {
+                val rows = dao.allSeen().sortedBy { it.lastSeen }.groupBy { open(SeenPayload.serializer(), it.data)?.packageName.orEmpty() }
+                overfull(rows.mapValues { it.value.size }, SEEN_CAP).forEach { (app, count) -> dao.deleteSeen(rows.getValue(app).take(count).map { it.id }) }
+            }
         }
     }
 
@@ -625,6 +636,25 @@ class RoomGuardRepository(
     }
 
     companion object {
+        /** How many to drop from which app, always from the one with the most, until [cap] are left. */
+        internal fun overfull(held: Map<String, Int>, cap: Int): Map<String, Int> {
+            var over = held.values.sum() - cap
+            val left = held.toMutableMap()
+            while (over > 0) {
+                val (app, most) = left.maxBy { it.value }
+                // Down to the next one in a single step, as there can be many.
+                val next = left.filterKeys { it != app }.values.maxOrNull() ?: 0
+                val gone = minOf(over, maxOf(most - next, 1))
+                left[app] = most - gone
+                over -= gone
+            }
+            return left.mapValues { held.getValue(it.key) - it.value }.filterValues { it > 0 }
+        }
+
+        /** Dates found in messages, for each app and box. */
+        const val DATED_CAP = 200
+        /** Messages that only used a private person's name, for each app. */
+        const val POSED_CAP = 50
         const val QUIET_CAP = 1000
         const val INBOX_CAP = 2000
         const val DEBUG_CAP = 200

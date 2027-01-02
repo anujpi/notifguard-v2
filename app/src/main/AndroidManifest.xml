@@ -19,6 +19,11 @@
 
     <queries>
         <package android:name="com.samsung.android.lool" />
+        <!-- What installs apps, or brings them over from an old phone: see AppTrust.kt. -->
+        <package android:name="com.android.vending" />
+        <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.sec.android.easyMover" />
+        <package android:name="com.google.android.apps.restore" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

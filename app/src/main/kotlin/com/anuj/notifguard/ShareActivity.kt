@@ -23,8 +23,11 @@ import kotlinx.coroutines.launch
 /** Text shared from another app, kept to be reminded of. Only the sheet that asks when stands over that app. */
 class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Any app can send anything here. What can't be read is as good as nothing, and nobody else gets to read it either.
+        val shared = intent.takeIf { it.action == Intent.ACTION_SEND }?.let { runCatching { it.getCharSequenceExtra(Intent.EXTRA_TEXT) }.getOrNull() }
+        intent.replaceExtras(null as Bundle?)
         super.onCreate(savedInstanceState)
-        val text = intent.takeIf { it.action == Intent.ACTION_SEND }?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { TextCleaner.clip(it, TextCleaner.TEXT) }?.trim()
+        val text = shared?.let { TextCleaner.clip(it, TextCleaner.TEXT) }?.trim()
         val graph = (application as? GraphOwner)?.graph
         if (text.isNullOrEmpty() || graph == null) return finish()
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)

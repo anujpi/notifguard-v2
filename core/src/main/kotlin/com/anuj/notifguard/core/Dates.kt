@@ -74,8 +74,13 @@ object Dates {
     private val baje = words("(\\d{1,2})(?::([0-5]\\d))? *baje")
     private val sentenceEnd = Regex("[!?\\n;]+|\\.(?=\\s|$)")
 
+    /** The year 9000. */
+    private const val LATEST = 221_845_392_000_000L
+
     /** Null when nothing here is about an exam, a deadline or a class. */
     fun read(text: String, sent: Long, zone: ZoneId = ZoneId.systemDefault()): Reading? {
+        // An app may write any time, and no calendar goes that far.
+        if (sent !in 0..LATEST) return null
         val spelled = text.take(TextCleaner.TEXT).replace(Regex("(?i)\\b([ap])\\.m\\.?"), "$1m")
         val lower = spelled.lowercase().let { if (it.length == spelled.length) it else spelled }
         if (noise.containsMatchIn(lower)) return null

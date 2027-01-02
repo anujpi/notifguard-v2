@@ -53,7 +53,10 @@ class HostileNotificationTest {
         assertTrue(raw.textLines.all { it.length == 500 })
         assertEquals(100, raw.messages.size)
         assertEquals(300L, raw.messages.last().time)
-        assertTrue(raw.messages.all { it.text!!.length == 5_000 && it.sender!!.name!!.length == 500 })
+        assertTrue(raw.messages.all { it.sender!!.name!!.length == 500 })
+        // All of them together hold no more than eight such long ones.
+        assertEquals(List(92) { null } + List(8) { 5_000 }, raw.messages.map { it.text?.length })
+        assertTrue(raw.cut)
         assertEquals(100, raw.people.size)
         assertTrue(raw.people.all { it.key!!.length == 500 })
         assertTrue(raw.extras.size <= 50 && raw.extras.values.all { it.length <= 500 })

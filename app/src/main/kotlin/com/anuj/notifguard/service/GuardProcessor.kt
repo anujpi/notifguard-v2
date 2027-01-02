@@ -14,6 +14,8 @@ import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
 import com.anuj.notifguard.core.Insist
+import com.anuj.notifguard.core.NeverKeep
+import com.anuj.notifguard.core.NeverRead
 import com.anuj.notifguard.core.ParsedMessage
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Handle
@@ -33,6 +35,7 @@ import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.GuardRepository
+import com.anuj.notifguard.data.POSED
 import com.anuj.notifguard.data.Seen
 import com.anuj.notifguard.data.SeenSender
 import com.anuj.notifguard.data.StoredMessage
@@ -199,10 +202,11 @@ class GuardProcessor(
         val (_, settings) = repository.settings.value.at(now).inMode(repository.contacts.value.map { it.standing(now) }, now)
         if (!settings.guardOn) return
         val asked = when (packageName) {
-            in AppNames.sms -> settings.codesThrough || settings.moneyOut
             // Banks mail far more than they have to say.
             in AppNames.mail -> false
-            else -> settings.moneyOut
+            in NeverRead.moneyApps -> settings.moneyOut
+            // The phone's SMS app, whichever that is.
+            else -> settings.codesThrough || settings.moneyOut
         }
         if (!asked && packageName !in settings.allowedPackages) return
         if (!passedOn.add("$key|$postTime")) return
@@ -262,6 +266,8 @@ class GuardProcessor(
         val parsed = decision.parsed
         val ringing = parsed.kind == ConversationKind.INCOMING_CALL
         if (!ringing && parsed.kind != ConversationKind.MISSED_CALL) return
+        // Anybody can call themselves that.
+        if (decision.stranger) return
         val who = decision.contact?.takeIf { it.ringTwice && it.tier == Tier.PICKED && it.kind == ContactKind.PERSON } ?: return
         if (ringing && Insist.talking(parsed.raw)) {
             insist.answered(who.id)
@@ -360,7 +366,8 @@ class GuardProcessor(
         }
         learn(decision)
         // Only for suggesting: a fault here must not count as one in the notification.
-        runCatching { habits.posted(decision.parsed, repository.contacts.value, replay) }.onFailure(trace)
+        // Apps put codes in titles too, and a title is who it is from.
+        if (!secret(decision)) runCatching { habits.posted(decision.parsed, repository.contacts.value, replay) }.onFailure(trace)
         parts.forEach { again.posted(it, shade, arrived, replay) }
         if (!replay && settings.guardOn) calls(decision, arrived)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
@@ -392,6 +399,8 @@ class GuardProcessor(
         }
     }
 
+    private fun secret(decision: Decision) = decision.contact == null && NeverKeep.isIn(decision.parsed.raw)
+
     private fun hidden(decision: Decision): Boolean {
         val parsed = decision.parsed
         val message = decision.hit ?: decision.newMessages.lastOrNull() ?: return false
@@ -411,7 +420,7 @@ class GuardProcessor(
     private fun chatOf(decision: Decision): Chat? {
         val parsed = decision.parsed
         // Nothing is ever sent back into a notification that only used their name.
-        val contact = decision.contact?.takeIf { it.id != 0L && !decision.posed } ?: return null
+        val contact = decision.contact?.takeIf { it.id != 0L && !decision.posed && !decision.stranger } ?: return null
         return when (parsed.kind) {
             ConversationKind.DIRECT -> Chat(contact.id, parsed.raw.packageName, null, parsed.raw.key)
             // A group that doesn't say its name would pass for a chat with them alone.
@@ -437,18 +446,20 @@ class GuardProcessor(
     private fun learn(decision: Decision) {
         val contact = decision.contact?.takeIf { it.tier == Tier.PRIVATE && it.id != 0L } ?: return
         val sender = decision.parsed.raw.instagramSender ?: return
-        if (decision.parsed.kind != ConversationKind.DIRECT || contact.knowsAccount()) return
+        if (decision.parsed.kind != ConversationKind.DIRECT || decision.parsed.raw.doubted || !contact.canLearn(sender)) return
         // By a chat he linked, not by the name he made up for them, which a stranger may have too.
         if (matcher.match(decision.parsed, listOf(contact.copy(name = ""))) == null) return
         writes.trySend {
             val now = repository.contacts.value.firstOrNull { it.id == contact.id }
-            if (now != null && now.tier == Tier.PRIVATE && !now.knowsAccount()) {
+            if (now != null && now.tier == Tier.PRIVATE && now.canLearn(sender)) {
                 repository.saveContact(now.copy(handles = now.handles + Handle(AppNames.INSTAGRAM, HandleType.PERSON_KEY, sender)))
             }
         }
     }
 
-    private fun Contact.knowsAccount() = handles.any { it.packageName == AppNames.INSTAGRAM && it.type == HandleType.PERSON_KEY }
+    /** A few, not one: a stranger who shows their name first would otherwise keep the real one from ever being known. */
+    private fun Contact.canLearn(account: String) =
+        handles.filter { it.packageName == AppNames.INSTAGRAM && it.type == HandleType.PERSON_KEY }.let { known -> known.size < ACCOUNTS && known.none { it.value == account } }
 
     /** Where the time went, so a slow banner can be blamed on the right one: the chat app, Android or this app. */
     /** Every private person is called "Private" in the log. The number tells one from another and says no more. */
@@ -517,7 +528,7 @@ class GuardProcessor(
             return
         }
         if (locked) return
-        val app = AppNames.label(raw.packageName)
+        val app = AppNames.label(raw.packageName) + if (decision.stranger) ", a chat you didn't link" else ""
         val tapped: () -> Unit = { open() }
         // Only for somebody picked; whether their app takes an answer is asked later.
         val answering = chatOf(decision)?.takeIf { contact.tier == Tier.PICKED && contact.id > 0 }?.let { chat ->
@@ -539,7 +550,7 @@ class GuardProcessor(
     private fun opener(decision: Decision, contact: Contact): () -> Opened {
         val raw = decision.parsed.raw
         val reason = decision.reason
-        val link = if (decision.posed) null else chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
+        val link = if (decision.posed || decision.stranger) null else chatLink(raw.packageName, raw.shortcutId, contact.takeIf { decision.parsed.kind != ConversationKind.GROUP && it.kind == ContactKind.PERSON })
         return {
             val from = clock()
             // Without its key there is only the app itself to open.
@@ -613,9 +624,10 @@ class GuardProcessor(
                     if (group != null && box != Box.VAULT) discreetName(name, it.sender ?: parsed.sender) else name
                 },
                 text = it.text,
-                time = if (it.time > 0) it.time else raw.postTime,
+                // Android says when it was posted; an app may write any time at all.
+                time = if (it.time in 1..raw.postTime) it.time else raw.postTime,
                 read = false,
-                notificationKey = if (decision.posed) "" else raw.key,
+                notificationKey = if (decision.posed) POSED else raw.key,
             )
         }
         val contact = decision.contact?.id
@@ -634,12 +646,12 @@ class GuardProcessor(
         val chat = parsed.kind == ConversationKind.DIRECT || parsed.kind == ConversationKind.GROUP ||
             parsed.kind == ConversationKind.MISSED_CALL
         // Words held back leave only the app's name, which is nobody to link.
-        if (!chat || decision.contact?.tier == Tier.PRIVATE || parsed.raw.hidden) return
+        if (!chat || decision.contact?.tier == Tier.PRIVATE || parsed.raw.hidden || secret(decision)) return
         val raw = parsed.raw
         val handles = matcher.handlesFor(parsed)
         fun seen(name: String?, isGroup: Boolean, own: (String) -> Boolean) {
             val display = TextCleaner.display(name)
-            if (display.isEmpty()) return
+            if (display.isEmpty() || NeverKeep.holds(display, raw.packageName)) return
             val sender = SeenSender(0, raw.packageName, display, isGroup, handles.filter { own(it.value) }, raw.postTime)
             val chat = "${raw.packageName}|$isGroup|${TextCleaner.key(display)}"
             val last = recorded[chat]
@@ -666,6 +678,8 @@ class GuardProcessor(
     }
 
     private companion object {
+        /** Instagram accounts remembered for one private person. */
+        const val ACCOUNTS = 5
         const val PASSED_KEPT = 200
         const val LOOKUP_MILLIS = 1_500L
         const val HUNG_UP_MILLIS = 10_000L

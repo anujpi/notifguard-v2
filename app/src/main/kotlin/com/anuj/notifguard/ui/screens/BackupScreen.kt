@@ -296,9 +296,9 @@ fun BackupScreen(
             drafts.busy = true
             scope.launch {
                 try {
-                    graph.repository.bringBack(all)
+                    val banks = graph.repository.bringBack(all)
                     drafts.chosen = null
-                    drafts.openSaid = "Brought back ${counted(all.contacts.size)}."
+                    drafts.openSaid = "Brought back ${counted(all.contacts.size - banks)}." + if (banks == 0) "" else " $banks left out: a bank or business, whose codes would be kept. Pick it again if you want that."
                     drafts.brought = true
                     drafts.broughtOnce = true
                 } catch (e: Exception) {

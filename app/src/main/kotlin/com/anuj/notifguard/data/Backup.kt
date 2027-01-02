@@ -1,7 +1,11 @@
 package com.anuj.notifguard.data
 
 import com.anuj.notifguard.core.Contact
+import com.anuj.notifguard.core.AppNames
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.NeverRead
+import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.PingSound
 import com.anuj.notifguard.core.Tier
 import java.io.ByteArrayOutputStream
@@ -103,12 +107,42 @@ object BackupFormat {
         }
         val backup = runCatching { json.decodeFromString(Backup.serializer(), plain.decodeToString()) }.getOrNull()
         plain.fill(0)
-        return backup?.takeIf { it.contacts.size <= MAX_CONTACTS && it.contacts.all(::sound) } ?: throw BadBackup(DAMAGED)
+        return backup?.takeIf { it.contacts.size <= MAX_CONTACTS && it.contacts.all(::sound) }?.modest() ?: throw BadBackup(DAMAGED)
     }
 
     /** An hour outside the day would stop the app wherever the night is worked out. */
     private fun sound(contact: Contact) =
         contact.handles.size <= MAX_HANDLES && contact.name.isNotBlank() && (contact.nightFrom ?: 0) in 0..23 && contact.nightTo in 0..23
+
+    /** With no more of anything than somebody could have set up by hand: some of it is gone over for every message. */
+    private fun Backup.modest() = Backup(
+        contacts.map {
+            it.copy(
+                name = TextCleaner.clip(it.name, TextCleaner.NAME), symbol = it.symbol?.take(MAX_SYMBOL), againAfter = it.againAfter?.takeIf { m -> m in 1..DAY },
+                handles = it.handles.filter { h -> h.value.isNotBlank() && h.value.length <= TextCleaner.NAME },
+            )
+        },
+        settings.copy(
+            words = settings.words.filter { it.isNotBlank() && it.length <= MAX_WORD }.take(MAX_WORDS),
+            answers = settings.answers.map { TextCleaner.clip(it, TextCleaner.NAME) }.take(MAX_WORDS),
+            allowedPackages = settings.allowedPackages.take(MAX_APPS).toSet(),
+            appModes = settings.appModes.entries.take(MAX_APPS).associate { it.key to it.value },
+            notThem = settings.notThem.take(MAX_APPS).toSet(),
+            modes = settings.modes.mapValues { (_, rules) ->
+                rules.copy(
+                    slots = rules.slots.filter { s -> s.from in 0..DAY && s.to in 0..DAY && s.days.all { it in 1..7 } }.take(MAX_SLOTS),
+                    minutes = rules.minutes.coerceIn(1, DAY), until = rules.until?.takeIf { it in 0 until DAY },
+                )
+            },
+        ),
+    )
+
+    private const val DAY = 24 * 60
+    private const val MAX_SYMBOL = 64
+    private const val MAX_WORD = 100
+    private const val MAX_WORDS = 200
+    private const val MAX_SLOTS = 100
+    private const val MAX_APPS = 2000
 
     private fun cipher(mode: Int, password: CharArray, salt: ByteArray, iterations: Int, iv: ByteArray, head: ByteArray): Cipher {
         val spec = PBEKeySpec(password, salt, iterations, 256)
@@ -145,12 +179,20 @@ suspend fun GuardRepository.backup(): Backup {
 /**
  * Adds what the file holds to what is here. Somebody already here under the same name and chats is replaced. Nobody
  * who is private, here or in the file, may come out of it in the open: whoever shares a link or a name with them is
- * the same somebody. Somebody already here keeps their own sound.
+ * the same somebody. Somebody already here keeps their own sound. A bank or business sender isn't brought back, as its
+ * codes would be kept from then on: he can pick it again himself. Returns how many were left out for that.
  */
-suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.currentTimeMillis()) {
+suspend fun GuardRepository.bringBack(file: Backup, now: Long = System.currentTimeMillis()): Int {
+    var left = 0
     // Leaving the page must not leave half of them behind.
     withContext(NonCancellable) {
         awaitReady()
+        val banks = file.contacts.map { it to it.withoutBanks(contacts.value) }
+        left = banks.count { it.second == null }
+        val backup = file.copy(
+            contacts = banks.mapNotNull { it.second },
+            settings = file.settings.copy(allowedPackages = file.settings.allowedPackages.filterTo(HashSet()) { it !in NeverRead.moneyApps || it in settings.value.allowedPackages }),
+        )
         val here = contacts.value.toMutableList()
         // The file may rename a private person halfway through, so they are known by what they were called here too.
         val were = here.filter { it.tier == Tier.PRIVATE }.toMutableList()
@@ -225,6 +267,19 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
         }
         clearDamaged()
     }
+    return left
+}
+
+/** Without what would have a bank's messages kept, or null if that was all of it. What is linked [here] already stays. */
+private fun Contact.withoutBanks(here: List<Contact>): Contact? {
+    // Of somebody private only what is surely a bank: nobody hidden may be left out for a nickname like "143".
+    fun bank(name: String) = NeverRead.banks(name) || tier != Tier.PRIVATE && name.length > 3 && NeverRead.secretSender(AppNames.GOOGLE_MESSAGES, name)
+    val rest = handles.filterNot { h ->
+        here.none { h in it.handles } && (h.packageName.orEmpty() in NeverRead.moneyApps || h.type in setOf(HandleType.NAME, HandleType.PHONE) && bank(h.value))
+    }
+    // By name alone they would count too.
+    val named = bank(name) && here.none { it.name == name }
+    return copy(handles = rest).takeIf { !named && (rest.isNotEmpty() || handles.isEmpty()) }
 }
 
 /** One of the phone's sounds or a file means nothing on another phone: the phone's sound, or none for a private one. */

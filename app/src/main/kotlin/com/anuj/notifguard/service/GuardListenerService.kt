@@ -69,7 +69,9 @@ class GuardListenerService : NotificationListenerService() {
     private var watchingScreen = false
     private val alarms by lazy { AlarmSound(applicationContext) }
 
-    private val gate = ReadGate { graph.repository.contacts.value }
+    private val trust by lazy { AppTrust(applicationContext) }
+    private val smsApp by lazy { SmsApp(applicationContext) }
+    private val gate = ReadGate({ smsApp.name() }) { graph.repository.contacts.value }
     private val banks by lazy { BankBlock(applicationContext) }
 
     private val proof = ProofListener(::silence, { graph.repository.settings.value.guardOn && !graph.repository.locked.value }, ::alertedAt)
@@ -214,7 +216,7 @@ class GuardListenerService : NotificationListenerService() {
         val found = runCatching { currentRanking?.getRanking(sbn.key, ranking) == true }.getOrDefault(false)
         if (gate.closed(sbn)) return gate.bare(sbn, if (found) ranking.importance else 3)
         val shortcut = if (found && Build.VERSION.SDK_INT >= 30) ranking.conversationShortcutInfo?.id else null
-        return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut)
+        return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut, doubted = trust.doubted(sbn))
     }
 
     private fun handle(sbn: StatusBarNotification, replay: Boolean, through: ShadeControl = shade) {

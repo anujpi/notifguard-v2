@@ -42,6 +42,8 @@ object AppNames {
 
     /** SMS and email hold codes, bills and college mail: they stay in the shade unless he moves them himself. */
     val sms = setOf(SAMSUNG_MESSAGES, GOOGLE_MESSAGES, "com.android.mms", "com.android.messaging")
+    /** [sms], and those that show texts besides calls. */
+    val texts = sms + TRUECALLER
     val mail = setOf(
         GMAIL, "com.samsung.android.email.provider", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail",
         "ch.protonmail.android", "com.zoho.mail", "com.fsck.k9", "net.thunderbird.android", "me.bluemail.mail",
@@ -57,11 +59,11 @@ object AppNames {
 
     /**
      * Whether a name shown here is taken to be the person's: an app known to be about people, or one a chat of somebody in
-     * [contacts] was linked from. Any app can put any name on a notification.
+     * [contacts] was linked from. Any app can put any name on a notification, and one that is [doubted] only goes by a known name.
      */
-    fun namesPeople(packageName: String, contacts: List<Contact>): Boolean =
-        packageName in social || packageName in sms || packageName in mail ||
-            contacts.any { contact -> contact.handles.any { h -> h.packageName?.let { samePackage(it, packageName) } == true } }
+    fun namesPeople(packageName: String, contacts: List<Contact>, doubted: Boolean = false): Boolean =
+        !doubted && (packageName in social || packageName in sms || packageName in mail) ||
+            contacts.any { contact -> contact.handles.any { h -> h.packageName?.let { if (doubted) it == packageName else samePackage(it, packageName) } == true } }
 
     fun label(packageName: String): String =
         labels[packageName] ?: packageName.substringAfterLast('.').replaceFirstChar(Char::uppercase)
@@ -70,8 +72,10 @@ object AppNames {
     fun samePackage(a: String, b: String): Boolean = a == b || (a in phone && b in phone)
 
     /** Whether a contact's handle counts here. For the private person WhatsApp Business is WhatsApp too. */
-    fun handleApplies(handle: Handle, packageName: String, tier: Tier): Boolean {
+    fun handleApplies(handle: Handle, packageName: String, tier: Tier, doubted: Boolean = false): Boolean {
         val own = handle.packageName ?: return true
+        // For somebody private it stays at what hides most.
+        if (doubted && tier == Tier.PICKED) return own == packageName
         return samePackage(own, packageName) || (tier == Tier.PRIVATE && own in whatsApp && packageName in whatsApp)
     }
 }

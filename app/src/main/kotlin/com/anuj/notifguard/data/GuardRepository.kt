@@ -189,3 +189,6 @@ suspend fun GuardRepository.keepTime(clock: () -> Long = System::currentTimeMill
         withContext(NonCancellable) { plugBack(clock()) }
     }
 }
+
+/** Stands where a message's notification would be named, when only the name on it said whose it is. */
+const val POSED = ""

@@ -54,6 +54,9 @@ private const val TOO_BIG = "length(data) > $ROW_MAX"
 /** Still to come: trimming and clearing leave it. */
 private const val NOT_COMING = "remind IS NULL AND (due IS NULL OR due <= CAST(strftime('%s', 'now') AS INTEGER) * 1000)"
 
+/** How many messages a box holds from one app. */
+class Held(val packageName: String, val count: Int)
+
 @Dao
 interface GuardDao {
     @Query("SELECT * FROM contacts ORDER BY id")
@@ -126,8 +129,19 @@ interface GuardDao {
     @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND $NOT_COMING")
     suspend fun clear(box: String, contactId: Long?)
 
-    @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep) AND $NOT_COMING")
-    suspend fun trimMessages(box: String, keep: Int)
+    /** By when they came in here, not by the time they say they were sent: an app can write any. */
+    @Query("SELECT packageName, COUNT(*) AS count FROM messages WHERE box = :box AND $NOT_COMING GROUP BY packageName")
+    suspend fun held(box: String): List<Held>
+
+    @Query("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE box = :box AND packageName = :packageName AND $NOT_COMING ORDER BY id LIMIT :count)")
+    suspend fun dropOldest(box: String, packageName: String, count: Int)
+
+    /** Dates taken out of messages. What he asked to be reminded of himself always stays. */
+    @Query("DELETE FROM messages WHERE box = :box AND packageName = :packageName AND due IS NOT NULL AND remind IS NULL AND id NOT IN (SELECT id FROM messages WHERE box = :box AND packageName = :packageName AND due IS NOT NULL AND remind IS NULL ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimDated(box: String, packageName: String, keep: Int)
+
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId = :contactId AND packageName = :packageName AND id NOT IN (SELECT id FROM messages WHERE box = 'VAULT' AND contactId = :contactId AND packageName = :packageName ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimPosed(contactId: Long, packageName: String, keep: Int)
 
     @Query("SELECT * FROM seen WHERE $FITS ORDER BY lastSeen DESC, id DESC")
     fun seen(): Flow<List<SeenRow>>
@@ -144,8 +158,8 @@ interface GuardDao {
     @Query("DELETE FROM seen WHERE id IN (:ids)")
     suspend fun deleteSeen(ids: List<Long>)
 
-    @Query("DELETE FROM seen WHERE id NOT IN (SELECT id FROM seen ORDER BY lastSeen DESC, id DESC LIMIT :keep)")
-    suspend fun trimSeen(keep: Int)
+    @Query("SELECT COUNT(*) FROM seen")
+    suspend fun seenCount(): Int
 
     @Query("SELECT * FROM debug WHERE $FITS ORDER BY id DESC")
     fun debug(): Flow<List<DebugRow>>

@@ -184,7 +184,7 @@ class DefaultNotificationParser : NotificationParser {
                 raw.people.singleOrNull() ?: conversationName?.let { RawPerson(it) }
             }
         val messages = if (raw.messages.isNotEmpty()) {
-            received.sortedBy { it.time }.map { ParsedMessage(it.text.orEmpty(), it.time, it.sender) }
+            received.filterNot { raw.cut && it.text == null }.sortedBy { it.time }.map { ParsedMessage(it.text.orEmpty(), it.time, it.sender) }
         } else {
             listOfNotNull(text.takeIf { it.isNotBlank() }?.let { ParsedMessage(it, raw.postTime, sender) })
         }

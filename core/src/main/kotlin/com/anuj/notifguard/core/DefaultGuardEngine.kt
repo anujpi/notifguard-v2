@@ -23,7 +23,13 @@ class DefaultGuardEngine(
     private val announced = HashMap<Long, Announced>()
 
     /** When a chat of people he didn't pick last pinged for one of his words. */
-    private val wordPings = HashMap<String, Long>()
+    private val wordPings = recent()
+    /** When something that only used a private person's name was last heard, by contact and app. */
+    private val posedPings = recent()
+
+    private fun recent() = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>) = size > KEPT
+    }
 
     private val through = GettingThrough(deduper)
     private val cantWait = CantWait()
@@ -96,7 +102,8 @@ class DefaultGuardEngine(
             .let { all -> if (all.none { it.enabled }) null else matcher.match(seen, all) }?.takeIf { !it.inGroup || it.contact.includeGroups }?.contact
         val private = match?.contact?.takeIf { it.tier == Tier.PRIVATE } ?: mentioned(parsed, contacts)
         val posed = match?.nameOnly == true
-        val removable = raw.isClearable && !raw.isOngoing && parsed.kind != ConversationKind.INCOMING_CALL
+        // With words missing here the shade is the only place that has them all; only hiding comes before that.
+        val removable = raw.isClearable && !raw.isOngoing && parsed.kind != ConversationKind.INCOMING_CALL && (!raw.cut || private != null)
 
         fun decision(
             reason: String,
@@ -113,11 +120,13 @@ class DefaultGuardEngine(
             val bare = raw.hidden && private == null
             // For nobody he picked, a code or bank text is never kept, so it must not leave the shade either.
             val secret = contact == null && NeverKeep.isIn(raw)
-            val said = if (secret) keepable(raw, new) else new
+            // In a group he didn't pick, only what the picked person wrote themselves is kept whatever it says.
+            val others = contact != null && contact.tier == Tier.PICKED && contact.kind == ContactKind.PERSON && match?.inGroup == true && match.contact == contact
+            val said = if (secret) keepable(raw, new) else if (others) ofOthers(contact!!, parsed, new) else new
             val kept = if (said.isEmpty() || bare) StoreIn.NONE else store
             val left = bare || secret
             val told = if (!secret || shade != Shade.CANCEL) reason else if (reason == "summary-tucked") "summary" else "silenced"
-            return Decision(if (left) Shade.KEEP else shade, alert, banner, kept, contact, parsed, said, told, hit, asides, posed && contact?.tier == Tier.PRIVATE)
+            return Decision(if (left) Shade.KEEP else shade, alert, banner, kept, contact, parsed, said, told, hit, asides, posed && contact?.tier == Tier.PRIVATE, match?.stranger == true && contact == match.contact)
         }
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
@@ -205,7 +214,13 @@ class DefaultGuardEngine(
             val filed = if (split) byWriter(private, group ?: waiting, fresh, parsed, contacts) else mapOf(private to fresh)
             val own = filed[private].orEmpty()
             val hers = match?.inGroup != true || raw.messages.isEmpty() || own.any { wrote(private, it, parsed) }
-            val announce = isChat && own.isNotEmpty() && hers && !replay && firstToTell(private, raw, byLine = false)
+            var announce = isChat && own.isNotEmpty() && hers && !replay && firstToTell(private, raw, byLine = false)
+            if (announce && posed) {
+                // An app that isn't known to be theirs doesn't get to ring at will.
+                val before = posedPings["${private.id}|${raw.packageName}"]
+                announce = before == null || raw.postTime - before >= POSED_GAP
+                if (announce) posedPings["${private.id}|${raw.packageName}"] = raw.postTime
+            }
             return decision(
                 reason = when (parsed.kind) {
                     ConversationKind.DIRECT -> "private-direct"
@@ -344,7 +359,15 @@ class DefaultGuardEngine(
 
     /** What may be kept of [messages]. Without a list of its own, the words are the whole notification's. */
     private fun keepable(raw: RawNotification, messages: List<ParsedMessage>): List<ParsedMessage> =
-        if (raw.messages.isEmpty()) emptyList() else messages.filterNot { NeverKeep.holds(it.text, raw.packageName) }
+        if (raw.messages.isEmpty()) emptyList() else NeverKeep.among(raw.messages.filter { it.sender != null }.map { ParsedMessage(it.text.orEmpty(), it.time, it.sender) }, raw.packageName)
+            .let { held -> messages.filterNot { it in held } }
+
+    /** [messages] without the codes and bank texts that somebody other than [contact] wrote. */
+    private fun ofOthers(contact: Contact, parsed: ParsedNotification, messages: List<ParsedMessage>): List<ParsedMessage> {
+        if (!NeverKeep.isIn(parsed.raw)) return messages
+        val held = NeverKeep.among(messages, parsed.raw.packageName)
+        return messages.filterNot { it in held && !wrote(contact, it, parsed) }
+    }
 
     /**
      * Who each message of a hidden group is filed with: whoever private wrote it, else the picked group, else a picked
@@ -521,7 +544,9 @@ class DefaultGuardEngine(
                 return@filter deduper.isNew("$conversation|${it.text}", raw.postTime, window)
             }
             val newTime = deduper.isNew("$conversation|${it.sender?.name}|${it.time}")
-            val newText = deduper.isNew("$conversation|${it.time}|${it.text}")
+            // Whoever wrote it, by what stays when their name changes: two people can say the same at once.
+            val writer = it.sender?.run { key ?: uri ?: name }
+            val newText = deduper.isNew("$conversation|${it.time}|$writer|${it.text}")
             // Deleting a message rewrites it in place; that is not a new one.
             newText && (newTime || !deleted.containsMatchIn(it.text))
         }
@@ -533,6 +558,7 @@ class DefaultGuardEngine(
         const val SOON = 60_000L
         /** One chat of people he didn't pick pings for his words no more often than this. */
         const val PING_GAP = 5 * 60_000L
+        const val POSED_GAP = 60_000L
         const val KEPT = 200
         val reminderCategories = setOf("alarm", "reminder", "event")
         const val REPEAT_WINDOW = 10 * 60 * 1000L

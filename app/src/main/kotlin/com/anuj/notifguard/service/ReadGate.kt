@@ -8,12 +8,13 @@ import com.anuj.notifguard.core.NeverRead
 import com.anuj.notifguard.core.RawNotification
 
 /** Settles whether a notification may be read at all, before anything of it is copied. */
-class ReadGate(private val contacts: () -> List<Contact>) {
+class ReadGate(private val smsApp: () -> String? = { null }, private val contacts: () -> List<Contact>) {
     fun closed(sbn: StatusBarNotification): Boolean {
         val app = sbn.packageName
+        val sms = app == smsApp()
         // The sender's name says whose an SMS or a mail is. Of a bank app not even that is looked at.
-        val title = if (app in AppNames.sms || app in AppNames.mail) runCatching { sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() }.getOrNull() else null
-        return NeverRead.holds(app, title, contacts())
+        val title = if (sms || app in AppNames.texts || app in AppNames.mail) runCatching { sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() }.getOrNull() else null
+        return NeverRead.holds(app, title, contacts(), sms)
     }
 
     /** What is known of a closed one: enough to count it among its bundle, and no word of it. */

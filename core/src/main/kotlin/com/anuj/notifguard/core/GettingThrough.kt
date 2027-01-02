@@ -52,7 +52,7 @@ internal class GettingThrough(private val deduper: MessageDeduper) {
         val raw = parsed.raw
         val ids = listOfNotNull(raw.shortcutId, raw.tag) + raw.people.mapNotNull { it.key }
         if (ids.any { "@newsletter" in it || "@broadcast" in it }) return true
-        return raw.packageName in AppNames.sms && NeverRead.header.matches(TextCleaner.display(parsed.conversationName ?: raw.title))
+        return raw.packageName in AppNames.texts && NeverRead.header.matches(TextCleaner.display(parsed.conversationName ?: raw.title))
     }
 
     /** One-to-one chats and calls only. Quiet after a ping, so that one person can't keep ringing. */
@@ -78,7 +78,7 @@ internal class GettingThrough(private val deduper: MessageDeduper) {
             if (times.none { now - it < SAME_CALL }) times += now
             times.size >= 2 || fresh.any { counted(it.text) >= 2 }
         } else {
-            times += fresh.map { if (it.time > 0) it.time else now }.filter { now - it <= window }
+            times += fresh.map { if (it.time in 1..now) it.time else now }.filter { now - it <= window }
             times.size >= 3
         }
         while (times.size > 5) times.removeAt(0)

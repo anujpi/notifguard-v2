@@ -25,6 +25,8 @@ data class Decision(
      * but its words are not shown and nothing leads back into that notification.
      */
     val posed: Boolean = false,
+    /** Their name, but not the chat he linked. They are shown and heard, but nothing is answered there and no ring breaks through silent. */
+    val stranger: Boolean = false,
 ) {
     /** The first of [asides]. */
     val aside: Decision? get() = asides.firstOrNull()
@@ -36,9 +38,10 @@ interface NotificationParser {
 
 /**
  * [inGroup] = the contact spoke inside a group that is not itself the match. [nameOnly] = nothing but a name or number not
- * tied to any app, shown by an app that isn't known to be about people; only ever for a private person.
+ * tied to any app, shown by an app that isn't known to be about people; only ever for a private person. [stranger] = the
+ * name fits, but the chat's id is another than the one linked: they may have a new account, or somebody else has their name.
  */
-data class Match(val contact: Contact, val via: HandleType, val inGroup: Boolean, val nameOnly: Boolean = false)
+data class Match(val contact: Contact, val via: HandleType, val inGroup: Boolean, val nameOnly: Boolean = false, val stranger: Boolean = false)
 
 interface IdentityMatcher {
     fun match(parsed: ParsedNotification, contacts: List<Contact>): Match?
