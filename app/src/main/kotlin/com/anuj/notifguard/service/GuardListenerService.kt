@@ -12,6 +12,7 @@ import android.service.notification.StatusBarNotification
 import androidx.core.content.ContextCompat
 import com.anuj.notifguard.GuardApp
 import com.anuj.notifguard.RealAppGraph
+import com.anuj.notifguard.core.NeverRead
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.data.keepTime
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -67,6 +69,9 @@ class GuardListenerService : NotificationListenerService() {
     private var watchingScreen = false
     private val alarms by lazy { AlarmSound(applicationContext) }
 
+    private val gate = ReadGate { graph.repository.contacts.value }
+    private val banks by lazy { BankBlock(applicationContext) }
+
     private val proof = ProofListener(::silence, { graph.repository.settings.value.guardOn && !graph.repository.locked.value }, ::alertedAt)
 
     override fun onListenerConnected() {
@@ -85,6 +90,12 @@ class GuardListenerService : NotificationListenerService() {
         scope.launch {
             repository.awaitReady()
             repository.nextBack().collect { runCatching { BackOn.setFor(applicationContext, it) } }
+        }
+        scope.launch {
+            repository.awaitReady()
+            // Without the contacts, a bank app he linked somebody in would be blocked with the rest.
+            repository.locked.first { !it }
+            banks.connected(repository.contacts.value, repository.settings.value, System.currentTimeMillis(), ::keepAway)
         }
         scope.launch { PrivateNotes(applicationContext, repository).follow() }
         scope.launch { DamagedNote(applicationContext, repository).follow() }
@@ -201,12 +212,15 @@ class GuardListenerService : NotificationListenerService() {
     private fun extract(sbn: StatusBarNotification): RawNotification {
         val ranking = Ranking()
         val found = runCatching { currentRanking?.getRanking(sbn.key, ranking) == true }.getOrDefault(false)
+        if (gate.closed(sbn)) return gate.bare(sbn, if (found) ranking.importance else 3)
         val shortcut = if (found && Build.VERSION.SDK_INT >= 30) ranking.conversationShortcutInfo?.id else null
         return RawExtractor.extract(sbn, if (found) ranking.importance else 3, shortcut)
     }
 
     private fun handle(sbn: StatusBarNotification, replay: Boolean, through: ShadeControl = shade) {
         if (sbn.packageName == packageName) return
+        if (sbn.packageName in NeverRead.moneyApps) reached(sbn)
+        if (gate.closed(sbn)) return pass(sbn, replay)
         // A crash here would unbind the listener and let everything through.
         // Apart, so that a tap action that can't be kept doesn't stop the rest.
         runCatching {
@@ -221,6 +235,34 @@ class GuardListenerService : NotificationListenerService() {
             graph.processor.failed(it, sbn.packageName, conversation = true, audible = !replay && !quiet)
         }
         if (replay) alarms.old(sbn.key) else soundAlarm(sbn)
+    }
+
+    /** One that is never read stays as it is, and is at most heard. */
+    private fun pass(sbn: StatusBarNotification, replay: Boolean) {
+        runCatching {
+            val importance = extract(sbn).importance
+            graph.processor.passed(sbn.key, sbn.packageName, sbn.postTime, importance, replay, sbn.notification.flags)
+        }.onFailure { Flight.of(this).record(it) }
+        if (replay) alarms.old(sbn.key) else soundAlarm(sbn)
+    }
+
+    private fun reached(sbn: StatusBarNotification) {
+        scope?.launch {
+            val repository = graph.repository
+            repository.awaitReady()
+            if (!repository.locked.value) {
+                banks.arrived(sbn.packageName, sbn.postTime, repository.contacts.value, repository.settings.value, ::keepAway)
+            }
+        }
+    }
+
+    /** Every kind of notification stays allowed; only these apps' are held back. */
+    private fun keepAway(apps: List<String>) {
+        if (Build.VERSION.SDK_INT < 31) return
+        migrateNotificationFilter(
+            FLAG_FILTER_TYPE_CONVERSATIONS or FLAG_FILTER_TYPE_ALERTING or FLAG_FILTER_TYPE_SILENT or FLAG_FILTER_TYPE_ONGOING,
+            apps,
+        )
     }
 
     /** The mute takes other apps' alarm sounds with it, so those are played from here. */

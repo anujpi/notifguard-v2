@@ -39,7 +39,7 @@ class TestExportTest {
         val hidden = whatsApp("65500000000001@lid", "Zebedee", "marmalade tonight", 1_000, uri = link)
         rig.post(hidden)
         rig.post(hidden.copy(postTime = 2_000))
-        rig.post(whatsApp("919812300000@s.whatsapp.net", "Rahul", "otp 482913", 3_000))
+        rig.post(whatsApp("919812300000@s.whatsapp.net", "Rahul", "room 482913", 3_000))
         rig.post(whatsApp("120363000000000001@g.us", "Quillon", "Priya said marmalade", 4_000, group = "CSE B 2027"))
         rig.post(whatsApp("65500000000002@lid", "Quillon", "marmalade", 5_000))
 
@@ -52,7 +52,7 @@ class TestExportTest {
         }
         val out = testExport(entries)
         listOf(
-            "Zebedee", "marmalade", "Priya", "Rahul", "Quillon", "CSE", "2027", "otp", "482913", "9876543210", "9812300000",
+            "Zebedee", "marmalade", "Priya", "Rahul", "Quillon", "CSE", "2027", "room", "482913", "9876543210", "9812300000",
             "65500000000001", "3069r1", "priya_x",
         ).forEach { assertFalse("$it in $out", out.contains(it, ignoreCase = true)) }
         assertTrue(""""decision": "private-direct"""" in out && "Raku: " in out)

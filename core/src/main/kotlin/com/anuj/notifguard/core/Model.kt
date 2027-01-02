@@ -41,6 +41,8 @@ data class RawNotification(
     val extras: Map<String, String> = emptyMap(),
     /** Android 15 held the words back, as it does with one-time codes: this is a copy without them. */
     val hidden: Boolean = false,
+    /** Never read: only where it is and what kind, with none of its words. Never saved. */
+    @Transient val unread: Boolean = false,
 )
 
 /**

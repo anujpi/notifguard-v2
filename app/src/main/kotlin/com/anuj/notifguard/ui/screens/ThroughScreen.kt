@@ -8,9 +8,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.GuardSettings
@@ -55,9 +60,17 @@ fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             ToggleRow("At the door", "A delivery or cab that is nearly here", settings.atDoor) { on ->
                 update { it.copy(atDoor = on) }
             }
-            ToggleRow("Money out", "Bank and payment messages about money spent", settings.moneyOut) { on ->
+            ToggleRow("Money out", "Pings for bank alerts and any business text, unread", settings.moneyOut) { on ->
                 update { it.copy(moneyOut = on) }
             }
+            var banks by remember { mutableStateOf(graph.access.bankApps()) }
+            LifecycleResumeEffect(Unit) {
+                banks = graph.access.bankApps()
+                onPauseOrDispose {}
+            }
+            val context = LocalContext.current
+            LinkRow("Bank apps", banks) { runCatching { context.startActivity(graph.access.notificationAccessIntent()) } }
+            Note("A blocked bank app still shows, silently.", Modifier.padding(horizontal = Side, vertical = 8.dp))
         }
     }
 }

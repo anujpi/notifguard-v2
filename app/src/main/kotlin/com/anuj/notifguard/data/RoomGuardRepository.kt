@@ -12,6 +12,8 @@ import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.NeverKeep
+import com.anuj.notifguard.core.NeverRead
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
@@ -140,6 +142,12 @@ class RoomGuardRepository(
                     setKeyMissing(false)
                     roomHabits.tidy()
                 }
+                // Taken before anybody is let in, so nothing new is written while the old is being cleared.
+                writing.withLock {
+                    ready.complete(Unit)
+                    // A failure is tried again on the next start.
+                    runCatching { forgetNeverKept() }
+                }
             } finally {
                 ready.complete(Unit)
             }
@@ -147,6 +155,35 @@ class RoomGuardRepository(
     }
 
     override suspend fun awaitReady() = ready.await()
+
+    /**
+     * Once: takes out what older versions kept of codes, bank texts and senders who are never read. What is filed
+     * under somebody he picked or made private is not looked at. The caller holds [writing].
+     */
+    private suspend fun forgetNeverKept() {
+        fun able() = !lockedState.value && crypto.available()
+        if (prefs.getBoolean(CLEANED, false) || !able()) return
+        val people = contactState.value
+        val rows = dao.messagesOutside(Box.VAULT.name)
+            .filter { it.contactId == null && (it.box == Box.QUIET.name || it.box == Box.INBOX.name) }
+        for (batch in rows.chunked(BATCH)) {
+            val gone = batch.filter { row ->
+                val message = open(MessagePayload.serializer(), row.data) ?: return@filter false
+                NeverRead.holds(row.packageName, message.group ?: message.sender, people) ||
+                    NeverKeep.holds(message.text, row.packageName) ||
+                    NeverKeep.holds("${message.sender}\n${message.text}", row.packageName)
+            }
+            if (gone.isNotEmpty()) dao.deleteMessages(gone.map { it.id })
+        }
+        val seen = dao.allSeen().filter { row ->
+            open(SeenPayload.serializer(), row.data)?.let { NeverRead.holds(it.packageName, it.name, people) } == true
+        }
+        seen.map { it.id }.chunked(BATCH).forEach { dao.deleteSeen(it) }
+        roomHabits.forget { NeverRead.holds(it.packageName, it.displayName, people) }
+        dao.clearDebug()
+        exports.deleteRecursively()
+        if (able()) prefs.edit().putBoolean(CLEANED, true).apply()
+    }
 
     private fun setKeyMissing(missing: Boolean) {
         keyMissing.value = missing
@@ -426,9 +463,15 @@ class RoomGuardRepository(
     }.flowOn(Dispatchers.Default)
 
     override suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen?) {
+        // Here, so that no caller can forget. [raw] may be masked already, so the real one is asked too.
+        val secret = NeverKeep.isIn(raw) || seen != null && NeverKeep.isIn(seen.raw)
+        fun clean(one: RawNotification, drop: Boolean = NeverKeep.isIn(one)) = if (drop) NeverKeep.strip(one) else one
         // Should the copy ever fail to build, the entry itself is still worth having.
-        val sample = seen?.let { runCatching { shareable(it, reason) }.getOrNull() }
-        val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason, sample))
+        val sample = seen?.let {
+            val safe = it.copy(raw = clean(it.raw, secret), active = it.active.map { other -> clean(other) })
+            runCatching { shareable(safe, reason) }.getOrNull()
+        }
+        val data = seal(DebugPayload.serializer(), DebugPayload(clean(raw, secret), reason, sample))
         db.withTransaction {
             dao.insertDebug(DebugRow(time = System.currentTimeMillis(), data = data))
             dao.trimDebug(DEBUG_CAP)
@@ -487,5 +530,7 @@ class RoomGuardRepository(
         private const val SETTINGS = "settings"
         private const val PREFS = "guard_settings"
         private const val MARK = "marker"
+        private const val CLEANED = "never_read_cleaned"
+        private const val BATCH = 200
     }
 }

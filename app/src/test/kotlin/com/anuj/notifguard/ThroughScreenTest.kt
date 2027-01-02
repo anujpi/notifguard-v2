@@ -47,6 +47,13 @@ class ThroughScreenTest {
         compose.onNodeWithText(whatElse(settings())).assertIsDisplayed()
     }
 
+    @Test fun `bank apps have a row that says how they stand`() {
+        open()
+        compose.onNodeWithText("Bank apps").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Never read").assertIsDisplayed()
+        compose.onNodeWithText("Pings for bank alerts and any business text, unread").assertExists()
+    }
+
     @Test fun `the Settings line says what is on`() {
         val none = GuardSettings(allowReminders = false)
         assertEquals("Nothing", whatElse(none))
