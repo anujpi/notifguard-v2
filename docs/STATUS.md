@@ -229,7 +229,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 - With the guard off she is still hidden, but the phone's own sound may play first.
 - Missed calls are recognised by English wording.
 - Dates in messages are found next to a word such as "test" or "deadline", in English and some Hindi in Latin letters. It would rather miss one than make one up.
-- After a restart of the phone nothing runs until Android binds the listener again, and reminders are set again then. Starting by itself would need a new permission.
+- After a restart of the phone the app starts by itself once the phone has been unlocked for the first time. Until then Android hands it nothing.
 - "At the door" and "Money out" go by wording and app names that were not checked against real notifications.
 - Turning the phone while the fingerprint prompt is open cancels it. Tap Unlock again.
 - The person editor can't be screenshotted, for anyone, because her name may be typed there.

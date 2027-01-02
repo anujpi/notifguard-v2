@@ -234,19 +234,22 @@ class AndroidGuardPhone(context: Context, private val repository: () -> GuardRep
     }
 }
 
-/** The periodic look, and the one after an update, which unbinds the listener and drops every alarm. */
+/** The periodic look, and the one after an update or a restart of the phone: both unbind the listener and drop every alarm. */
 class WatchdogReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val app = context.applicationContext as GuardApp
         val checking = app.watchdog.check()
-        val updated = intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED
+        val afresh = intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED || intent?.action == Intent.ACTION_BOOT_COMPLETED
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             withTimeoutOrNull(HOLD_MILLIS) {
-                if (updated) runCatching {
-                    val repository = app.graph.repository
-                    repository.awaitReady()
-                    BackOn.setFor(app, repository.nextBack().first())
+                if (afresh) {
+                    runCatching {
+                        val repository = app.graph.repository
+                        repository.awaitReady()
+                        BackOn.setFor(app, repository.nextBack().first())
+                    }
+                    runCatching { app.graph.reminders.tick() }
                 }
                 checking.join()
             }
