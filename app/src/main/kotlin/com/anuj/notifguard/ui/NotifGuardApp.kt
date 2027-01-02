@@ -97,6 +97,7 @@ import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.BackupScreen
 import com.anuj.notifguard.ui.screens.BackupStep
+import com.anuj.notifguard.ui.screens.DamagedScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
@@ -198,7 +199,7 @@ fun NotifGuardApp(
             // Ahead of the pages that list them, so none shows a blank tile first. Waiting messages' apps come first.
             LaunchedEffect(icons, apps) {
                 if (apps.isEmpty()) return@LaunchedEffect
-                val waiting = graph.repository.messages(MessageBox.QUIET).first().map { it.packageName }
+                val waiting = graph.repository.apps(MessageBox.QUIET).first()
                 withContext(Dispatchers.IO) { icons.warm(waiting + apps.map { it.packageName }) }
             }
             CompositionLocalProvider(LocalInstalledApps provides apps, LocalAppLabels provides labels, LocalAppIcons provides icons) { Screens(graph, vault, vaultOf, answerOf, privatePreview) }
@@ -238,7 +239,8 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
     // Only Home shows the board's state, so only Home is ever yellow.
     val access = rememberAccess(graph)
-    val home = if (settings.guardOn && access.guards) GreenBoard else YellowBoard
+    val damaged by graph.repository.damaged.collectAsStateWithLifecycle()
+    val home = if (settings.guardOn && access.guards && !damaged) GreenBoard else YellowBoard
     val board = when (route) {
         Routes.HOME -> home
         Routes.VAULT -> VaultBoard
@@ -305,7 +307,10 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
                 CompositionLocalProvider(LocalBoard provides home) {
                     // The board floods from the camera over the whole screen; only what stands on it keeps off the sides.
                     Box(Modifier.fillMaxSize().flood(home).clearOfSides().aboveTabBar(fade = false)) {
-                        CompositionLocalProvider(LocalCamera provides pageCamera()) { HomeScreen(graph, nav::navigate) { nav.tab(it) } }
+                        CompositionLocalProvider(LocalCamera provides pageCamera()) {
+                            if (damaged) DamagedScreen(graph) { nav.navigate(Routes.BRING) }
+                            else HomeScreen(graph, nav::navigate) { nav.tab(it) }
+                        }
                     }
                 }
             }

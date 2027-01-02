@@ -84,6 +84,7 @@ class GuardListenerService : NotificationListenerService() {
             repository.nextBack().collect { runCatching { BackOn.setFor(applicationContext, it) } }
         }
         scope.launch { PrivateNotes(applicationContext, repository).follow() }
+        scope.launch { DamagedNote(applicationContext, repository).follow() }
         scope.launch {
             repository.awaitReady()
             // And again on every change: someone may become private with their notification still showing.

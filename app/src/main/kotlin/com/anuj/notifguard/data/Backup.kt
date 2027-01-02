@@ -192,6 +192,7 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 guardBackAt = phone.guardBackAt,
             )
         }
+        clearDamaged()
     }
 }
 

@@ -63,6 +63,19 @@ interface GuardDao {
     @Query("SELECT * FROM messages WHERE box = :box ORDER BY time DESC, id DESC")
     fun messages(box: String): Flow<List<MessageRow>>
 
+    /** The newest of each contact's, without reading the rest. */
+    @Query("SELECT * FROM messages WHERE id IN (SELECT (SELECT id FROM messages WHERE box = :box AND contactId = c.contactId ORDER BY time DESC, id DESC LIMIT 1) FROM (SELECT DISTINCT contactId FROM messages WHERE box = :box AND contactId IS NOT NULL) c) ORDER BY time DESC, id DESC")
+    fun latest(box: String): Flow<List<MessageRow>>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE box = :box AND read = 0 AND (contactId IS NULL OR contactId NOT IN (:except))")
+    fun unread(box: String, except: Set<Long>): Flow<Int>
+
+    @Query("SELECT * FROM messages WHERE box = :box AND packageName = :packageName AND time <= :until ORDER BY time DESC, id DESC LIMIT :limit")
+    suspend fun recent(box: String, packageName: String, until: Long, limit: Int): List<MessageRow>
+
+    @Query("SELECT DISTINCT packageName FROM messages WHERE box = :box")
+    fun apps(box: String): Flow<List<String>>
+
     @Query("SELECT * FROM messages WHERE box != :box")
     suspend fun messagesOutside(box: String): List<MessageRow>
 

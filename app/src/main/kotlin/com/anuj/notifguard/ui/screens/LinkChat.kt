@@ -37,7 +37,6 @@ import com.anuj.notifguard.core.linking
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.GuardRepository
 import com.anuj.notifguard.data.SeenSender
-import com.anuj.notifguard.data.StoredMessage
 import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
@@ -46,6 +45,8 @@ import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.discreet
 import com.anuj.notifguard.ui.theme.LocalBoard
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** What linking a chat did, kept to say so and to take it back. [before] is null for somebody it made new. */
@@ -153,25 +154,49 @@ fun LinkedNote(said: String, undo: () -> Unit, modifier: Modifier = Modifier) {
 /**
  * Picked people who have never been heard from, each with a chat in the Quiet box that may be theirs. Somebody is
  * heard from once a message of theirs came in, or a chat that matches them has written.
+ *
+ * Home is opened all the time, so nothing is read for this while everybody has a message there: [heard] is null
+ * until that is known. Of the Quiet box only a few rows around when a likely chat last wrote are opened.
+ * [held] changes when the box does.
  */
 @Composable
-fun rememberUnheard(graph: AppGraph, contacts: List<Contact>, heard: Set<Long?>): Map<Long, SeenSender?> {
-    val seen by remember(graph) { graph.repository.seenSenders() }.collectAsStateWithLifecycle(null)
-    val quiet by remember(graph) { graph.repository.messages(Box.QUIET) }.collectAsStateWithLifecycle(emptyList())
+fun rememberUnheard(graph: AppGraph, contacts: List<Contact>, heard: Set<Long?>?, held: Int?): Map<Long, SeenSender?> {
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
-    return remember(contacts, heard, seen, quiet, settings.notThem) {
-        seen?.let { unheard(contacts, heard, it, discreet(quiet, contacts), settings) }.orEmpty()
+    val quiet = if (heard == null) emptyList() else contacts.filter { it.tier == Tier.PICKED && it.id !in heard }
+    val found = remember(graph, contacts, quiet, settings.notThem, held) {
+        if (quiet.isEmpty()) flowOf(emptyMap())
+        else graph.repository.seenSenders().map { unheard(graph.repository, contacts, quiet, it, settings) }
+    }.collectAsStateWithLifecycle(emptyMap())
+    return if (quiet.isEmpty()) emptyMap() else found.value
+}
+
+private suspend fun unheard(
+    repository: GuardRepository,
+    contacts: List<Contact>,
+    quiet: List<Contact>,
+    seen: List<SeenSender>,
+    settings: GuardSettings,
+): Map<Long, SeenSender?> {
+    val never = quiet.filter { c -> seen.none { c.knows(it) } }
+    if (never.isEmpty()) return emptyMap()
+    val chats = seen.sortedByDescending { it.lastSeen }.filter { s ->
+        seen.wrote(s.packageName, s.displayName, s.isGroup) == s && !s.isPrivate(contacts) &&
+            contacts.none { it.tier == Tier.PICKED && it.knows(s) }
+    }
+    return never.associate { c ->
+        c.id to chats.firstOrNull { likely(it, contacts, settings)?.id == c.id && repository.holds(it, contacts) }
     }
 }
 
-private fun unheard(contacts: List<Contact>, heard: Set<Long?>, seen: List<SeenSender>, quiet: List<StoredMessage>, settings: GuardSettings): Map<Long, SeenSender?> {
-    val never = contacts.filter { c -> c.tier == Tier.PICKED && c.id !in heard && seen.none { c.knows(it) } }
-    if (never.isEmpty()) return emptyMap()
-    val chats = quiet.map { Triple(it.packageName, it.groupName ?: it.senderName, it.groupName != null) }.distinct()
-        .mapNotNull { (app, title, group) -> seen.wrote(app, title, group) }
-        .filter { s -> !s.isPrivate(contacts) && contacts.none { it.tier == Tier.PICKED && it.knows(s) } }
-    return never.associate { c -> c.id to chats.firstOrNull { likely(it, contacts, settings)?.id == c.id } }
+/** Whether the chat is in the Quiet box still. Its last message there is at most a moment later than [SeenSender.lastSeen]. */
+private suspend fun GuardRepository.holds(sender: SeenSender, contacts: List<Contact>): Boolean {
+    val around = recent(Box.QUIET, sender.packageName, sender.lastSeen + CLOCKS_APART, NEAR)
+    val title = TextCleaner.key(sender.displayName)
+    return discreet(around, contacts).any { (it.groupName != null) == sender.isGroup && TextCleaner.key(it.groupName ?: it.senderName) == title }
 }
+
+private const val NEAR = 20
+private const val CLOCKS_APART = 60_000L
 
 private fun Contact.knows(sender: SeenSender): Boolean {
     if ((kind == ContactKind.GROUP) != sender.isGroup) return false

@@ -152,22 +152,23 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     // As it is at this hour: whoever is off at night hangs loose until morning.
     val contacts = standing(saved)
     val settings by graph.repository.settings.collectAsStateWithLifecycle()
-    val inbox by remember(graph) { graph.repository.messages(MessageBox.INBOX) }.collectAsStateWithLifecycle(emptyList())
-    val quiet by remember(graph) { graph.repository.messages(MessageBox.QUIET) }.collectAsStateWithLifecycle(null)
+    // Only the newest of each, and null until read: "No messages yet" must not show before that.
+    val inbox by remember(graph) { graph.repository.latest(MessageBox.INBOX) }.collectAsStateWithLifecycle(null)
+    val hidden = remember(saved) { saved.filter { it.tier == Tier.PRIVATE }.mapTo(HashSet()) { it.id } }
+    val quietCount by remember(graph, hidden) { graph.repository.unreadCount(MessageBox.QUIET, hidden) }.collectAsStateWithLifecycle(null)
     val status = rememberAccess(graph)
     val scope = rememberCoroutineScope()
 
     // The newest message of each chat. The private one is never among the rows, so never in here either.
     val latest = remember(inbox, contacts) {
-        discreet(inbox, contacts).groupBy { it.contactId }.mapValues { (_, all) -> all.maxBy { it.time } }
+        discreet(inbox.orEmpty(), contacts).associateBy { it.contactId }
     }
     val people = remember(contacts, latest) {
         contacts.filter { it.tier == Tier.PICKED }
             .sortedWith(compareByDescending<Contact> { latest[it.id]?.time ?: 0L }.thenBy { it.id })
     }
     val private = contacts.any { it.tier == Tier.PRIVATE }
-    val unheard = rememberUnheard(graph, contacts, latest.keys)
-    val quietCount = remember(quiet, contacts) { quiet?.let { discreet(it, contacts).count { m -> !m.read } } }
+    val unheard = rememberUnheard(graph, contacts, latest.keys.takeIf { inbox != null }, quietCount)
     val large = LocalDensity.current.fontScale > 1.15f
     val scroll = rememberScrollState()
     val board = LocalBoard.current
@@ -223,7 +224,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
         else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
         }
-        people.forEach { c ->
+        (if (inbox == null) emptyList() else people).forEach { c ->
             val message = latest[c.id]
             key(c.id) {
                 PersonRow(
