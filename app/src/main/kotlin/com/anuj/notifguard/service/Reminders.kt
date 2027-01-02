@@ -146,7 +146,7 @@ class Reminders(
         )
         if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return false
         val open = PendingIntent.getActivity(
-            context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, 0, MainActivity.opening(context, "due"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         fun builder(heading: String) = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)

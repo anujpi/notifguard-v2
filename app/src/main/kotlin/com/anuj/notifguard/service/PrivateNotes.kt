@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.anuj.notifguard.MainActivity
@@ -72,7 +71,7 @@ class PrivateNotes(private val context: Context, private val repository: GuardRe
         val count = unread.count
         val open = PendingIntent.getActivity(
             context, contact.id.toInt(),
-            Intent(context, MainActivity::class.java).putExtra(MainActivity.VAULT_OF, contact.id),
+            MainActivity.opening(context, "vault/${contact.id}").putExtra(MainActivity.VAULT_OF, contact.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         NotificationCompat.Builder(context, CHANNEL)
