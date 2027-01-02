@@ -129,6 +129,8 @@ import com.anuj.notifguard.core.ContactKind
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.PingSound
+import com.anuj.notifguard.service.SoundFiles
+import kotlinx.coroutines.NonCancellable
 import com.anuj.notifguard.core.PingVibration
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.PrivateStyle
@@ -220,8 +222,13 @@ fun EditorScreen(graph: AppGraph, vault: VaultLock, id: Long, preview: PrivatePr
         linking = null
         if (sender != null) draft = draft.linked(listOf(sender))
     }
+    // Out here, so that an answer still arrives when the lock has taken the page away.
+    val sounds = rememberSoundPicker({ draft }) {
+        draft = it
+        graph.pings.preview(it)
+    }
     val form: @Composable () -> Unit = {
-        Form(graph, contacts, original, draft, { draft = it }, preview, back, from.takeUnless { it == NEW_PRIVATE }, deleted)
+        Form(graph, contacts, original, draft, { draft = it }, preview, back, from.takeUnless { it == NEW_PRIVATE }, deleted, sounds)
     }
     // A private person's page is the vault's dark room, from its first frame and locked or not. Choosing Private
     // floods it from the camera. This board covers the whole screen; only what stands on it keeps off the sides.
@@ -303,6 +310,7 @@ private fun Form(
     back: () -> Unit,
     from: String?,
     deleted: () -> Unit,
+    sounds: SoundPicker,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -328,7 +336,14 @@ private fun Form(
     }
     // Nothing to do down there until he changes something, or while something is missing.
     val bar = dirty || problem != null || locked
-    val leave = { if (dirty && !saving) panel = Panel.DISCARD else back() }
+    // A copied file that no one saved has no more use once the page is left.
+    val files = remember { SoundFiles(context) }
+    val tidy = { scope.launch(NonCancellable) { files.tidy(graph.repository) } }
+    val discard = {
+        tidy()
+        back()
+    }
+    val leave = { if (dirty && !saving) panel = Panel.DISCARD else discard() }
     BackHandler(dirty && !saving && panel == Panel.NONE) { panel = Panel.DISCARD }
     val save: () -> Unit = {
         if (!saving) {
@@ -336,8 +351,12 @@ private fun Form(
             // The first one to be hidden is when the other apps' own popups start to matter.
             val first = private && contacts.none { it.tier == Tier.PRIVATE }
             scope.launch {
-                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) == 0L) saving = false
-                else if (first) originals = true
+                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) == 0L) {
+                    saving = false
+                    return@launch
+                }
+                tidy()
+                if (first) originals = true
                 else back()
             }
         }
@@ -371,9 +390,14 @@ private fun Form(
                             {
                                 change(
                                     when (it) {
-                                        Who.PERSON -> draft.copy(tier = Tier.PICKED, kind = ContactKind.PERSON)
-                                        Who.GROUP -> draft.copy(tier = Tier.PICKED, kind = ContactKind.GROUP)
-                                        Who.PRIVATE -> draft.copy(tier = Tier.PRIVATE, kind = ContactKind.PERSON).switched(true)
+                                        Who.PERSON -> draft.copy(tier = Tier.PICKED, kind = ContactKind.PERSON, privateSound = false)
+                                        Who.GROUP -> draft.copy(tier = Tier.PICKED, kind = ContactKind.GROUP, privateSound = false)
+                                        // Newly private is silent; only somebody saved as private keeps what he chose.
+                                        Who.PRIVATE -> draft.copy(
+                                            tier = Tier.PRIVATE,
+                                            kind = ContactKind.PERSON,
+                                            privateSound = original.tier == Tier.PRIVATE && original.privateSound,
+                                        ).switched(true)
                                     },
                                 )
                             },
@@ -449,22 +473,21 @@ private fun Form(
                         }
                     }
                     Fold("When they write", open == Line.WRITE, scroll, { toggle(Line.WRITE) }, whenTheyWrite(draft)) {
-                        if (!private) {
-                            Label("Sound")
-                            Sounds(draft.sound) {
-                                val next = draft.copy(sound = it)
-                                change(next)
-                                graph.pings.ping(next)
-                            }
-                            Spacer(Modifier.height(20.dp))
+                        Label("Sound")
+                        // Private people are named only behind the lock.
+                        val behindLock = private && original.tier == Tier.PRIVATE && original.id != 0L
+                        SoundChoices(draft, soundClash(draft, contacts, behindLock), sounds) {
+                            val next = draft.chose(it)
+                            change(next)
+                            graph.pings.preview(next)
                         }
+                        Spacer(Modifier.height(20.dp))
                         Label("Vibration")
                         Vibrations(draft.vibration, draft.aura.cord) {
                             val next = draft.copy(vibration = it)
                             change(next)
-                            graph.pings.ping(if (private) next.copy(sound = PingSound.NONE) else next)
+                            graph.pings.preview(next)
                         }
-                        if (private) Note("Never a sound, only vibration.", Modifier.padding(horizontal = Side).padding(top = 8.dp))
                     }
                     Fold("Cord and symbol", open == Line.LOOK, scroll, { toggle(Line.LOOK) }, trailing = { Look(draft) }) {
                         Label("Cord colour")
@@ -533,7 +556,7 @@ private fun Form(
         }
         Confirm(panel == Panel.DISCARD, "Discard changes?", "What you changed here hasn't been saved.", "Discard", {
             panel = Panel.NONE
-            back()
+            discard()
         }) { panel = Panel.NONE }
         Confirm(
             panel == Panel.DELETE,
@@ -546,6 +569,7 @@ private fun Form(
                 scope.launch {
                     if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT, original.id)
                     graph.repository.deleteContact(original.id)
+                    tidy()
                     deleted()
                 }
             },
@@ -637,14 +661,9 @@ private fun whenTheyWrite(c: Contact): String {
         PingVibration.LONG -> "long buzz"
         PingVibration.NONE -> "no vibration"
     }
-    if (c.tier == Tier.PRIVATE) return buzz.replaceFirstChar(Char::uppercase)
-    val sound = when (c.sound) {
-        PingSound.DEFAULT -> "Phone's sound"
-        PingSound.SOFT -> "Soft sound"
-        PingSound.BELL -> "Bell"
-        PingSound.NONE -> "Silent"
-    }
-    return "$sound, $buzz"
+    // A silent private person is the usual kind, so only the buzz is worth saying.
+    if (c.tier == Tier.PRIVATE && c.heardSound == PingSound.NONE) return buzz.replaceFirstChar(Char::uppercase)
+    return "${soundSaid(c)}, $buzz"
 }
 
 private fun styleName(s: PrivateStyle) = when (s) {
@@ -676,25 +695,6 @@ private fun sample(draft: Contact): Banner {
 @Composable
 private fun Label(text: String) =
     Text(text, Modifier.padding(horizontal = Side).padding(bottom = 8.dp), style = MaterialTheme.typography.titleMedium, color = LocalBoard.current.ink)
-
-/** All four on one line. At large text they pair off, so none is left on its own. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Sounds(selected: PingSound, onSelect: (PingSound) -> Unit) {
-    val large = LocalDensity.current.fontScale > 1.15f
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = Side).selectableGroup()
-    if (large) {
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PingSound.entries.chunked(2).forEach { pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { Chip(soundName(it), it == selected, Modifier.weight(1f)) { onSelect(it) } }
-                }
-            }
-        }
-    } else FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PingSound.entries.forEach { Chip(soundName(it), it == selected) { onSelect(it) } }
-    }
-}
 
 private val BarHeight = 68.dp
 
@@ -1133,13 +1133,6 @@ private fun Pattern(v: PingVibration, cord: CordColors?, modifier: Modifier) {
             onDrawBehind { if (cord != null) drawCord(path, cord, stroke, lift = 0f) else drawPath(path, line, style = thin) }
         },
     )
-}
-
-private fun soundName(s: PingSound) = when (s) {
-    PingSound.DEFAULT -> "Phone"
-    PingSound.SOFT -> "Soft"
-    PingSound.BELL -> "Bell"
-    PingSound.NONE -> "Silent"
 }
 
 private fun vibrationName(v: PingVibration) = when (v) {

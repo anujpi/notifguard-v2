@@ -106,7 +106,8 @@ data class ParsedNotification(
 data class Handle(val packageName: String?, val type: HandleType, val value: String)
 
 @Serializable enum class Aura { EMBER, ROSE, GOLD, JADE, OCEAN, ORCHID, ICE, LIME }
-@Serializable enum class PingSound { DEFAULT, SOFT, BELL, NONE }
+/** PHONE is one of the phone's own sounds, FILE a copy of a file he chose; [Contact.soundRef] says which. */
+@Serializable enum class PingSound { DEFAULT, SOFT, BELL, DROP, KNOCK, CHIME, MARIMBA, RISE, FALL, PLUCK, BLIP, PHONE, FILE, NONE }
 @Serializable enum class PingVibration { TICK, DOUBLE, HEARTBEAT, LONG, NONE }
 @Serializable enum class PrivateStyle { AFTERGLOW, HEARTBEAT, STARDUST, MARBLE, CAT, SLOTH }
 
@@ -142,7 +143,18 @@ data class Contact(
     val againAfter: Int? = null,
     /** Two calls close together ring even on silent. Only for a PICKED person: hiding somebody makes no sound. */
     val ringTwice: Boolean = false,
+    /** PHONE: the sound's address. FILE: the name of the app's copy. */
+    val soundRef: String? = null,
+    val soundTitle: String? = null,
+    /** He chose a sound for this private person. Without it they make none, whatever [sound] says. */
+    val privateSound: Boolean = false,
 ) {
+    val heardSound: PingSound get() = if (tier == Tier.PRIVATE && !privateSound) PingSound.NONE else sound
+
+    /** The same with [sound] picked for them, which is what lets a private person be heard. */
+    fun chose(sound: PingSound, ref: String? = null, title: String? = null): Contact =
+        copy(sound = sound, soundRef = ref, soundTitle = title, privateSound = tier == Tier.PRIVATE && sound != PingSound.NONE)
+
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
     /** The same by his own hand at [now], which counts for the whole night it falls in, or that [backAt] falls in. */

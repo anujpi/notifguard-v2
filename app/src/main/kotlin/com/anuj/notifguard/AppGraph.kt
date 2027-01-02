@@ -114,6 +114,9 @@ interface PingPlayer {
     fun ping(contact: Contact)
     fun pingDefault()
 
+    /** What they will sound and feel like, at once: he is choosing it. */
+    fun preview(contact: Contact) = ping(contact)
+
     /** Rings as an alarm for a while, where the phone would otherwise have stayed quiet. [key] is what asked for it. */
     fun ringThrough(key: String) {}
 
