@@ -136,10 +136,13 @@ class KeepingTest {
     }
 
     @Test
-    fun `what was already in the shade is not recorded as seen again`() {
+    fun `what was already in the shade is recorded as seen once, however often it is gone over`() {
         val rig = rig()
-        rig.post(Fake.dm("Random Uncle", "good morning"), replay = true)
-        assertTrue(rig.seen().isEmpty())
+        val flaky = Flaky(rig.repository)
+        val processor = rig.newProcessor(flaky)
+        repeat(3) { rig.post(Fake.dm("Random Uncle", "good morning"), replay = true, through = processor) }
+        runFlush(processor)
+        assertEquals(1, flaky.seen)
     }
 
     /** A shade that fails for whoever reads it. */

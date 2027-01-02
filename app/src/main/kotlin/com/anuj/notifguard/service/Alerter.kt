@@ -6,10 +6,11 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
-import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.os.VibrationAttributes
@@ -26,6 +27,8 @@ import com.anuj.notifguard.core.Tier
 interface AlertOutput {
     fun sound(sound: PingSound)
     fun vibrate(vibration: PingVibration)
+    fun ring() {}
+    fun hush() {}
 }
 
 /** Decides what may be heard or felt right now. */
@@ -37,6 +40,29 @@ class Alerter(
     private val audio = context.getSystemService(AudioManager::class.java)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val last = HashMap<Long, Long>()
+    private var rungFor: String? = null
+
+    override val inCall: Boolean get() = audio.mode.let { it == AudioManager.MODE_IN_CALL || it == AudioManager.MODE_IN_COMMUNICATION }
+
+    @Synchronized
+    override fun ringThrough(key: String) {
+        val filter = notifications.currentInterruptionFilter
+        // Total silence is total.
+        if (filter == NotificationManager.INTERRUPTION_FILTER_NONE || inCall) return
+        // With the ringer on and nothing held back, the call itself is heard.
+        val heard = audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+            (filter == NotificationManager.INTERRUPTION_FILTER_ALL || filter == NotificationManager.INTERRUPTION_FILTER_UNKNOWN)
+        if (heard) return
+        rungFor = key
+        output.ring()
+    }
+
+    @Synchronized
+    override fun hush(key: String?) {
+        if (rungFor == null || key != null && key != rungFor) return
+        rungFor = null
+        output.hush()
+    }
 
     override fun ping(contact: Contact) {
         val sound = if (contact.tier == Tier.PRIVATE) PingSound.NONE else contact.sound
@@ -67,14 +93,54 @@ class Alerter(
     }
 }
 
-class DeviceAlertOutput(private val context: Context) : AlertOutput {
+class DeviceAlertOutput internal constructor(
+    private val context: Context,
+    private val alarm: AlarmOutput,
+    /** Which sound the phone now plays for a notification, and how one is got ready. */
+    private val defaultSound: () -> Uri?,
+    private val open: (Uri, AudioAttributes) -> Tone?,
+) : AlertOutput {
+    constructor(context: Context) : this(
+        context,
+        DeviceAlarmOutput(context),
+        { RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_NOTIFICATION) },
+        { uri, attributes -> tone(context, uri, attributes) },
+    )
+
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_NOTIFICATION)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
     private val handler = Handler(Looper.getMainLooper())
     private val tones = HashMap<PingSound, ShortArray>()
-    private var ringtone: Ringtone? = null
+    /** Getting a ringtone ready reads the media store, which is too slow for the main thread. */
+    private val thread = HandlerThread("ping").apply { start() }
+    private val player = Handler(thread.looper)
+    internal val playing: Looper get() = thread.looper
+    private var prepared: Pair<Uri, Tone>? = null
+
+    init {
+        player.post { runCatching { ready() } }
+    }
+
+    /** The phone's sound as it is now, made again only when he has changed it. */
+    private fun ready(): Tone? {
+        val uri = defaultSound()
+        prepared?.let { (had, tone) ->
+            if (had == uri) return tone
+            tone.stop()
+        }
+        prepared = uri?.let { open(it, attributes)?.let { tone -> it to tone } }
+        return prepared?.second
+    }
+
+    override fun ring() {
+        val uri = RingtoneManager.getActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE)
+            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        alarm.play(uri, true, RING_MILLIS)
+    }
+
+    override fun hush() = alarm.stop()
 
     private val vibrator: Vibrator? =
         if (Build.VERSION.SDK_INT >= 31) {
@@ -87,12 +153,12 @@ class DeviceAlertOutput(private val context: Context) : AlertOutput {
     override fun sound(sound: PingSound) {
         runCatching {
             when (sound) {
-                PingSound.DEFAULT -> {
-                    ringtone?.stop()
-                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    ringtone = RingtoneManager.getRingtone(context, uri)?.also {
-                        it.audioAttributes = attributes
-                        it.play()
+                PingSound.DEFAULT -> player.post {
+                    runCatching {
+                        ready()?.let {
+                            it.stop()
+                            it.play()
+                        }
                     }
                 }
                 PingSound.SOFT, PingSound.BELL -> playTone(tones.getOrPut(sound) { Tones.render(sound) })
@@ -132,6 +198,8 @@ class DeviceAlertOutput(private val context: Context) : AlertOutput {
         }
     }
 }
+
+private const val RING_MILLIS = 20_000L
 
 /** Milliseconds of each step and how hard the motor runs in it, 0..255. The editor draws the same numbers. */
 val PingVibration.waveform: Pair<LongArray, IntArray>?

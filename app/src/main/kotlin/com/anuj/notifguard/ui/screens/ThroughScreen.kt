@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.anuj.notifguard.AppGraph
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.ui.Routes
+import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.ScreenTitle
@@ -50,6 +51,13 @@ fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
             ToggleRow("Due date reminders", "Exams and deadlines found in messages", settings.dueDates) { on ->
                 update { it.copy(dueDates = on) }
             }
+            Heading("Can't wait", Modifier.padding(horizontal = Side).padding(top = 32.dp, bottom = 8.dp))
+            ToggleRow("At the door", "A delivery or cab that is nearly here", settings.atDoor) { on ->
+                update { it.copy(atDoor = on) }
+            }
+            ToggleRow("Money out", "Bank and payment messages about money spent", settings.moneyOut) { on ->
+                update { it.copy(moneyOut = on) }
+            }
         }
     }
 }
@@ -60,4 +68,6 @@ internal fun whatElse(settings: GuardSettings): String = listOfNotNull(
     "repeats".takeIf { settings.urgentThrough },
     "codes".takeIf { settings.codesThrough },
     "reminders".takeIf { settings.allowReminders },
+    "door".takeIf { settings.atDoor },
+    "money".takeIf { settings.moneyOut },
 ).joinToString().replaceFirstChar(Char::uppercase).ifEmpty { "Nothing" }

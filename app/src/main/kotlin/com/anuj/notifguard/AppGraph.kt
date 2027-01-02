@@ -113,4 +113,13 @@ interface PingPlayer {
     /** Plays the contact's sound and vibration, respecting silent, vibrate and Do Not Disturb. */
     fun ping(contact: Contact)
     fun pingDefault()
+
+    /** Rings as an alarm for a while, where the phone would otherwise have stayed quiet. [key] is what asked for it. */
+    fun ringThrough(key: String) {}
+
+    /** Stops that, if [key] is what asked for it, or whatever asked when null. */
+    fun hush(key: String? = null) {}
+
+    /** On a call, ringing not included. */
+    val inCall: Boolean get() = false
 }

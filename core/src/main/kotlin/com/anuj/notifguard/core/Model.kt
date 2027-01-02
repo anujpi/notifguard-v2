@@ -140,6 +140,8 @@ data class Contact(
     val upUntil: Long? = null,
     /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
     val againAfter: Int? = null,
+    /** Two calls close together ring even on silent. Only for a PICKED person: hiding somebody makes no sound. */
+    val ringTwice: Boolean = false,
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
@@ -211,6 +213,9 @@ data class GuardSettings(
     val notThem: Set<String> = emptySet(),
     /** Exam dates and deadlines are taken out of messages and reminded of. */
     val dueDates: Boolean = true,
+    /** Can't wait: a delivery or cab arriving, and money leaving an account. */
+    val atDoor: Boolean = false,
+    val moneyOut: Boolean = false,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

@@ -12,6 +12,7 @@ import com.anuj.notifguard.core.Decision
 import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
+import com.anuj.notifguard.core.Insist
 import com.anuj.notifguard.core.ParsedMessage
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
@@ -24,6 +25,7 @@ import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
+import com.anuj.notifguard.core.touchesPrivate
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
@@ -108,6 +110,10 @@ class GuardProcessor(
     private val recorded = object : LinkedHashMap<String, SeenSender>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SeenSender>) = size > 200
     }
+    private val insist = Insist()
+    /** Who the phone rang for, and for which notification. [cut] is when that one went, or 0. */
+    private class Rung(val who: Long, val key: String, val cut: Long = 0)
+    private var rung: Rung? = null
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
@@ -200,6 +206,41 @@ class GuardProcessor(
         }
     }
 
+    /** A notification left the shade: a call that stopped ringing, or what was rung for, now seen. */
+    fun gone(key: String) {
+        insist.gone(key, clock())
+        rung?.let { if (it.key == key) rung = Rung(it.who, key, cut = clock()) }
+        pings.hush(key)
+    }
+
+    /** Whether [posted] may be a private person's. Then nothing of it is ever played. */
+    fun mayBePrivate(posted: RawNotification): Boolean {
+        if (repository.locked.value) return true
+        val contacts = repository.contacts.value
+        return touchesPrivate(known(listOf(posted), contacts).single(), contacts)
+    }
+
+    /**
+     * They gave up while it still rang. Its card takes the ringing with it, as it does when he turns the call down, but
+     * only this way a missed call follows, and then it goes on.
+     */
+    private fun hungUp(who: Long, at: Long) = rung?.let { it.who == who && (it.cut == 0L || at - it.cut < HUNG_UP_MILLIS) } == true
+
+    private fun calls(decision: Decision, at: Long) {
+        val parsed = decision.parsed
+        val ringing = parsed.kind == ConversationKind.INCOMING_CALL
+        if (!ringing && parsed.kind != ConversationKind.MISSED_CALL) return
+        val who = decision.contact?.takeIf { it.ringTwice && it.tier == Tier.PICKED && it.kind == ContactKind.PERSON } ?: return
+        if (ringing && Insist.talking(parsed.raw)) {
+            insist.answered(who.id)
+            rung = null
+            pings.hush()
+        } else if (!pings.inCall && (insist.heard(who.id, parsed, at) || !ringing && hungUp(who.id, at))) {
+            rung = Rung(who.id, parsed.raw.key).takeIf { ringing }
+            pings.ringThrough(parsed.raw.key)
+        }
+    }
+
     /** Shows what arrived from private people while the phone was locked, one after the other. */
     fun unlocked() {
         val waited = missed.values.toList()
@@ -267,7 +308,8 @@ class GuardProcessor(
         if (decision.shade == Shade.CANCEL && held == null) shade.cancel(raw.key)
         noted = null
         // Queued before anything is shown, so that what has gone from the shade is on its way to being kept.
-        listOfNotNull(decision, decision.aside).forEach(::store)
+        val parts = listOf(decision) + decision.asides
+        parts.forEach(::store)
         announce(decision)
         decision.asides.forEach(::announce)
         val onLock = when (noted) {
@@ -276,13 +318,13 @@ class GuardProcessor(
             null -> ""
         }
         val announced = clock()
-        val parts = listOf(decision) + decision.asides
         parts.forEach { part ->
             chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
             remember(part)
         }
         learn(decision)
         parts.forEach { again.posted(it, shade, arrived, replay) }
+        if (!replay && settings.guardOn) calls(decision, arrived)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
@@ -578,6 +620,7 @@ class GuardProcessor(
 
     private companion object {
         const val LOOKUP_MILLIS = 1_500L
+        const val HUNG_UP_MILLIS = 10_000L
         const val SEEN_AGAIN_MILLIS = 5 * 60_000L
         /** How long a chat's own notification may trail WhatsApp's line for all chats. */
         const val TWIN_MILLIS = 3_000L

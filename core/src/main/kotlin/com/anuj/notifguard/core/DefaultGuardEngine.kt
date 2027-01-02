@@ -26,6 +26,7 @@ class DefaultGuardEngine(
     private val wordPings = HashMap<String, Long>()
 
     private val through = GettingThrough(deduper)
+    private val cantWait = CantWait()
 
     /** Notifications that got through, so that looking over the shade again leaves them in it. */
     private val gotThrough = LinkedHashSet<String>()
@@ -113,6 +114,14 @@ class DefaultGuardEngine(
         }
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
+        // Before "ongoing": a delivery on its way is often just that.
+        if (private == null && match == null && settings.guardOn) {
+            cantWait.judge(parsed, settings)?.takeIf { off(parsed) == null }?.let {
+                val new = if (raw.isOngoing || parsed.kind == ConversationKind.OTHER) emptyList() else unseen(parsed)
+                val alert = if (it.ping && !replay) AlertKind.DEFAULT else AlertKind.NONE
+                return decision(it.reason, alert = alert, store = StoreIn.QUIET, contact = null, new = new)
+            }
+        }
         if (raw.isOngoing) return decision("ongoing")
 
         // Cancelling a summary takes its children with it.
