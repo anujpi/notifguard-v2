@@ -73,7 +73,7 @@ Raku works by person. Plug in the few who matter, across all their apps, and the
 There is no server, no account, no ads and no analytics.
 
 - **Bank messages and codes are never kept.** Notifications of the bank and UPI apps it knows aren't read at all, and from Android 12 on Raku asks Android not to send them. For a text from
-  a business, such as `VM-HDFCBK`, it looks at the sender and nothing else. A code that comes another way is recognised and never saved, unless someone you picked wrote it.
+  a business, such as `VM-HDFCBK`, it looks at the sender and nothing else, and the same goes for mail from a bank. A code that comes another way is recognised and never saved, unless someone you picked wrote it.
 - Names and messages are stored **encrypted**, with a key held by Android's keystore.
 - The internet is used for **one thing**: asking GitHub whether there is a new version, and downloading it if you say so. GitHub sees your internet address, as any site
   does, and nothing about your people, messages or phone is sent. It looks once a day when you open the app, and you can switch that off. All of it is in

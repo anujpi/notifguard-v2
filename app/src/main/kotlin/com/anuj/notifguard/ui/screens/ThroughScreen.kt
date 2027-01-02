@@ -73,7 +73,7 @@ fun ThroughScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                 graph.access.blockingBanks()
                 runCatching { context.startActivity(graph.access.notificationAccessIntent()) }
             }
-            Note("A blocked bank app still shows, silently.", Modifier.padding(horizontal = Side, vertical = 8.dp))
+            Note("A blocked app still shows, silently. Block your messages or mail app there too and Raku sees nothing in it, so nobody in it can ring.", Modifier.padding(horizontal = Side, vertical = 8.dp))
         }
     }
 }

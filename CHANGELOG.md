@@ -9,7 +9,7 @@ A security review of the whole app, and everything it found that could be fixed.
 
 ### Security
 
-- **Raku no longer reads your bank.** Bank and UPI apps aren't read at all, and from Android 12 on Raku asks Android not to send them. Texts from a business, such as `VM-HDFCBK`, are known by their sender and nothing else is looked at.
+- **Raku no longer reads your bank.** Bank and UPI apps aren't read at all, and from Android 12 on Raku asks Android not to send them. Texts from a business, such as `VM-HDFCBK`, are known by their sender and nothing else is looked at, and so is mail from a bank.
 - **Codes and bank messages are never kept**, wherever they come from, unless someone you picked wrote them. What older versions kept in the Quiet box is **deleted** when this one first starts, and so is the debug log.
 - Another app can no longer freeze Raku with one huge notification, fill its boxes, or pose as someone you picked.
 - A backup file from somebody else can't make Raku connect anywhere, or switch on the debug log.
@@ -34,6 +34,7 @@ A security review of the whole app, and everything it found that could be fixed.
 
 - "Money out" and "One-time codes" can't see what a bank's text says any more, so with either on, every text from a business pings, except adverts.
 - A bank app that Android blocks shows its notifications without a sound. Due dates and search no longer include bank messages.
+- Mail from a bank stays in the shade without a ping, also when it has one of your words in it.
 - Someone you picked by name alone is only recognised in chat, phone, SMS and mail apps Raku knows. For any other app, link their chat once.
 - Someone who stops being private has their vault moved to the Inbox, which holds the newest 2,000 messages. Raku asks first.
 

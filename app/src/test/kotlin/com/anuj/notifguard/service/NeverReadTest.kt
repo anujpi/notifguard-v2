@@ -99,11 +99,13 @@ class NeverReadListenerTest {
         )
         val text = grouped(SMS, "VM-HDFCBK", words, 1)
         val app = grouped(BANK, "HDFC", words, 2)
+        val mail = grouped(AppNames.GMAIL, "HDFC Bank InstaAlerts", words, 4)
+        val watchedMail = Watched(mail, words)
         val watchedText = Watched(text, words)
         val watchedApp = Watched(app, words)
         // Its bundle's summary would be tucked away, and take the text with it.
         val summary = grouped(SMS, "Messages", "2 new messages", 3, summary = true)
-        listOf(text, app, summary).forEach(shadow::addActiveNotification)
+        listOf(text, app, mail, summary).forEach(shadow::addActiveNotification)
 
         fun idle() = repeat(40) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -111,23 +113,24 @@ class NeverReadListenerTest {
         }
         service.onListenerConnected()
         idle()
-        listOf(text, app, summary).forEach(service::onNotificationPosted)
+        listOf(text, app, mail, summary).forEach(service::onNotificationPosted)
         idle()
         // A removal has the whole shade read again, for the sake of the private person.
         service.onNotificationRemoved(Fake.plain("com.other", "a", "b"))
         idle()
         val extract = GuardListenerService::class.java.getDeclaredMethod("extract", StatusBarNotification::class.java)
             .apply { isAccessible = true }
-        val bare = listOf(text, app).map { extract.invoke(service, it) as RawNotification }
+        val bare = listOf(text, app, mail).map { extract.invoke(service, it) as RawNotification }
 
         assertEquals(setOf(Notification.EXTRA_TITLE), watchedText.read)
+        assertEquals(setOf(Notification.EXTRA_TITLE), watchedMail.read)
         assertEquals(emptySet<String>(), watchedApp.read)
         bare.forEach {
             assertTrue(it.unread)
             assertNull(it.title)
             assertNull(it.text)
         }
-        assertEquals(setOf(text.key, app.key, summary.key), service.activeNotifications.map { it.key }.toSet())
+        assertEquals(setOf(text.key, app.key, mail.key, summary.key), service.activeNotifications.map { it.key }.toSet())
         runBlocking {
             graph.processor.flush()
             Box.entries.forEach { box -> assertTrue(graph.repository.messages(box).first().none { it.packageName == BANK }) }
@@ -136,7 +139,7 @@ class NeverReadListenerTest {
             assertTrue(graph.repository.habits.all().first().isEmpty())
             assertTrue(graph.repository.dues.all().first().isEmpty())
             val log = graph.repository.debugLog().first()
-            assertTrue(log.none { it.raw.key == text.key || it.raw.key == app.key })
+            assertTrue(log.none { it.raw.key in setOf(text.key, app.key, mail.key) })
             assertFalse(log.toString(), "482913" in log.toString())
         }
         listOf(text, app).forEach { assertFalse(graph.chats.open(it.key, it.packageName) == Opened.ACTION) }
@@ -147,7 +150,8 @@ class NeverReadListenerTest {
 @RunWith(RobolectricTestRunner::class)
 class NeverReadPipelineTest {
     private fun pings(settings: (GuardSettings) -> GuardSettings, pkg: String, replay: Boolean = false, importance: Int = 3, flags: Int = 0): Int {
-        val rig = Rig(settings = settings)
+        // What the rig before saved is still there.
+        val rig = Rig(settings = { settings(GuardSettings()) })
         repeat(2) { rig.processor.passed("k", pkg, 1_000, importance, replay, flags) }
         return rig.pinged.size
     }
@@ -157,6 +161,7 @@ class NeverReadPipelineTest {
         assertEquals(0, pings({ it }, SMS))
         assertEquals(0, pings({ it }, BANK))
         assertEquals(1, pings({ it.copy(codesThrough = true) }, SMS))
+        assertEquals(0, pings({ it.copy(codesThrough = true, moneyOut = true) }, AppNames.GMAIL))
         assertEquals(0, pings({ it.copy(codesThrough = true) }, BANK))
         assertEquals(1, pings({ it.copy(moneyOut = true) }, SMS))
         assertEquals(1, pings({ it.copy(moneyOut = true) }, BANK))
@@ -210,6 +215,7 @@ class NeverReadPipelineTest {
                 listOf(
                     row(Box.QUIET, "VM-HDFCBK", "your parcel is here"),
                     row(Box.QUIET, "HDFC", "anything", pkg = BANK),
+                    row(Box.QUIET, "Axis Bank", "Your statement is ready", pkg = AppNames.GMAIL),
                     row(Box.QUIET, "Zed", "your OTP is 482913", pkg = AppNames.WHATSAPP),
                     row(Box.INBOX, "Shop", "Rs 40 spent on card ending 12"),
                     row(Box.QUIET, "Zed", "lunch?", pkg = AppNames.WHATSAPP),

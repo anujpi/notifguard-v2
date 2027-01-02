@@ -198,7 +198,12 @@ class GuardProcessor(
         val now = clock()
         val (_, settings) = repository.settings.value.at(now).inMode(repository.contacts.value.map { it.standing(now) }, now)
         if (!settings.guardOn) return
-        val asked = if (packageName in AppNames.sms) settings.codesThrough || settings.moneyOut else settings.moneyOut
+        val asked = when (packageName) {
+            in AppNames.sms -> settings.codesThrough || settings.moneyOut
+            // Banks mail far more than they have to say.
+            in AppNames.mail -> false
+            else -> settings.moneyOut
+        }
         if (!asked && packageName !in settings.allowedPackages) return
         if (!passedOn.add("$key|$postTime")) return
         if (passedOn.size > PASSED_KEPT) passedOn.remove(passedOn.first())

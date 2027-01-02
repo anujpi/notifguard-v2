@@ -11,8 +11,8 @@ import com.anuj.notifguard.core.RawNotification
 class ReadGate(private val contacts: () -> List<Contact>) {
     fun closed(sbn: StatusBarNotification): Boolean {
         val app = sbn.packageName
-        // The sender's name says whose an SMS is. Of a bank app not even that is looked at.
-        val title = if (app in AppNames.sms) runCatching { sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() }.getOrNull() else null
+        // The sender's name says whose an SMS or a mail is. Of a bank app not even that is looked at.
+        val title = if (app in AppNames.sms || app in AppNames.mail) runCatching { sbn.notification.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() }.getOrNull() else null
         return NeverRead.holds(app, title, contacts())
     }
 

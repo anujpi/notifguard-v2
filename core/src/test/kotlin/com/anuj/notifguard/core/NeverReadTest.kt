@@ -21,6 +21,32 @@ class NeverReadTest {
         assertFalse(NeverRead.holds(AppNames.GMAIL, "56161", emptyList()))
     }
 
+    @Test fun `mail from a bank is never read, whatever it says`() {
+        listOf(
+            "HDFC Bank InstaAlerts", "ICICI Bank", "SBI", "State Bank of India", "Kotak Mahindra Bank", "Axis Bank Alerts", "alerts@hdfcbank.net",
+            "Alerts <noreply@axisbank.com>", "donotreply.sbiatm@sbi.co.in", "CRED", "protect@cred.club", "Paytm", "Google Pay", "credit_cards@icicibank.com",
+        ).forEach { mail -> AppNames.mail.forEach { assertTrue("$mail in $it", NeverRead.holds(it, mail, emptyList())) } }
+        listOf("Aman", "College Office", "Banksy Prints", "Cred Sharma", "Priya Kotakian", "aman.sbi@gmail.com", "Swiggy", null).forEach {
+            assertFalse("$it", NeverRead.holds(AppNames.GMAIL, it, emptyList()))
+        }
+        val linked = listOf(Contact(name = "x", handles = listOf(Handle(AppNames.GMAIL, HandleType.NAME, "ICICI Bank"))))
+        assertFalse(NeverRead.holds(AppNames.GMAIL, "ICICI Bank", linked))
+        assertFalse(NeverRead.holds(AppNames.WHATSAPP, "ICICI Bank", emptyList()))
+    }
+
+    @Test fun `a code in a mail's subject, or a bank among several mails, is not kept`() {
+        val quiet = GuardSettings(othersMode = OthersMode.TUCK_AWAY, appModes = mapOf(AppNames.GMAIL to OthersMode.TUCK_AWAY))
+        listOf(
+            Samples.app(AppNames.GMAIL, "Some Shop", "482913 is your verification code", "email").copy(bigText = "482913 is your verification code\nHello"),
+            Samples.app(AppNames.GMAIL, "3 new messages", "", "email").copy(textLines = listOf("Aman Notes", "HDFC Bank Your statement is ready")),
+        ).forEach { mail ->
+            val d = engine.decide(mail, emptyList(), quiet, emptyList(), false)
+            assertEquals(StoreIn.NONE, d.storeIn)
+            assertEquals(Shade.KEEP, d.shade)
+            assertTrue(NeverKeep.isIn(mail))
+        }
+    }
+
     @Test fun `somebody linked under that very app and sender is read as ever`() {
         fun who(pkg: String?, value: String, tier: Tier = Tier.PICKED) =
             listOf(Contact(name = "x", tier = tier, enabled = false, handles = listOf(Handle(pkg, HandleType.NAME, value))))

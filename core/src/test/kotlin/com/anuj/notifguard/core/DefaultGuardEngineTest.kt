@@ -278,8 +278,8 @@ class DefaultGuardEngineTest {
     @Test
     fun `SMS and email stay in the shade when everything else goes to the box, unless moved`() {
         for (app in listOf(AppNames.SAMSUNG_MESSAGES, AppNames.GOOGLE_MESSAGES, AppNames.GMAIL, "com.samsung.android.email.provider")) {
-            keptQuietly(decide(Samples.app(app, "Bank", "Your code is 1", "msg"), tuck), StoreIn.QUIET)
-            assertEquals(Shade.CANCEL, decide(Samples.app(app, "Bank", "Your code is 2", "msg"), tuck.with(app, AppWay.QUIET)).shade)
+            keptQuietly(decide(Samples.app(app, "College", "Your room is 1", "msg"), tuck), StoreIn.QUIET)
+            assertEquals(Shade.CANCEL, decide(Samples.app(app, "College", "Your room is 2", "msg"), tuck.with(app, AppWay.QUIET)).shade)
         }
         assertEquals(Shade.KEEP, decide(Samples.app(), tuck.with("com.bank.app", AppWay.SHADE)).shade)
     }
