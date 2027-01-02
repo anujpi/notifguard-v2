@@ -15,7 +15,7 @@ internal class PrivateMentions(private val contact: Contact, private val package
     /** Whether group chatter from this contact is left alone. */
     private val ignoresGroups = contact.kind == ContactKind.PERSON && !contact.includeGroups
 
-    private val words = spoken.map { Regex("(?<![\\p{L}\\p{M}\\p{N}])${Regex.escape(it)}(?![\\p{L}\\p{M}\\p{N}])") }
+    private val words by lazy { spoken.map { Regex("(?<![\\p{L}\\p{M}\\p{N}])${Regex.escape(it)}(?![\\p{L}\\p{M}\\p{N}])") } }
     private val usernames = handles.filter { it.type == HandleType.USERNAME }
         .map { TextCleaner.key(it.value.removePrefix("@")) }.toSet()
 
