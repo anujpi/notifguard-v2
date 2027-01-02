@@ -119,6 +119,7 @@ class RoomGuardRepository(
         }
         scope.launch(Dispatchers.IO) {
             try {
+                damage.dropOldCopies(clock())
                 if (damage.corrupt()) {
                     damage.moveDatabase()
                     flag()
@@ -218,6 +219,8 @@ class RoomGuardRepository(
         awaitReady()
         writing.withLock {
             damage.mark { it.copy(damaged = false, people = contactState.value.isNotEmpty()) }
+            // He has brought a file back or started over.
+            damage.dropCopies()
             damagedState.value = false
             setKeyMissing(keyMissing.value)
         }
@@ -277,10 +280,12 @@ class RoomGuardRepository(
         writing.withLock {
             // Ahead of the delete, so that stopping in between never reads as damage.
             if (contactState.value.all { it.id == id }) damage.mark { it.copy(people = false) }
+            val private = contactState.value.any { it.id == id && it.tier == Tier.PRIVATE }
             db.withTransaction {
                 dao.eraseVault(id)
                 dao.deleteContact(id)
             }
+            if (private) damage.dropCopies()
             contactState.value = loadContacts()
         }
     }
@@ -418,7 +423,11 @@ class RoomGuardRepository(
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) =
         dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text in setOf(WORDLESS, UNSURE) }.map { it.id })
 
-    override suspend fun clear(box: Box, contactId: Long?) = dao.clear(box.name, contactId)
+    override suspend fun clear(box: Box, contactId: Long?) {
+        dao.clear(box.name, contactId)
+        // Erased from the vault, no copy set aside may go on holding it.
+        if (box == Box.VAULT) damage.dropCopies()
+    }
 
     override fun seenSenders(): Flow<List<SeenSender>> = combine(dao.seen(), contactState) { rows, contacts ->
         val private = contacts.filter { it.tier == Tier.PRIVATE }.map(::Names)
