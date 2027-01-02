@@ -42,7 +42,7 @@ class ModeTileService : TileService() {
         scope = null
     }
 
-    override fun onClick() {
+    override fun onClick() = unlockFirst {
         // Outlives the tile, which may stop listening as soon as the panel closes.
         CoroutineScope(Job() + Dispatchers.Main.immediate).launch {
             val now = System.currentTimeMillis()

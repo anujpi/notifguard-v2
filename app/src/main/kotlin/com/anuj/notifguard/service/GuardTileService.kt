@@ -50,9 +50,14 @@ class GuardTileService : TileService() {
     override fun onClick() {
         // He means to have it working, not to switch it off.
         if (stopped(repository.settings.value.guardOn)) return open()
+        // Switching it on takes nothing away, so that needs no code.
+        if (repository.settings.value.guardOn) unlockFirst { switch(false) } else switch(true)
+    }
+
+    private fun switch(on: Boolean) {
         // Outlives the tile, which may stop listening as soon as the panel closes.
         CoroutineScope(Job() + Dispatchers.Main.immediate).launch {
-            repository.updateSettings { it.guard(!it.guardOn) }
+            repository.updateSettings { it.guard(on) }
             show(repository.settings.value.guardOn)
         }
     }
