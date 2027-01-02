@@ -107,7 +107,7 @@ import kotlinx.coroutines.launch
 
 /** [first] = the very first run: greet, then walk through. */
 @Composable
-fun SetupScreen(graph: AppGraph, first: Boolean, done: () -> Unit) {
+fun SetupScreen(graph: AppGraph, first: Boolean, bring: () -> Unit = {}, done: () -> Unit) {
     var welcome by rememberSaveable { mutableStateOf(first && !graph.repository.settings.value.setupDone) }
     val scope = rememberCoroutineScope()
     val finish: () -> Unit = {
@@ -122,13 +122,13 @@ fun SetupScreen(graph: AppGraph, first: Boolean, done: () -> Unit) {
         transitionSpec = { slideInHorizontally(slide) { it } togetherWith slideOutHorizontally(slide) { -it / 4 } },
         label = "setup",
     ) { greeting ->
-        if (greeting) Welcome { welcome = false } else Steps(graph, first, finish, done)
+        if (greeting) Welcome({ welcome = false }, bring) else Steps(graph, first, finish, done)
     }
 }
 
 /** Shows him what the switch does before asking for anything. */
 @Composable
-private fun Welcome(start: () -> Unit) {
+private fun Welcome(start: () -> Unit, bring: () -> Unit) {
     var on by rememberSaveable { mutableStateOf(false) }
     val board = if (on) GreenBoard else YellowBoard
     val camera = LocalCamera.current
@@ -163,7 +163,8 @@ private fun Welcome(start: () -> Unit) {
                         )
                         Note("Two or three people or groups. Everyone else goes quiet.", Modifier.padding(top = 8.dp))
                         GuardLever(on, { on = it }, Modifier.padding(top = 20.dp))
-                        PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 12.dp), onClick = start)
+                        PlateButton("Set it up", Modifier.fillMaxWidth().padding(top = 24.dp), onClick = start)
+                        PlateButton("Bring back from a file", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp), ButtonTone.TEXT, onClick = bring)
                     }
                 },
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),

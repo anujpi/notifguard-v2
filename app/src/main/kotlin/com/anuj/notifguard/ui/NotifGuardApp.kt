@@ -93,6 +93,7 @@ import com.anuj.notifguard.ui.components.LocalCamera
 import com.anuj.notifguard.ui.components.RingFollows
 import com.anuj.notifguard.ui.screens.AppsScreen
 import com.anuj.notifguard.ui.screens.BackupScreen
+import com.anuj.notifguard.ui.screens.BackupStep
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
@@ -138,6 +139,7 @@ object Routes {
     const val VAULT = "vault"
     const val DEBUG = "debug"
     const val BACKUP = "backup"
+    const val BRING = "bring"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
@@ -197,7 +199,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
     }
     val window = (LocalContext.current as? Activity)?.window
     // Not only once unlocked: a new or newly private person is typed into the editor with no lock yet.
-    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR || route == Routes.BACKUP
+    val secure = unlocked || route == Routes.VAULT || route == Routes.EDITOR || route == Routes.BACKUP || route == Routes.BRING
     LaunchedEffect(secure) {
         if (secure) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -252,7 +254,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             }
             val back: () -> Unit = { nav.popBackStack() }
             screen(Routes.SETUP) {
-                SetupScreen(graph, first = nav.previousBackStackEntry == null) {
+                SetupScreen(graph, first = nav.previousBackStackEntry == null, bring = { nav.navigate(Routes.BRING) }) {
                     if (!nav.popBackStack()) nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } }
                 }
             }
@@ -276,6 +278,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
+            screen(Routes.BRING) { BackupScreen(graph, vault, back, start = BackupStep.BRING) }
         }
     } }
 

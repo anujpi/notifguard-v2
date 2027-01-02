@@ -74,6 +74,7 @@ class BackupScreenTest {
     }
 
     private fun save() {
+        compose.tap("Save them", scroll = true)
         type("Password", password)
         type("Password again", password)
         compose.tap("Save to a file", scroll = true)
@@ -88,6 +89,7 @@ class BackupScreenTest {
         await("Saved. Keep the password safe.")
         compose.runOnIdle { current = graph }
         compose.waitForIdle()
+        compose.tap("Bring them back", scroll = true)
         compose.tap("Choose a file", scroll = true)
         await("Type its password")
         type("Password for the file", password)
@@ -101,6 +103,7 @@ class BackupScreenTest {
 
     @Test fun `nothing is saved until the password is long enough and typed twice alike`() {
         show(Demo.graph(privateContact = false))
+        compose.tap("Save them", scroll = true)
         type("Password", "short")
         assert(says("8 characters or more"))
         type("Password", " but longer")
@@ -122,6 +125,7 @@ class BackupScreenTest {
         disk.bytes = BackupFormat.seal(Backup(listOf(Demo.aman), Demo.graph().repository.settings.value), password.toCharArray())
         val graph = FakeGraph()
         show(graph)
+        compose.tap("Bring them back", scroll = true)
         compose.tap("Choose a file", scroll = true)
         await("Type its password")
         type("Password for the file", "wrong horse")
@@ -150,6 +154,7 @@ class BackupScreenTest {
         disk.bytes = BackupFormat.seal(Backup(listOf(Demo.aman.copy(name = "Meera")), graph.repository.settings.value), password.toCharArray())
         val vault = FakeVault(succeeds = true)
         show(graph, vault)
+        compose.tap("Bring them back", scroll = true)
         compose.tap("Choose a file", scroll = true)
         await("Type its password")
         type("Password for the file", password)
@@ -181,6 +186,7 @@ class BackupScreenTest {
         val graph = Demo.graph()
         disk.bytes = BackupFormat.seal(Backup(listOf(Demo.aman.copy(name = "Meera")), graph.repository.settings.value), password.toCharArray())
         show(graph, FakeVault(succeeds = false))
+        compose.tap("Bring them back", scroll = true)
         compose.tap("Choose a file", scroll = true)
         await("Type its password")
         type("Password for the file", password)
