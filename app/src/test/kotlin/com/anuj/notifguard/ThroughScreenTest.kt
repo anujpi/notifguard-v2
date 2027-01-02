@@ -83,6 +83,12 @@ class ThroughScreenTest {
         }
         compose.tapLabel("Settings tab")
         compose.shot("settings-411-top")
+        listOf("Still there, without a sound", "Kept in this app instead").forEach { text ->
+            val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(lines)
+            assert(!lines.single().didOverflowHeight) { "$text is cut" }
+        }
         val range = compose.onNode(androidx.compose.ui.test.hasScrollAction()).fetchSemanticsNode()
         val scroll = range.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange]
         val density = compose.density.density
