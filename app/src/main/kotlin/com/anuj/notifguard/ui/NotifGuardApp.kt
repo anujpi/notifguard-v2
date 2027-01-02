@@ -101,6 +101,7 @@ import com.anuj.notifguard.ui.screens.DamagedScreen
 import com.anuj.notifguard.ui.screens.DebugDetailScreen
 import com.anuj.notifguard.ui.screens.DebugScreen
 import com.anuj.notifguard.ui.screens.EditorScreen
+import com.anuj.notifguard.ui.screens.FeedbackScreen
 import com.anuj.notifguard.ui.screens.HomeScreen
 import com.anuj.notifguard.ui.screens.InboxScreen
 import com.anuj.notifguard.ui.screens.ProofScreen
@@ -158,6 +159,7 @@ object Routes {
     const val BACKUP = "backup"
     const val BRING = "bring"
     const val PROOF = "proof"
+    const val FEEDBACK = "feedback"
     const val ENTRY = "debug/{id}"
     const val EDITOR = "editor/{id}"
     fun editor(id: Long) = "editor/$id"
@@ -331,6 +333,7 @@ private fun Screens(graph: AppGraph, vault: VaultLock, vaultOf: MutableStateFlow
             screen(Routes.EDITOR, null) { id -> EditorScreen(graph, vault, id?.takeWhile(Char::isDigit)?.toLongOrNull() ?: 0, preview, back, id?.substringAfter('@', "")?.ifEmpty { null }, id?.substringAfter('+', "")?.toLongOrNull()) { nav.popBackStack(Routes.HOME, false) } }
             screen(Routes.BACKUP) { BackupScreen(graph, vault, back) }
             screen(Routes.PROOF) { ProofScreen(graph, back) }
+            screen(Routes.FEEDBACK) { FeedbackScreen(back) }
             screen(Routes.DEBUG) { DebugScreen(graph, back, nav::navigate) }
             screen(Routes.ENTRY) { id -> DebugDetailScreen(graph, id?.toLongOrNull() ?: 0, back) }
             screen(Routes.BRING) { BackupScreen(graph, vault, back, start = BackupStep.BRING) }

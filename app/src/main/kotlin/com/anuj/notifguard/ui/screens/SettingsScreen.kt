@@ -109,7 +109,8 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
         StopsRow { go(Routes.SETUP) }
         LinkRow("Run setup again", ProofRecord(LocalContext.current).line() ?: "Access, other apps, and proof that it works") { go(Routes.SETUP) }
         LinkRow("Save and bring back", "Who you picked and your settings, as a file") { go(Routes.BACKUP) }
-        LinkRow("Debug log", "See what notifications contain", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
+        ShortRow("Debug log", value = if (settings.debugLogging) "On" else null) { go(Routes.DEBUG) }
+        ShortRow("Feedback") { go(Routes.FEEDBACK) }
         Spacer(Modifier.height(TabBarSpace))
     }
 }

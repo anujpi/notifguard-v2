@@ -1,0 +1,55 @@
+name: Something doesn't work
+description: A message that was missed, a sound that didn't play, a screen that looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you post here. Leave out names, numbers and messages, and cover them in screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: And what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+      placeholder: |
+        1. Pick someone on Home
+        2. They write on WhatsApp while the phone is locked
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NotifGuard version
+      description: In the app, under Settings, Feedback. "Copy" there gives you all three of these.
+      placeholder: 1.5.0
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      placeholder: Samsung SM-S921B
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android version
+      placeholder: "16"
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Test file, if you have one
+      description: |
+        Settings, Debug log, turn on "Record notifications" and let it happen again. Then open that entry and tap "Share for testing".
+        It swaps names, numbers and words for made-up ones. Look through the file before you attach it.
+        Never attach what "Share all" or "Copy JSON" gives you: other people's messages are readable in it.
