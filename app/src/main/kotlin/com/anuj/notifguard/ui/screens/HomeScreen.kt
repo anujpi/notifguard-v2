@@ -174,6 +174,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     val board = LocalBoard.current
     val guarding = settings.guardOn && status.guards
     val mode = modeNow(settings)?.takeIf { guarding }
+    val catchUp = rememberCatchUp(graph, guarding && !locked)
     // With nobody picked there is one spare cord, and its plug hangs by the empty socket.
     val cords = remember(people) {
         if (people.isEmpty()) listOf(PatchCord(SPARE, WhiteCord, plugged = false))
@@ -222,7 +223,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
             onFix = { go(Routes.SETUP) },
             hint = if (hint && people.isNotEmpty()) "Pull a plug out to switch someone off." else null,
         )
-        if (mode != null) ModeLine(graph, mode, Clear)
+        if (mode != null) ModeLine(graph, mode, Clear) else CatchUpLine(catchUp, Clear)
         if (locked) Alert("NotifGuard can't read what it saved", "Your phone hasn't handed it the key. Nothing is held back until it does.", null, Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp))
         else if (status.guards) warningFor(status, contacts.any { it.linkedByNumber }, (settings.privateInShade || settings.privateOnLock) && contacts.any { it.enabled && it.tier == Tier.PRIVATE })?.let { (title, detail) ->
             Alert(title, detail, "Fix", Modifier.padding(start = Side, end = Patch.Room, top = 10.dp, bottom = 16.dp)) { go(Routes.SETUP) }
@@ -270,6 +271,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
     if (!low) QuietFront(quietCount, Modifier.onSizeChanged { front = it.height }) { go(Routes.QUIET) }
     }
     AddSheet(graph, adding, { adding = false }, go)
+    HomeCatchUpSheet(graph, catchUp, go)
 }
 
 /** [fadeIntoBoard], but not over the left margin [from] the edge: the cord there runs whole into the box. */

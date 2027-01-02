@@ -201,6 +201,8 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     val openAt = apps.indexOfFirst { it.packageName == openApp }
     val list = rememberLazyListState()
     val board = LocalBoard.current
+    val catchUp = remember(stored, contacts, fresh) { waiting(stored.orEmpty().filter { !it.read || it.id in fresh }, contacts) }
+    var catching by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(stored) {
         val new = stored?.filter { !it.read }.orEmpty()
         if (new.isNotEmpty()) {
@@ -244,6 +246,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                         val total = apps.sumOf { it.count }
                         val new = apps.sumOf { it.fresh }
                         Note(if (new > 0) "$new new, $total held" else held(total, cleared.messages.isNotEmpty()), Modifier.padding(top = 4.dp))
+                        CatchUpWords(catchUp) { catching = true }
                         if (apps.isEmpty()) {
                             // The drawing is a tenth in from its own edge; this lines the box up with the words.
                             Canvas(Modifier.padding(top = 20.dp).offset((-20).dp).size(200.dp)) { quietBoxArt(empty = true) }
@@ -332,6 +335,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         }
         UndoBar(cleared, discreet(cleared.messages, contacts).size) { cleared.undo(graph.repository) }
     }
+    CatchUpSheet(graph, catching, catchUp, { catching = false })
 }
 
 /** A row that answers a tap by moving to its new place. */
