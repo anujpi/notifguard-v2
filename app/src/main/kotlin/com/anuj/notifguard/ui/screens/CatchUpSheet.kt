@@ -87,7 +87,8 @@ fun waiting(messages: List<StoredMessage>, contacts: List<Contact>): Waited {
         val chat = "${m.box}/${m.contactId}/${m.packageName}/${m.groupName ?: m.senderName.takeIf { contact == null }}"
         if (m.time >= (newest[chat]?.time ?: Long.MIN_VALUE)) newest[chat] = m
         val who = m.groupName?.let { if (private.says(m.senderName, m.packageName)) "Someone" else m.senderName }
-        Held(chat, title, who, m.text, m.time, quotable = !private.says(m.text, m.packageName))
+        Held(chat, title, who, m.text, m.time, // Whoever is private goes as "Someone" in a group, and their words are not picked out for him to see.
+            quotable = who != "Someone" && !private.says(m.text, m.packageName))
     }
     return Waited(held, newest)
 }
@@ -184,7 +185,7 @@ fun HomeCatchUpSheet(graph: AppGraph, catchUp: HomeCatchUp, go: (String) -> Unit
 /** On top of the Quiet box, when there is much that is new: the sentence, which opens the sheet. */
 @Composable
 fun CatchUpWords(new: Waited, modifier: Modifier = Modifier, open: () -> Unit) {
-    if (new.enough) PlateButton(new.sentence, modifier.offset(x = -TextReach), ButtonTone.TEXT, onClick = open)
+    if (new.enough) PlateButton("Catch up on ${count(new.chats, "chat")}", modifier.offset(x = -TextReach), ButtonTone.TEXT, onClick = open)
 }
 
 /** @param onQuiet null on the Quiet box itself, which needs no way there. */

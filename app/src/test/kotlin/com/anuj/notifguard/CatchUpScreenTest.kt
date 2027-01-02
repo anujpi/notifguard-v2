@@ -173,6 +173,13 @@ class CatchUpScreenTest {
         for (words in listOf(Demo.PRIVATE_NAME, "saved you", "are you free", "call me", "Plans with")) none(words)
     }
 
+    @Test fun `what somebody private said in a group is never the line picked out`() {
+        compose.launch(graph(listOf(msg("urgent, call me now", 33, "Someone", group = "Hostel B Wing"), msg("ok", 32, "Vivek", group = "Hostel B Wing"))))
+        compose.tap("Catch up")
+        compose.onNodeWithText("Vivek: ok").assertIsDisplayed()
+        none("call me now")
+    }
+
     @Test fun `somebody picked who has turned private does not show`() {
         val graph = graph()
         compose.launch(graph)
@@ -206,7 +213,7 @@ class CatchUpScreenTest {
         compose.launch(graph(many()))
         compose.tapLabel("Inbox tab")
         compose.tap("Quiet box")
-        compose.tap("12 messages from 9 chats")
+        compose.tap("Catch up on 9 chats")
         compose.onNodeWithText("and 3 more chats").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Open Quiet box").fetchSemanticsNodes().let { assertEquals(0, it.size) }
         compose.shot("catchup-quiet-sheet")
