@@ -271,6 +271,7 @@ fun QuietScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
                             OnPaper {
                                 ChatHead(chat, chat.fresh(fresh), all, moved().lifted(), toggle = { openChat = if (all) "" else id }) {
                                     graph.chats.open(chat.messages.first().notificationKey, key)
+                                    seen.of(key, chat)?.let { scope.launch(NonCancellable) { graph.repository.habits.signal(it, false, chat.messages.first().time) } }
                                 }
                             }
                         }

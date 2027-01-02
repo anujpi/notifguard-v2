@@ -17,6 +17,7 @@ import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
+import com.anuj.notifguard.core.privateIn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,13 +72,14 @@ class RoomGuardRepository(
     private val crypto: Crypto,
     scope: CoroutineScope,
     databaseName: String = "guard.db",
+    clock: () -> Long = System::currentTimeMillis,
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
     private val damage = Damage(context.applicationContext, databaseName)
     private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName)
         .openHelperFactory(KeepCorrupt(::flag))
-        .addMigrations(ONE_TO_TWO)
+        .addMigrations(ONE_TO_TWO, TWO_TO_THREE)
         .build()
     private val dao = db.dao()
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -103,6 +105,11 @@ class RoomGuardRepository(
     override val settings: StateFlow<GuardSettings> = settingsState
     private val roomDues = RoomDues(db.due(), crypto, lockedState, { contactState.value }, { settingsState.value })
     override val dues: Dues = roomDues
+    private val roomHabits = RoomHabits(
+        db.habits(), crypto, writing, ready::await, { !lockedState.value && !damagedState.value && crypto.available() },
+        contactState, combine(lockedState, damagedState) { a, b -> a || b }, ::belongs, clock,
+    )
+    override val habits: Habits = roomHabits
 
     init {
         if (settingsLost) {
@@ -131,6 +138,7 @@ class RoomGuardRepository(
                     contactState.value = loadContacts()
                     noteSaved()
                     setKeyMissing(false)
+                    roomHabits.tidy()
                 }
             } finally {
                 ready.complete(Unit)
@@ -232,6 +240,8 @@ class RoomGuardRepository(
             contactState.value = loadContacts()
             noteSaved()
             setKeyMissing(false)
+            // Picked, there is nothing to suggest; private, nothing of theirs may stay.
+            roomHabits.forget(saved)
             if (saved.tier == Tier.PRIVATE) hideHistory(saved, newlyPrivate = before?.tier != Tier.PRIVATE)
             id
         }
@@ -425,11 +435,18 @@ class RoomGuardRepository(
         }
     }
 
-    override suspend fun clearDebugLog() = dao.clearDebug()
+    override suspend fun clearDebugLog() {
+        dao.clearDebug()
+        writing.withLock { roomHabits.clear() }
+    }
 
     private fun shareable(seen: Seen, told: String) = Pseudonyms(crypto::fingerprint).sample(
         seen.raw, seen.contacts, seen.settings, seen.replay, seen.active, Expect.of(seen.decision), told,
     )
+
+    private fun belongs(contact: Contact, chat: SeenSender): Boolean =
+        Names(contact).matches(SeenPayload(chat.packageName, chat.displayName, chat.isGroup, chat.handles)) ||
+            privateIn(chat.packageName, chat.displayName, chat.isGroup, chat.handles, listOf(contact))
 
     /** Every way a contact can be written down, for matching what is already stored. */
     private class Names(private val contact: Contact) {

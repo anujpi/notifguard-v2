@@ -156,6 +156,9 @@ interface GuardRepository {
     suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen? = null)
     suspend fun clearDebugLog()
 
+    /** The chats he hasn't picked that he opens and answers. */
+    val habits: Habits get() = NoHabits
+
     /** Due dates and reminders. */
     val dues: Dues get() = NoDues
 

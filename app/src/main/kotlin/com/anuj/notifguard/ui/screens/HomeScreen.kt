@@ -253,6 +253,7 @@ fun HomeScreen(graph: AppGraph, go: (String) -> Unit, tab: (String) -> Unit) {
                 if (message == null && c.enabled) MaybeThem(graph, c, unheard[c.id], Modifier.padding(end = Patch.Room))
             }
         }
+        if (people.isNotEmpty() && guarding && !locked && mode == null) Suggestion(graph, contacts, Modifier.padding(end = Patch.Room))
         if (people.isEmpty() && !locked) {
             // Plugged in, it wants somebody to go to. It hangs loose again by the time he is back.
             FirstSocket(Modifier.patchSocket(patch, SPARE).pluggable(grip, SPARE, false) { adding = true }) { adding = true }

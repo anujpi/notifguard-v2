@@ -135,7 +135,7 @@ fun LinkChat(
 }
 
 @Composable
-private fun Question(text: String, modifier: Modifier = Modifier) = Text(
+internal fun Question(text: String, modifier: Modifier = Modifier) = Text(
     text,
     modifier.padding(horizontal = TextReach),
     style = MaterialTheme.typography.bodyLarge,

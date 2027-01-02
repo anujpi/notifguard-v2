@@ -145,18 +145,29 @@ interface GuardDao {
 }
 
 @Database(
-    entities = [ContactRow::class, MessageRow::class, SeenRow::class, DebugRow::class],
-    version = 2,
+    entities = [ContactRow::class, MessageRow::class, SeenRow::class, DebugRow::class, HabitRow::class],
+    version = 3,
     exportSchema = true,
 )
 abstract class GuardDatabase : RoomDatabase() {
     abstract fun dao(): GuardDao
     abstract fun due(): DueDao
+    abstract fun habits(): HabitDao
 }
 
 val ONE_TO_TWO = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE messages ADD COLUMN due INTEGER")
         db.execSQL("ALTER TABLE messages ADD COLUMN remind INTEGER")
+    }
+}
+
+val TWO_TO_THREE = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `habits` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fingerprint` TEXT NOT NULL, " +
+                "`lastSeen` INTEGER NOT NULL, `kept` INTEGER NOT NULL, `data` BLOB NOT NULL)",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_habits_fingerprint` ON `habits` (`fingerprint`)")
     }
 }
