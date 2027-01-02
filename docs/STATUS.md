@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.5.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.5.1 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,8 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.5.1: the same app, and the first release signed with its own key.
 
 1.5.0. Three new permissions, all asked for first: starting after a restart, the internet, and offering an update to install.
 - **Starts after a restart** of the phone by itself, once it has been unlocked.
@@ -231,9 +233,7 @@ In order of importance. If one fails, export that entry from the debug log; it b
 
 ## Releasing
 
-- On GitHub, a release (not a draft or pre-release) with a tag such as `v1.6.0` and the APK attached. Raise `versionCode` and `versionName` first.
-- The same signing key each time, or the app turns the file down. A key of his own has to come before others install it: changing it later means uninstalling.
-- The forms in `.github/ISSUE_TEMPLATE` show once they are on `main`.
+See RELEASING.md. The forms in `.github/ISSUE_TEMPLATE` are live.
 
 ## Known limits
 
@@ -271,13 +271,6 @@ In order of importance. If one fails, export that entry from the debug log; it b
 - The same text from the same person within 3 seconds counts as one. Edited messages ping.
 - Silent mode and Do Not Disturb win over everything.
 
-## Git
-
-- All work is on one feature branch. The GitHub repository starts empty, so `main` has to be created
-  from the first commit before a PR can be opened:
-  `git push origin e3c73ba:refs/heads/main`, then push the feature branch, then open the PR.
-- If the repository is public, the commit email is visible to everyone.
-
 ## When design work resumes
 
 - Open from the last review: Settings looks like any app's, and could show where everyone else's messages go; the
@@ -287,6 +280,6 @@ In order of importance. If one fails, export that entry from the debug log; it b
 ## Notes for whoever resumes
 
 - Needs Android SDK 36 (`local.properties` with `sdk.dir`) and JDK 17 or 21. Commands are in NOTES.md.
-- The release APK is signed with the debug key of the machine that built it. A build from another
-  machine won't install over it: uninstall first, which also deletes the contacts and the vault.
+- Releases are signed on GitHub with their own key. A local build gets the machine's debug key and won't install over a
+  release: uninstall first, which also deletes the contacts and the vault.
 - Every commit is authored and committed by Anuj Pandita only, on this branch, never on main.

@@ -15,8 +15,18 @@ android {
         applicationId = "com.anuj.notifguard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 42
-        versionName = "1.5.0"
+        versionCode = 43
+        versionName = "1.5.1"
+    }
+
+    // Releases are signed with a key that only GitHub's secrets and its owner hold: see docs/RELEASING.md.
+    val store = System.getenv("RELEASE_STORE_FILE")
+    if (store != null) signingConfigs.create("release") {
+        fun need(name: String) = System.getenv(name)?.ifEmpty { null } ?: error("RELEASE_STORE_FILE is set, but $name is not")
+        storeFile = file(store)
+        storePassword = need("RELEASE_STORE_PASSWORD")
+        keyAlias = need("RELEASE_KEY_ALIAS")
+        keyPassword = need("RELEASE_KEY_PASSWORD")
     }
 
     buildTypes {
@@ -24,8 +34,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Personal, sideloaded app: the machine's debug key is enough to install it.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without that key, this machine's debug key: enough to try it on one's own phone.
+            signingConfig = signingConfigs.getByName(if (store != null) "release" else "debug")
         }
     }
     buildFeatures { compose = true }
