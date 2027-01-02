@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +63,9 @@ import com.anuj.notifguard.ui.discreetLog
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.PlateShape
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun entries(graph: AppGraph): List<DebugEntry>? {
@@ -77,8 +80,21 @@ fun shareSamples(context: Context, entries: List<DebugEntry>) =
 /** Made-up values only, oldest first, so that it replays in the order it happened. */
 fun testExport(entries: List<DebugEntry>): String = RawJson.encodeSamples(entries.sortedBy { it.id }.mapNotNull { it.sample })
 
+private fun exports(context: Context) = File(context.cacheDir, "debug")
+
+private const val SHARED_FOR = 60 * 60_000L
+
+/**
+ * What was written to be shared is a copy of the log in the clear. Deletes what is older than [age]: long enough ago
+ * to have been read by whoever it was handed to.
+ */
+fun dropExports(context: Context, age: Long = 0) {
+    val before = System.currentTimeMillis() - age
+    exports(context).listFiles()?.filter { age == 0L || it.lastModified() < before }?.forEach { it.delete() }
+}
+
 private fun share(context: Context, name: String, json: String) {
-    val file = File(context.cacheDir, "debug/$name")
+    val file = File(exports(context), name)
     file.parentFile?.mkdirs()
     file.writeText(json)
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -126,6 +142,7 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val board = LocalBoard.current
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { dropExports(context, SHARED_FOR) } }
     LayoutBox(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             TopBar(back)
@@ -187,7 +204,7 @@ fun DebugScreen(graph: AppGraph, back: () -> Unit, go: (String) -> Unit) {
         Confirm(confirm, "Clear the log?", "Recorded samples are deleted from this phone.", "Clear", {
             confirm = false
             // What was shared is a copy of it too.
-            File(context.cacheDir, "debug").deleteRecursively()
+            dropExports(context)
             scope.launch { graph.repository.clearDebugLog() }
         }) { confirm = false }
     }
