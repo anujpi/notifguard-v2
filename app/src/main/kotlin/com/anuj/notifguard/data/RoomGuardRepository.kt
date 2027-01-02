@@ -62,38 +62,60 @@ class RoomGuardRepository(
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
-    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName).build()
+    private val damage = Damage(context.applicationContext, databaseName)
+    private val db = Room.databaseBuilder(context.applicationContext, GuardDatabase::class.java, databaseName)
+        .openHelperFactory(KeepCorrupt(::flag))
+        .build()
     private val dao = db.dao()
-    private val prefs = context.applicationContext.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val ready = CompletableDeferred<Unit>()
     private val writing = Mutex()
 
     private val contactState = MutableStateFlow<List<Contact>>(emptyList())
+    private val savedSettings = prefs.getString(SETTINGS, null)
+    private val readSettings = savedSettings?.let { decode(GuardSettings.serializer(), it) }
+    /** Saved once and now gone or unreadable. */
+    private val settingsLost = readSettings == null && (savedSettings != null || damage.marker?.settings == true)
     private val settingsState = MutableStateFlow(
-        prefs.getString(SETTINGS, null)?.let { decode(GuardSettings.serializer(), it) } ?: GuardSettings(),
+        // Setup is not asked for again: the note on Home comes first.
+        readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false),
     )
-    private val lockedState = MutableStateFlow(false)
+    private val keyMissing = MutableStateFlow(false)
+    private val damagedState = MutableStateFlow(damage.marker?.damaged == true)
+    private val lockedState = MutableStateFlow(damagedState.value)
     private val openedRows = Box.entries.associateWith { OpenedRows<MessagePayload>() }
     override val contacts: StateFlow<List<Contact>> = contactState
     override val locked: StateFlow<Boolean> = lockedState
+    override val damaged: StateFlow<Boolean> = damagedState
     override val settings: StateFlow<GuardSettings> = settingsState
 
     init {
+        if (settingsLost) {
+            damage.keepSettings(PREFS)
+            flag()
+            store(settingsState.value)
+        }
         scope.launch(Dispatchers.IO) {
             try {
+                if (damage.corrupt()) {
+                    damage.moveDatabase()
+                    flag()
+                }
                 // Without the key nobody loads, and private people would not be hidden. Wait a
                 // little for it; after that let the app start, and keep trying behind it.
                 var tries = 0
                 while (!crypto.available()) {
                     if (++tries == KEY_TRIES) {
-                        lockedState.value = true
+                        setKeyMissing(true)
                         ready.complete(Unit)
                     }
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
+                    inspect()
                     contactState.value = loadContacts()
-                    lockedState.value = false
+                    noteSaved()
+                    setKeyMissing(false)
                 }
             } finally {
                 ready.complete(Unit)
@@ -102,6 +124,67 @@ class RoomGuardRepository(
     }
 
     override suspend fun awaitReady() = ready.await()
+
+    private fun setKeyMissing(missing: Boolean) {
+        keyMissing.value = missing
+        lockedState.value = missing || damagedState.value
+    }
+
+    /** Something saved is lost. Held until [clearDamaged], and it guards as little as a locked store does. */
+    private fun flag() {
+        damage.mark { it.copy(damaged = true) }
+        damagedState.value = true
+        lockedState.value = true
+    }
+
+    /** Finds people who were saved and can't be had back, and sets aside what is left of them. */
+    private suspend fun inspect() {
+        val before = damage.marker
+        val rows = damage.contactRows() ?: return
+        val bad = rows.filter { open(Contact.serializer(), it.second) == null }
+        val newKey = before != null && before.key.isNotEmpty() && before.key != crypto.fingerprint(MARK)
+        when {
+            newKey && (before?.people == true || rows.isNotEmpty()) || rows.isNotEmpty() && bad.size == rows.size -> {
+                if (damage.copyDatabase()) db.clearAllTables()
+                flag()
+            }
+            bad.isNotEmpty() -> {
+                if (damage.copyDatabase()) bad.forEach { dao.deleteContact(it.first) }
+                // Before there was a marker, a row from a key long gone may have lain here unnoticed.
+                if (before != null) flag()
+            }
+            rows.isEmpty() && before?.people == true -> flag()
+        }
+    }
+
+    /** Only once what is there has been looked at, with the key at hand. */
+    private fun noteSaved() {
+        val settings = settingsState.value
+        damage.mark {
+            it.copy(
+                key = crypto.fingerprint(MARK),
+                people = contactState.value.isNotEmpty(),
+                settings = prefs.contains(SETTINGS),
+                setup = settings.setupDone,
+            )
+        }
+    }
+
+    override suspend fun clearDamaged(): Unit = withContext(NonCancellable) {
+        awaitReady()
+        writing.withLock {
+            damage.mark { it.copy(damaged = false, people = contactState.value.isNotEmpty()) }
+            damagedState.value = false
+            lockedState.value = keyMissing.value
+        }
+    }
+
+    /** The first time it is on disk before the marker says it was saved. */
+    private fun store(settings: GuardSettings) {
+        val edit = prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), settings))
+        if (damage.marker?.settings == true) edit.apply() else edit.commit()
+        damage.mark { it.copy(settings = true, setup = settings.setupDone) }
+    }
 
     fun close() = db.close()
 
@@ -125,11 +208,14 @@ class RoomGuardRepository(
         writing.withLock {
             if (!crypto.available()) return@withContext 0L
             val before = contactState.value.firstOrNull { it.id == contact.id }
-            val inserted = dao.upsertContact(ContactRow(contact.id, seal(Contact.serializer(), contact)))
-            val id = if (contact.id == 0L) inserted else contact.id
-            val saved = contact.copy(id = id)
+            // Switched off they weren't to be heard from; private, that would leave them in the open.
+            val next = if (contact.tier == Tier.PRIVATE && before != null && before.tier != Tier.PRIVATE) contact.switched(true) else contact
+            val inserted = dao.upsertContact(ContactRow(next.id, seal(Contact.serializer(), next)))
+            val id = if (next.id == 0L) inserted else next.id
+            val saved = next.copy(id = id)
             contactState.value = loadContacts()
-            lockedState.value = false
+            noteSaved()
+            setKeyMissing(false)
             if (saved.tier == Tier.PRIVATE) hideHistory(saved, newlyPrivate = before?.tier != Tier.PRIVATE)
             id
         }
@@ -138,6 +224,8 @@ class RoomGuardRepository(
     override suspend fun deleteContact(id: Long): Unit = withContext(NonCancellable) {
         awaitReady()
         writing.withLock {
+            // Ahead of the delete, so that stopping in between never reads as damage.
+            if (contactState.value.all { it.id == id }) damage.mark { it.copy(people = false) }
             dao.deleteContact(id)
             contactState.value = loadContacts()
         }
@@ -190,15 +278,25 @@ class RoomGuardRepository(
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
         writing.withLock {
             val next = change(settingsState.value)
-            prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), next)).apply()
+            store(next)
             settingsState.value = next
         }
     }
 
     override fun messages(box: Box): Flow<List<StoredMessage>> {
         val opened = openedRows.getValue(box)
+        return read(box, dao.messages(box.name), opened)
+    }
+
+    override fun latest(box: Box): Flow<List<StoredMessage>> = read(box, dao.latest(box.name), OpenedRows())
+
+    override fun count(box: Box, except: Set<Long>): Flow<Int> = dao.count(box.name, except).distinctUntilChanged()
+
+    override fun apps(box: Box): Flow<List<String>> = dao.apps(box.name)
+
+    private fun read(box: Box, table: Flow<List<MessageRow>>, opened: OpenedRows<MessagePayload>): Flow<List<StoredMessage>> =
         // Read again once the key is there: nothing in the table changes to say so.
-        return dao.messages(box.name).combine(lockedState) { rows, _ -> rows }.map { rows ->
+        table.combine(keyMissing) { rows, _ -> rows }.map { rows ->
             opened.retain(rows.mapTo(HashSet()) { it.id })
             rows.mapNotNull { row ->
                 val message = opened.of(row.id) { open(MessagePayload.serializer(), row.data) } ?: return@mapNotNull null
@@ -208,7 +306,6 @@ class RoomGuardRepository(
                 )
             }
         }.flowOn(Dispatchers.Default).onStart { opened.hold() }.onCompletion { opened.release() }
-    }
 
     override fun unreadCount(box: Box): Flow<Int> = dao.unread(box.name)
 
@@ -344,5 +441,7 @@ class RoomGuardRepository(
         const val SEEN_CAP = 200
         private const val KEY_TRIES = 15
         private const val SETTINGS = "settings"
+        private const val PREFS = "guard_settings"
+        private const val MARK = "marker"
     }
 }

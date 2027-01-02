@@ -76,6 +76,7 @@ data class Seen(
 /** How much of one contact's is unread, and when the newest of it came. */
 data class Unread(val contactId: Long, val count: Int, val newest: Long)
 
+private val NEVER_DAMAGED: StateFlow<Boolean> = MutableStateFlow(false)
 private val NEVER_LOCKED: StateFlow<Boolean> = MutableStateFlow(false)
 
 /** The only door between the UI/service and storage. */
@@ -86,8 +87,15 @@ interface GuardRepository {
     /**
      * True while what is saved can't be read, because the phone hasn't given the key. [contacts] is empty then
      * and says nothing about who anyone is, so nothing may be held back on the strength of it.
+     *
+     * Also true while [damaged], when [contacts] holds only what could still be read.
      */
     val locked: StateFlow<Boolean> get() = NEVER_LOCKED
+
+    /** Something that was saved is lost or can't be read, and he has not yet brought it back or started over. */
+    val damaged: StateFlow<Boolean> get() = NEVER_DAMAGED
+
+    suspend fun clearDamaged() {}
 
     /** Waits until contacts and settings are loaded from disk. */
     suspend fun awaitReady()
@@ -106,6 +114,15 @@ interface GuardRepository {
     /** Newest first. VAULT rows are decrypted on read. */
     fun messages(box: Box): Flow<List<StoredMessage>>
     fun unreadCount(box: Box): Flow<Int>
+
+    /** The newest message of each contact in [box], newest first. */
+    fun latest(box: Box): Flow<List<StoredMessage>> = messages(box).map { all -> all.filter { it.contactId != null }.distinctBy { it.contactId } }
+
+    /** How many are in [box], leaving out what is filed under [except]. */
+    fun count(box: Box, except: Set<Long>): Flow<Int> = messages(box).map { all -> all.count { it.contactId == null || it.contactId !in except } }
+
+    /** The apps that anything in [box] came from. */
+    fun apps(box: Box): Flow<List<String>> = messages(box).map { all -> all.map { it.packageName }.distinct() }
 
     /** For whoever only counts: nothing has to be read to answer it. */
     fun unreadByContact(box: Box): Flow<List<Unread>> = messages(box).map { all ->
