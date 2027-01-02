@@ -99,7 +99,10 @@ fun AddSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, go: (String
 
     val private = contacts.filter { it.tier == Tier.PRIVATE }
     val open = seen.filter { sender -> private.none { it.recognises(sender) } }.sortedByDescending { it.lastSeen }
-    val shown = open.filter { it.displayName.contains(query.trim(), ignoreCase = true) }
+    val often = rememberOften(graph, visible, contacts, open)
+    fun named(sender: SeenSender) = sender.displayName.contains(query.trim(), ignoreCase = true)
+    val shown = open.filter { sender -> named(sender) && often.none { it.sameChat(sender) } }
+    val top = often.filter(::named)
 
     val others: @Composable () -> Unit = {
         LinkRow("From your contacts", "Pick one person") { runCatching { pick.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI)) } }
@@ -114,22 +117,22 @@ fun AddSheet(graph: AppGraph, visible: Boolean, onClose: () -> Unit, go: (String
             if (open.size > SEARCH_FROM) Field(query, { query = it }, "Search names", Modifier.padding(horizontal = Side, vertical = 8.dp))
             val list = rememberLazyListState()
             LazyColumn(Modifier.weight(1f, fill = false).dissolve({ list.canScrollBackward }, { list.canScrollForward }), state = list) {
-                if (open.isEmpty()) item {
+                if (open.isEmpty() && often.isEmpty()) item {
                     Note("No one seen yet. When someone sends you a message, they are listed here.", Modifier.padding(horizontal = Side, vertical = 16.dp))
-                } else if (shown.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
-                shown.groupBy { it.packageName }.forEach { (app, senders) ->
-                    item(key = app) { Heading(appLabel(app), Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 4.dp)) }
-                    items(senders, key = { it.id }) { sender ->
+                } else if (shown.isEmpty() && top.isEmpty()) item { Note("No one by that name.", Modifier.padding(Side)) }
+                fun tapped(sender: SeenSender, owner: Contact?) {
+                    if (owner != null) leaveFor(Routes.editor(owner.id))
+                    else plugIn(pickedFrom(sender, graph.repository.contacts.value))
+                }
+                fun rows(key: String, title: @Composable () -> String, senders: List<SeenSender>) {
+                    item(key = key) { Heading(title(), Modifier.padding(start = Side, end = Side, top = 20.dp, bottom = 4.dp)) }
+                    items(senders, key = { "$key:${it.id}:${it.isGroup}:${it.displayName}" }) { sender ->
                         val owner = contacts.firstOrNull { it.tier == Tier.PICKED && it.recognises(sender) }
-                        ChatRow(sender, owner != null) {
-                            if (owner != null) leaveFor(Routes.editor(owner.id))
-                            else {
-                                val now = graph.repository.contacts.value
-                                plugIn(Contact(name = "", aura = nextAura(now)).linked(listOf(sender)))
-                            }
-                        }
+                        ChatRow(sender, owner != null) { tapped(sender, owner) }
                     }
                 }
+                if (top.isNotEmpty()) rows("often", { "You open these most" }, top)
+                shown.groupBy { it.packageName }.forEach { (app, senders) -> rows(app, { appLabel(app) }, senders) }
                 if (low) item { others() }
             }
             Added(contacts.firstOrNull { it.id == added }?.name, locked) {
@@ -196,9 +199,13 @@ private fun yielding(handles: List<Handle>, contacts: List<Contact>): List<Handl
     return shared.ifEmpty { handles }
 }
 
-private fun Contact.recognises(sender: SeenSender): Boolean =
+internal fun Contact.recognises(sender: SeenSender): Boolean =
     sender.isGroup == (kind == ContactKind.GROUP) &&
         (sender.handles + Handle(sender.packageName, HandleType.NAME, sender.displayName)).any(::knows)
+
+/** Somebody new from a recent chat, as one tap plugs them in. */
+internal fun pickedFrom(sender: SeenSender, contacts: List<Contact>): Contact =
+    Contact(name = "", aura = nextAura(contacts)).linked(listOf(sender)).let { it.copy(handles = yielding(it.handles, contacts)) }
 
 private val written = setOf(HandleType.NAME, HandleType.USERNAME, HandleType.PHONE)
 

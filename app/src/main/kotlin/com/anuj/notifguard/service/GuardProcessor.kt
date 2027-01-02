@@ -112,6 +112,7 @@ class GuardProcessor(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, SeenSender>) = size > 200
     }
     private val insist = Insist()
+    private val habits = HabitWatch(matcher) { chat, answered, mark -> writes.trySend { repository.habits.signal(chat, answered, mark) } }
     /** Who the phone rang for, and for which notification. [cut] is when that one went, or 0. */
     private class Rung(val who: Long, val key: String, val cut: Long = 0)
     private var rung: Rung? = null
@@ -213,6 +214,9 @@ class GuardProcessor(
         rung?.let { if (it.key == key) rung = Rung(it.who, key, cut = clock()) }
         pings.hush(key)
     }
+
+    /** A notification left the shade, [opened] when that was by his tap. */
+    fun left(key: String, opened: Boolean) = habits.left(key, opened)
 
     /** Whether [posted] may be a private person's. Then nothing of it is ever played. */
     fun mayBePrivate(posted: RawNotification): Boolean {
@@ -328,6 +332,8 @@ class GuardProcessor(
             remember(part)
         }
         learn(decision)
+        // Only for suggesting: a fault here must not count as one in the notification.
+        runCatching { habits.posted(decision.parsed, repository.contacts.value, replay) }.onFailure(trace)
         parts.forEach { again.posted(it, shade, arrived, replay) }
         if (!replay && settings.guardOn) calls(decision, arrived)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE

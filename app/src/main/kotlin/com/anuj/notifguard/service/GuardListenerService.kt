@@ -134,6 +134,12 @@ class GuardListenerService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification?, rankingMap: RankingMap?, reason: Int) {
+        // Goes on to the one above, as it did before this was here.
+        super.onNotificationRemoved(sbn, rankingMap, reason)
+        if (sbn != null) runCatching { graph.processor.left(sbn.key, reason == REASON_CLICK) }
+    }
+
     private fun stop() {
         GuardState.connected.value = false
         proof.restore()

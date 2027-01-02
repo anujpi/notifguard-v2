@@ -18,6 +18,8 @@ import com.anuj.notifguard.core.RawPerson
 import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.data.Box
+import com.anuj.notifguard.data.ChatHabit
+import com.anuj.notifguard.data.Habits
 import com.anuj.notifguard.data.Chat
 import com.anuj.notifguard.data.DebugEntry
 import com.anuj.notifguard.data.Seen
@@ -36,7 +38,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
+class FakeHabits : Habits {
+    val kept = MutableStateFlow<List<ChatHabit>>(emptyList())
+    val signals = mutableListOf<Triple<String, Boolean, Long>>()
+    override fun all(): Flow<List<ChatHabit>> = kept.asStateFlow()
+    override suspend fun signal(chat: SeenSender, answered: Boolean, mark: Long) {
+        signals += Triple(chat.displayName, answered, mark)
+    }
+    override suspend fun notNow(id: Long) = kept.update { all ->
+        all.map { if (it.chat.id == id) it.copy(notNows = it.notNows + 1, hiddenUntil = System.currentTimeMillis() + 60_000) else it }
+    }
+}
+
 class FakeRepository : GuardRepository {
+    override val habits = FakeHabits()
     override val contacts = MutableStateFlow<List<Contact>>(emptyList())
     override val settings = MutableStateFlow(GuardSettings(setupDone = true))
     val stored = MutableStateFlow<List<StoredMessage>>(emptyList())
