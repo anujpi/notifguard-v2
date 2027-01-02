@@ -228,7 +228,8 @@ brings its part of the message into view. Searching marks nothing read.
    ticking one makes it a group; with a chat linked, or for a private person, only people are listed. With none linked this section says
    "Link a chat, so the guard knows it's them", once. It is the only place that says it.
 4. A closed line "When they write", with the current choices as its value ("Phone's own, Double"). Opens in place to
-   sound (not for private) and vibration. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
+   sound and vibration. Built-in sounds are chips that wrap; "From your phone" and "A sound file" are a line each. One line says who has the same sound, never naming
+   anybody private except on a private person's own page. For a private person Silent is chosen until he picks another, and then it says others near him hear it too. Each vibration shows its pattern as a short cord with bumps where it buzzes; choosing
    one plays it.
 5. A closed line "Cord and symbol", with their `Face` as its value. Opens to the eight cords and the symbols.
 6. Groups switch; for picked ones "Ping again if I miss it" (on: chips 5, 10 and 30 min under it, and while exact alarms are not allowed a line saying it can be late, with "Make it on time") above "Off at night"; on/off switch, Delete.

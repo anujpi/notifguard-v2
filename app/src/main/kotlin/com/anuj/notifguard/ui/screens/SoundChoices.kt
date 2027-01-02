@@ -122,7 +122,8 @@ private fun displayName(context: Context, uri: Uri): String? = runCatching {
  */
 internal fun soundClash(draft: Contact, contacts: List<Contact>, namePrivate: Boolean): String? {
     val sound = draft.heardSound
-    if (sound == PingSound.NONE) return null
+    // Whoever has the phone's own wasn't given a sound to be known by.
+    if (sound == PingSound.NONE || sound == PingSound.DEFAULT) return null
     val names = contacts.filter {
         it.id != draft.id && (namePrivate || it.tier != Tier.PRIVATE) && it.heardSound == sound && when (sound) {
             PingSound.PHONE -> it.soundRef == draft.soundRef

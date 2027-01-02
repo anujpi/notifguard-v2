@@ -186,7 +186,7 @@ Rahul, a picked person, writes in WhatsApp.
    or Do Not Disturb. `OverlayBannerPresenter` shows the banner. The message was queued for Room before that; `Keeping` tries a failed write again.
 9. **The inbox**, if open, updates itself. It watches the query's `Flow`; nobody tells it to reload.
 
-If it was **the private person**, step 7 says cancel, vibrate, animate, store in the vault, and the
+If it was **the private person**, step 7 says cancel, vibrate (with a sound, if he chose one for them), animate, store in the vault, and the
 shade is cleared before anything else happens. If the phone is locked, there is the vibration and a note
 on the lock screen that says "Private message" and not from whom (`LockNote`), and the animation plays after unlock. If it was **a stranger**, the message goes to the quiet box
 and nothing makes a sound.
