@@ -55,6 +55,7 @@ class GuardListenerService : NotificationListenerService() {
         }
     }
     private var watchingScreen = false
+    private val alarms by lazy { AlarmSound(applicationContext) }
 
     override fun onListenerConnected() {
         GuardState.connected.value = true
@@ -100,6 +101,10 @@ class GuardListenerService : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName == packageName) return
+        runCatching {
+            graph.processor.gone(sbn.key)
+            alarms.gone(sbn.key)
+        }
         // "Clear all" removes dozens at once, and each look reads the whole shade: one look for all.
         if (tidying?.isActive == true) return
         tidying = scope?.launch {
@@ -112,6 +117,7 @@ class GuardListenerService : NotificationListenerService() {
         GuardState.connected.value = false
         scope?.cancel()
         scope = null
+        alarms.muted = false
         if (watchingScreen) {
             unregisterReceiver(screen)
             watchingScreen = false
@@ -127,6 +133,7 @@ class GuardListenerService : NotificationListenerService() {
 
     /** Stops every app's sound and vibration while the guard is on; NotifGuard plays its own. */
     private fun silence(on: Boolean) {
+        alarms.muted = on
         runCatching { requestListenerHints(if (on) HINT_HOST_DISABLE_NOTIFICATION_EFFECTS else 0) }
     }
 
@@ -159,7 +166,23 @@ class GuardListenerService : NotificationListenerService() {
             graph.actions.remember(sbn.key, sbn.notification.contentIntent)
             graph.actions.offer(sbn.key, sbn.postTime, sbn.notification)
             graph.processor.process(extract(sbn), shade, replay)
+            if (replay) alarms.old(sbn.key) else soundAlarm(sbn)
         }.onFailure { android.util.Log.e("NotifGuard", "Could not handle a notification", it) }
+    }
+
+    /** The mute takes other apps' alarm sounds with it, so those are played from here. */
+    private fun soundAlarm(sbn: StatusBarNotification) {
+        val ranking = Ranking()
+        if (currentRanking?.getRanking(sbn.key, ranking) != true) return
+        val channel = ranking.channel
+        if (!AlarmSound.isAlarm(channel)) return
+        scope?.launch {
+            graph.repository.awaitReady()
+            runCatching {
+                val private = graph.processor.mayBePrivate(extract(sbn))
+                alarms.posted(sbn, channel, ranking.importance, ranking.matchesInterruptionFilter(), private)
+            }
+        }
     }
 
     companion object {

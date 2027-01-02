@@ -474,6 +474,7 @@ private fun Form(
                         ToggleRow("Also hide groups where they spoke last", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
                     } else if (draft.kind == ContactKind.PERSON) {
                         ToggleRow("Ping me when they write in groups too", null, draft.includeGroups) { change(draft.copy(includeGroups = it)) }
+                        ToggleRow("Ring if they call twice", "Even on silent, for 2 calls within 10 minutes", draft.ringTwice) { change(draft.copy(ringTwice = it)) }
                     }
                     if (!private) {
                         PingsAgain(graph, draft, change)

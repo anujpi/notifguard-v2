@@ -12,6 +12,7 @@ import com.anuj.notifguard.core.Decision
 import com.anuj.notifguard.core.DefaultIdentityMatcher
 import com.anuj.notifguard.core.GuardEngine
 import com.anuj.notifguard.core.IdentityMatcher
+import com.anuj.notifguard.core.Insist
 import com.anuj.notifguard.core.ParsedMessage
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
@@ -24,6 +25,7 @@ import com.anuj.notifguard.core.Tier
 import com.anuj.notifguard.core.UNSURE
 import com.anuj.notifguard.core.WORDLESS
 import com.anuj.notifguard.core.instagramSender
+import com.anuj.notifguard.core.touchesPrivate
 import com.anuj.notifguard.core.withPhones
 import com.anuj.notifguard.data.Box
 import com.anuj.notifguard.data.Chat
@@ -94,6 +96,7 @@ class GuardProcessor(
     private val missed = LinkedHashMap<Long, Missed>()
     /** Whether the lock screen took the last note, or null when none was tried. */
     private var noted: Boolean? = null
+    private val insist = Insist()
     private val writes = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
     val again = Again(repository, pings, ::banner, ::logAgain, ::flush, main, clock, ::hidden, reading, againAlarm)
@@ -145,6 +148,32 @@ class GuardProcessor(
                 .getOrNull()?.takeIf { it.isNotEmpty() } ?: return@launch
             // Somebody else's chat may have joined meanwhile, and would go along.
             engine.leakingSummaries(known(shade.active(), contacts), contacts).forEach(shade::cancel)
+        }
+    }
+
+    /** A notification left the shade: a call that stopped ringing, or what was rung for, now seen. */
+    fun gone(key: String) {
+        insist.gone(key, clock())
+        pings.hush(key)
+    }
+
+    /** Whether [posted] may be a private person's. Then nothing of it is ever played. */
+    fun mayBePrivate(posted: RawNotification): Boolean {
+        if (repository.locked.value) return true
+        val contacts = repository.contacts.value
+        return touchesPrivate(known(listOf(posted), contacts).single(), contacts)
+    }
+
+    private fun calls(decision: Decision, at: Long) {
+        val parsed = decision.parsed
+        val ringing = parsed.kind == ConversationKind.INCOMING_CALL
+        if (!ringing && parsed.kind != ConversationKind.MISSED_CALL) return
+        val who = decision.contact?.takeIf { it.ringTwice && it.tier == Tier.PICKED && it.kind == ContactKind.PERSON } ?: return
+        if (ringing && Insist.talking(parsed.raw)) {
+            insist.answered(who.id)
+            pings.hush()
+        } else if (!pings.inCall && insist.heard(who.id, parsed, at)) {
+            pings.ringThrough(parsed.raw.key)
         }
     }
 
@@ -228,6 +257,7 @@ class GuardProcessor(
         }
         learn(decision)
         again.posted(decision, shade, arrived, replay)
+        if (!replay && settings.guardOn) calls(decision, arrived)
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
