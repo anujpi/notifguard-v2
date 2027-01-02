@@ -40,14 +40,34 @@ class OwnSoundBackupTest {
         assertNull(private.soundRef)
     }
 
-    @Test fun `a file that has a private person picked brings them back silent`() = runBlocking {
+    @Test fun `a file that has a private person picked keeps them hidden, with their own sound`() = runBlocking {
         val repository = FakeRepository()
         repository.saveContact(Demo.private.chose(PingSound.CHIME))
         repository.bringBack(Backup(listOf(Demo.private.copy(id = 0, tier = Tier.PICKED, sound = PingSound.BELL)), GuardSettings()))
         val kept = repository.contacts.value.single()
         assertEquals(Tier.PRIVATE, kept.tier)
-        assertEquals(PingSound.NONE, kept.heardSound)
-        assertFalse(kept.privateSound)
+        assertEquals(PingSound.CHIME, kept.heardSound)
         assertTrue(kept.id != 0L)
+    }
+
+    @Test fun `somebody here keeps their own sound`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(Demo.rahul.chose(PingSound.PHONE, "content://media/1", "Tone"))
+        repository.bringBack(Backup(listOf(Demo.rahul.copy(id = 0, sound = PingSound.BELL)), GuardSettings()))
+        val kept = repository.contacts.value.single()
+        assertEquals(PingSound.PHONE, kept.sound)
+        assertEquals("content://media/1", kept.soundRef)
+    }
+
+    @Test fun `a file can't bring a sound of its own making`() = runBlocking {
+        val repository = FakeRepository()
+        val forged = Demo.rahul.copy(id = 0, sound = PingSound.FILE, soundRef = "../../x", soundTitle = "x")
+        val hidden = Demo.private.copy(id = 0, sound = PingSound.PHONE, soundRef = "file:///x", privateSound = true)
+        repository.bringBack(Backup(listOf(forged, hidden), GuardSettings()))
+        repository.contacts.value.forEach {
+            assertEquals(PingSound.DEFAULT, it.sound)
+            assertNull(it.soundRef)
+            assertFalse(it.privateSound)
+        }
     }
 }

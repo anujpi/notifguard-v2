@@ -53,6 +53,174 @@ class RepositoryTest {
         assertEquals(GuardSettings(guardOn = false, allowedPackages = setOf("a")), second.settings.value)
     }
 
+    private fun rows(repository: GuardRepository, box: Box) = runBlocking { repository.messages(box).first().map { it.text } }
+
+    @Test
+    fun `somebody no longer private gets their vault back in the Inbox`() = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val neha = repository.saveContact(PRIYA.copy(name = "Neha", handles = emptyList()))
+        repository.addMessages(listOf(message(1, Box.VAULT).copy(contactId = priya), message(2, Box.VAULT).copy(contactId = neha)))
+        repository.saveContact(repository.contacts.value.first { it.id == priya }.copy(tier = Tier.PICKED))
+        assertEquals(listOf("m1"), rows(repository, Box.INBOX))
+        assertEquals(listOf("m2"), rows(repository, Box.VAULT))
+        assertTrue(repository.messages(Box.INBOX).first().all { it.contactId == priya })
+    }
+
+    @Test
+    fun `deleting somebody takes their vault with them and nothing else`() = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val neha = repository.saveContact(PRIYA.copy(name = "Neha", handles = emptyList()))
+        repository.addMessages(
+            listOf(
+                message(1, Box.VAULT).copy(contactId = priya), message(2, Box.INBOX).copy(contactId = priya),
+                message(3, Box.VAULT).copy(contactId = neha),
+            ),
+        )
+        repository.deleteContact(priya)
+        assertEquals(listOf("m3"), rows(repository, Box.VAULT))
+        assertEquals(listOf("m2"), rows(repository, Box.INBOX))
+    }
+
+    /** Rows as an older version could leave them: under a private person, under one no longer, and under nobody. */
+    private fun leftBehind(): List<Long> = runBlocking {
+        val repository = open()
+        val priya = repository.saveContact(PRIYA)
+        val rahul = repository.saveContact(RAHUL)
+        repository.addMessages(
+            listOf(
+                message(1, Box.VAULT).copy(contactId = priya), message(2, Box.VAULT).copy(contactId = rahul),
+                message(3, Box.VAULT).copy(contactId = 99),
+            ),
+        )
+        repository.close()
+        listOf(priya, rahul)
+    }
+
+    @Test
+    fun `at start what nobody can see in the vault is put right`() = runBlocking {
+        val (priya, rahul) = leftBehind()
+        val repository = open()
+        assertEquals(listOf("m1"), rows(repository, Box.VAULT))
+        assertEquals(listOf(rahul), repository.messages(Box.INBOX).first().map { it.contactId })
+        assertEquals(listOf(priya), repository.messages(Box.VAULT).first().map { it.contactId })
+    }
+
+    @Test
+    fun `nothing is swept while somebody can't be read`() = runBlocking {
+        leftBehind()
+        android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath("guard.db").path, null, 0).use {
+            it.execSQL("UPDATE contacts SET data = x'010203' WHERE id = (SELECT MIN(id) FROM contacts)")
+        }
+        // The start that finds it, and the one after.
+        repeat(2) {
+            val repository = open()
+            assertEquals(listOf("m3", "m2", "m1"), rows(repository, Box.VAULT))
+            repository.close()
+        }
+    }
+
+    private fun raw(title: String) = RawNotification(key = title, packageName = "com.whatsapp", postTime = 1, title = title)
+
+    @Test
+    fun `switching the debug log off clears it`() = runBlocking {
+        val repository = open()
+        repository.updateSettings { it.copy(debugLogging = true) }
+        repository.logRaw(raw("a"), "allowed")
+        repository.updateSettings { it.copy(guardOn = false) }
+        assertEquals(1, repository.debugLog().first().size)
+        repository.updateSettings { it.copy(debugLogging = false) }
+        assertTrue(repository.debugLog().first().isEmpty())
+    }
+
+    @Test
+    fun `the debug log keeps a week`() = runBlocking {
+        val day = 24 * 60 * 60_000L
+        var now = 100 * day
+        fun at() = RoomGuardRepository(context, FakeCrypto(key), scope, clock = { now }).also { runBlocking { it.awaitReady() } }
+        val first = at()
+        first.logRaw(raw("a"), "allowed")
+        now += 6 * day
+        first.logRaw(raw("b"), "allowed")
+        assertEquals(2, first.debugLog().first().size)
+        now += 2 * day
+        assertEquals(listOf("b"), first.debugLog().first().map { it.raw.title })
+        first.close()
+        // A start takes it off the disk too.
+        at().close()
+        now = 100 * day
+        assertEquals(listOf("b"), at().debugLog().first().map { it.raw.title })
+    }
+
+    private val prefs get() = context.getSharedPreferences("guard_settings", Context.MODE_PRIVATE)
+    private fun inTheClear() = prefs.all.values.joinToString()
+
+    @Test
+    fun `words and quick answers are not in the clear`() = runBlocking {
+        val first = open()
+        first.updateSettings { it.copy(words = listOf("scholarship"), answers = listOf("see you at nine")) }
+        assertTrue("scholarship" !in inTheClear() && "see you at nine" !in inTheClear())
+        first.close()
+        val again = open()
+        assertEquals(listOf("scholarship"), again.settings.value.words)
+        assertEquals(listOf("see you at nine"), again.settings.value.answers)
+        again.updateSettings { it.copy(words = emptyList(), answers = emptyList()) }
+        again.close()
+        assertEquals(GuardSettings(words = emptyList(), answers = emptyList()), open().settings.value)
+    }
+
+    @Test
+    fun `what an older version left in the clear is sealed once`() = runBlocking {
+        prefs.edit().putString("settings", """{"words":["scholarship"],"answers":["see you at nine"]}""").commit()
+        val repository = open()
+        assertEquals(listOf("scholarship"), repository.settings.value.words)
+        assertEquals(listOf("see you at nine"), repository.settings.value.answers)
+        assertTrue("scholarship" !in inTheClear() && "see you at nine" !in inTheClear())
+        repository.close()
+        assertEquals(listOf("scholarship"), open().settings.value.words)
+    }
+
+    @Test
+    fun `without the key they read as nothing and are not written over`() = runBlocking {
+        open().apply {
+            updateSettings { it.copy(words = listOf("scholarship"), answers = listOf("see you at nine")) }
+            close()
+        }
+        val crypto = WatchedCrypto(key).apply { withheld = true }
+        val locked = open(crypto)
+        assertTrue(locked.settings.value.words.isEmpty() && locked.settings.value.answers.isEmpty())
+        locked.updateSettings { it.copy(guardOn = false, words = listOf("other")) }
+        locked.close()
+        val back = open()
+        assertEquals(listOf("scholarship"), back.settings.value.words)
+        assertEquals(listOf("see you at nine"), back.settings.value.answers)
+        assertEquals(false, back.settings.value.guardOn)
+    }
+
+    @Test
+    fun `without the key what was never sealed is kept as it was`() = runBlocking {
+        prefs.edit().putString("settings", """{"words":["scholarship"]}""").commit()
+        val locked = open(WatchedCrypto(key).apply { withheld = true })
+        locked.updateSettings { it.copy(guardOn = false) }
+        locked.close()
+        assertEquals(listOf("scholarship"), open().settings.value.words)
+    }
+
+    @Test
+    fun `sealed under a key that is gone, they are damage and set aside`() = runBlocking {
+        open().apply {
+            updateSettings { it.copy(words = listOf("scholarship")) }
+            close()
+        }
+        val other = open(FakeCrypto())
+        assertTrue(other.damaged.value)
+        assertTrue(other.settings.value.words.isEmpty())
+        assertTrue(File(context.noBackupFilesDir, "damaged").walk().any { it.name == "guard_settings.xml" })
+        other.updateSettings { it.copy(words = listOf("new")) }
+        assertEquals(listOf("new"), other.settings.value.words)
+    }
+
     @Test
     fun `a copy brought back under somebody private leaves its messages in their vault`() = runBlocking {
         val repository = open()

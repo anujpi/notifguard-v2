@@ -137,6 +137,21 @@ class OwnSoundTest {
         assertEquals("play content://phone", made.last())
     }
 
+    @Test fun `only the phone's own addresses and the copies here are played`() {
+        val copy = "123e4567-e89b-12d3-a456-426614174000"
+        for ((sound, ref) in listOf(
+            PingSound.PHONE to "file:///sdcard/x.mp3", PingSound.PHONE to "http://x.example/a.mp3", PingSound.PHONE to "/sdcard/x.mp3",
+            PingSound.FILE to "../shared_prefs/guard_settings.xml", PingSound.FILE to "$copy/..", PingSound.FILE to "gone",
+        )) {
+            output.chosen(sound, ref, PingSound.NONE)
+            idle()
+            assertEquals(ref, emptyList<String>(), made)
+        }
+        output.chosen(PingSound.FILE, copy, PingSound.NONE)
+        idle()
+        assertTrue(made.single().endsWith("sounds/$copy"))
+    }
+
     /** What Android's own "mute notification effects" takes, whoever plays it. */
     private val muted = setOf(
         AudioAttributes.USAGE_NOTIFICATION, AudioAttributes.USAGE_NOTIFICATION_EVENT,

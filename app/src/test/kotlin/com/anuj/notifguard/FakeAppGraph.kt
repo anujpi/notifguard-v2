@@ -68,10 +68,16 @@ class FakeRepository : GuardRepository {
     override suspend fun saveContact(contact: Contact): Long {
         if (locked.value) return 0
         val id = contact.id.takeIf { it != 0L } ?: ((contacts.value.maxOfOrNull { it.id } ?: 0) + 1)
+        if (contact.tier != Tier.PRIVATE && contacts.value.any { it.id == id && it.tier == Tier.PRIVATE }) {
+            stored.update { all -> all.map { if (it.contactId == id && it.box == Box.VAULT) it.copy(box = Box.INBOX) else it } }
+        }
         contacts.update { list -> list.filter { it.id != id } + contact.copy(id = id) }
         return id
     }
-    override suspend fun deleteContact(id: Long) = contacts.update { list -> list.filter { it.id != id } }
+    override suspend fun deleteContact(id: Long) {
+        stored.update { all -> all.filter { it.contactId != id || it.box != Box.VAULT } }
+        contacts.update { list -> list.filter { it.id != id } }
+    }
     override suspend fun tuck(id: Long) = stored.update { all -> all.map { if (it.contactId == id) it.copy(box = Box.VAULT) else it } }
     override suspend fun fold(from: Long, into: Long) {
         stored.update { all -> all.map { if (it.contactId == from) it.copy(contactId = into, box = Box.VAULT) else it } }

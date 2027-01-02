@@ -33,7 +33,9 @@ class BadBackup(message: String) : Exception(message)
 object BackupFormat {
     const val MIN_PASSWORD = 8
     const val MAX_BYTES = 5 * 1024 * 1024
-    const val ITERATIONS = 210_000
+    const val ITERATIONS = 600_000
+    /** What earlier files were written with, and the least that is still read. */
+    const val MIN_ITERATIONS = 210_000
     /** A file may ask for more work than ours does, but not so much that opening it hangs the phone. */
     const val MAX_ITERATIONS = 2_000_000
     const val VERSION = 1
@@ -48,6 +50,9 @@ object BackupFormat {
     const val NEWER = "That file is from a newer Raku. Update the app first."
     const val WRONG = "Wrong password, or the file is damaged."
     const val DAMAGED = "That file is damaged."
+    /** More than anyone could have picked. A file with more was not made here. */
+    const val MAX_CONTACTS = 1000
+    const val MAX_HANDLES = 200
     const val TOO_BIG = "That file is too big to be one of ours."
 
     private val json = Json {
@@ -56,14 +61,24 @@ object BackupFormat {
         encodeDefaults = true
     }
 
+    private val common = setOf(
+        "password", "password1", "password12", "password123", "passw0rd", "12345678", "123456789", "1234567890",
+        "qwertyui", "qwertyuiop", "qwerty12", "qwerty123", "1q2w3e4r", "1qaz2wsx", "abcdefgh", "abcd1234", "abc12345",
+        "iloveyou", "sunshine", "princess", "football", "baseball", "trustno1", "welcome1", "letmein1", "admin123",
+    )
+
+    /** One of the first anybody would try. */
+    fun obvious(password: String): Boolean =
+        password.toSet().size <= 1 || password.length < 12 && password.all(Char::isDigit) || password.lowercase() in common
+
     /** Slow on purpose: not for the main thread. */
-    fun seal(backup: Backup, password: CharArray): ByteArray {
+    fun seal(backup: Backup, password: CharArray, iterations: Int = ITERATIONS): ByteArray {
         require(password.size >= MIN_PASSWORD)
         val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
         val iv = ByteArray(IV).also(SecureRandom()::nextBytes)
-        val head = ByteBuffer.allocate(header).put(magic).put(VERSION.toByte()).putInt(ITERATIONS).put(salt).put(iv).array()
+        val head = ByteBuffer.allocate(header).put(magic).put(VERSION.toByte()).putInt(iterations).put(salt).put(iv).array()
         val plain = json.encodeToString(Backup.serializer(), backup).toByteArray()
-        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, ITERATIONS, iv, head).doFinal(plain)
+        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, iterations, iv, head).doFinal(plain)
         plain.fill(0)
         return head + sealed
     }
@@ -77,7 +92,7 @@ object BackupFormat {
         val head = ByteBuffer.wrap(bytes, magic.size, header - magic.size)
         if (head.get().toInt() != VERSION) throw BadBackup(DAMAGED)
         val iterations = head.int
-        if (iterations !in ITERATIONS..MAX_ITERATIONS) throw BadBackup(DAMAGED)
+        if (iterations !in MIN_ITERATIONS..MAX_ITERATIONS) throw BadBackup(DAMAGED)
         val salt = ByteArray(SALT).also { head.get(it) }
         val iv = ByteArray(IV).also { head.get(it) }
         val plain = try {
@@ -88,12 +103,12 @@ object BackupFormat {
         }
         val backup = runCatching { json.decodeFromString(Backup.serializer(), plain.decodeToString()) }.getOrNull()
         plain.fill(0)
-        return backup?.takeIf { it.contacts.all(::sound) } ?: throw BadBackup(DAMAGED)
+        return backup?.takeIf { it.contacts.size <= MAX_CONTACTS && it.contacts.all(::sound) } ?: throw BadBackup(DAMAGED)
     }
 
     /** An hour outside the day would stop the app wherever the night is worked out. */
     private fun sound(contact: Contact) =
-        contact.name.isNotBlank() && (contact.nightFrom ?: 0) in 0..23 && contact.nightTo in 0..23
+        contact.handles.size <= MAX_HANDLES && contact.name.isNotBlank() && (contact.nightFrom ?: 0) in 0..23 && contact.nightTo in 0..23
 
     private fun cipher(mode: Int, password: CharArray, salt: ByteArray, iterations: Int, iv: ByteArray, head: ByteArray): Cipher {
         val spec = PBEKeySpec(password, salt, iterations, 256)
@@ -130,7 +145,7 @@ suspend fun GuardRepository.backup(): Backup {
 /**
  * Adds what the file holds to what is here. Somebody already here under the same name and chats is replaced. Nobody
  * who is private, here or in the file, may come out of it in the open: whoever shares a link or a name with them is
- * the same somebody.
+ * the same somebody. Somebody already here keeps their own sound.
  */
 suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.currentTimeMillis()) {
     // Leaving the page must not leave half of them behind.
@@ -139,14 +154,16 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
         val here = contacts.value.toMutableList()
         // The file may rename a private person halfway through, so they are known by what they were called here too.
         val were = here.filter { it.tier == Tier.PRIVATE }.toMutableList()
-        backup.contacts.forEach { filed ->
+        // A file may name any sound at all, and none of this phone's.
+        val all = backup.contacts.map { it.forAnotherPhone() }
+        all.forEach { filed ->
             // Exact first, so that a picked namesake of a private person stays his own.
             var old = here.firstOrNull { it.same(filed) }
             val private = {
-                val all = here.filter { it.tier == Tier.PRIVATE } + were
-                val found = all.firstOrNull { it.sharesLink(filed) } ?: all.firstOrNull { mine ->
+                val hidden = here.filter { it.tier == Tier.PRIVATE } + were
+                val found = hidden.firstOrNull { it.sharesLink(filed) } ?: hidden.firstOrNull { mine ->
                     // Not by name where the file holds the private one as well, as somebody else.
-                    mine.namesake(filed) && backup.contacts.none { it !== filed && it.tier == Tier.PRIVATE && it.namesake(filed) && it.sharesLink(mine) }
+                    mine.namesake(filed) && all.none { it !== filed && it.tier == Tier.PRIVATE && it.namesake(filed) && it.sharesLink(mine) }
                 }
                 here.firstOrNull { it.id == found?.id }
             }
@@ -157,7 +174,7 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 copies = others.filter { it.sharesLink(filed) }
                 // A name alone may be somebody else's. Kept apart, but hidden, unless the file itself has them picked.
                 namesakes = others.filter { mine ->
-                    mine !in copies && mine.namesake(filed) && backup.contacts.none { it.tier != Tier.PRIVATE && it.same(mine) }
+                    mine !in copies && mine.namesake(filed) && all.none { it.tier != Tier.PRIVATE && it.same(mine) }
                 }
                 old = old ?: private() ?: copies.firstOrNull()
                 copies = copies.filter { it.id != old?.id }
@@ -172,6 +189,12 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             // Switched off they aren't hidden, so a file that has them picked doesn't get to say whether they are on.
             if (old?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) {
                 next = next.copy(tier = Tier.PRIVATE, includeGroups = old.includeGroups, enabled = old.enabled, backAt = old.backAt, privateSound = false)
+            }
+            old?.let {
+                next = next.copy(
+                    sound = it.sound, soundRef = it.soundRef, soundTitle = it.soundTitle,
+                    privateSound = it.tier == Tier.PRIVATE && it.privateSound,
+                )
             }
             namesakes.forEach { tuck(it.id) }
             val id = saveContact(next)
@@ -192,6 +215,8 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 neverSleeps = phone.neverSleeps,
                 guardOn = phone.guardOn,
                 guardBackAt = phone.guardBackAt,
+                debugLogging = phone.debugLogging,
+                privateReveal = phone.privateReveal,
                 modeRun = phone.modeRun,
                 modeEndedAt = phone.modeEndedAt,
                 endedRun = phone.endedRun,

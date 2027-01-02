@@ -228,7 +228,7 @@ class DeviceAlertOutput internal constructor(
     override fun chosen(sound: PingSound, ref: String?, otherwise: PingSound) {
         asked {
             stopOwn()
-            val uri = ref?.let { if (sound == PingSound.FILE) files.uri(it) else Uri.parse(it) }
+            val uri = ref?.let { files.chosen(sound, it) }
             val tone = uri?.let { runCatching { chosenTone(it)?.also(Tone::play) }.getOrNull() }
             if (tone == null) {
                 "the chosen one can't be played, " + if (otherwise == PingSound.NONE) "nothing instead" else "instead: ${play(otherwise)}"

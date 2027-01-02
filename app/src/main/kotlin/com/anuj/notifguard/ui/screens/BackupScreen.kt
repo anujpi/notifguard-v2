@@ -379,6 +379,7 @@ fun BackupScreen(
                             contacts.isEmpty() -> "Nobody to save yet"
                             drafts.first.isEmpty() -> "Type a password"
                             drafts.first.length < BackupFormat.MIN_PASSWORD -> "8 characters or more"
+                            BackupFormat.obvious(drafts.first) -> "Too easy to guess"
                             drafts.again.isEmpty() -> "Type it again"
                             drafts.first != drafts.again -> "The passwords don't match"
                             else -> null

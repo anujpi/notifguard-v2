@@ -8,6 +8,7 @@ import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
 import com.anuj.notifguard.core.OthersMode
+import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.core.Tier
 import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
@@ -38,6 +39,19 @@ class BackupTest {
         assertEquals(people, back.contacts)
         assertEquals(settings, back.settings)
         assertEquals(BackupFormat.ITERATIONS, ByteBuffer.wrap(file, 5, 4).int)
+    }
+
+    @Test fun `a file from before, with less work in it, still opens`() {
+        assertEquals(600_000, BackupFormat.ITERATIONS)
+        val old = BackupFormat.seal(Backup(people, settings), password, iterations = 210_000)
+        assertEquals(people, BackupFormat.open(old, password).contacts)
+        assertEquals(BackupFormat.DAMAGED, said(iterations(209_999)))
+    }
+
+    @Test fun `passwords anybody would try are known`() {
+        listOf("aaaaaaaa", "        ", "20040117", "98765432101", "password", "PassWord", "12345678", "qwertyui")
+            .forEach { assertTrue(it, BackupFormat.obvious(it)) }
+        listOf("correct horse", "987654321012", "pass-word-9").forEach { assertFalse(it, BackupFormat.obvious(it)) }
     }
 
     @Test fun `due dates switched off stay off, and an older file has them on`() {
@@ -89,6 +103,23 @@ class BackupTest {
     @Test fun `an impossible night hour refuses the whole file`() {
         val bad = BackupFormat.seal(Backup(listOf(Demo.rahul, Demo.aman.copy(nightFrom = 99)), settings), password)
         assertEquals(BackupFormat.DAMAGED, said(bad))
+    }
+
+    @Test fun `more people or links than anyone has refuses the whole file`() {
+        fun seal(contacts: List<Contact>) = BackupFormat.seal(Backup(contacts, settings), password)
+        fun links(n: Int) = Demo.rahul.copy(handles = List(n) { Handle(null, HandleType.NAME, "r$it") })
+        assertEquals(1000, BackupFormat.open(seal(List(1000) { Demo.rahul }), password).contacts.size)
+        assertEquals(BackupFormat.DAMAGED, said(seal(List(1001) { Demo.rahul })))
+        assertEquals(1, BackupFormat.open(seal(listOf(links(200))), password).contacts.size)
+        assertEquals(BackupFormat.DAMAGED, said(seal(listOf(links(201)))))
+    }
+
+    @Test fun `this phone keeps its debug log and what a private banner shows`() = runBlocking {
+        val repository = FakeRepository()
+        repository.settings.value = GuardSettings(privateReveal = PrivateReveal.ANIMATION_ONLY)
+        repository.bringBack(Backup(emptyList(), settings.copy(debugLogging = true, privateReveal = PrivateReveal.SHOW_MESSAGE)))
+        assertFalse(repository.settings.value.debugLogging)
+        assertEquals(PrivateReveal.ANIMATION_ONLY, repository.settings.value.privateReveal)
     }
 
     @Test fun `bringing back twice doubles nobody and leaves the others`() = runBlocking {

@@ -160,6 +160,39 @@ class PeopleBehaviourTest {
         assertFalse(secure())
     }
 
+    @Test fun `somebody no longer private is told where their messages go`() {
+        val graph = Demo.graph()
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        compose.tap("Edit")
+        compose.tap("Person")
+        compose.tap("Save")
+        compose.onNodeWithText("Their saved messages move to the Inbox").assertIsDisplayed()
+        fun tier() = graph.repository.contacts.value.single { it.name == Demo.PRIVATE_NAME }.tier
+        compose.tap("Keep")
+        assertEquals(Tier.PRIVATE, tier())
+        compose.tap("Save")
+        compose.tap("Move")
+        assertEquals(Tier.PICKED, tier())
+        assertEquals(0, graph.repository.stored.value.count { it.box == Box.VAULT })
+    }
+
+    @Test fun `erasing a private person's messages asks first`() {
+        val graph = Demo.graph()
+        compose.launch(graph, FakeVault(succeeds = true))
+        compose.tapLabel("Open private messages", scroll = true)
+        fun kept() = graph.repository.stored.value.count { it.box == Box.VAULT }
+        val before = kept()
+        compose.tap("Erase messages")
+        compose.tap("Keep")
+        assertEquals(before, kept())
+        compose.tap("Erase messages")
+        compose.tap("Erase")
+        assertEquals(0, kept())
+        compose.onNodeWithText("Nothing yet").assertIsDisplayed()
+        assertEquals(0, count("Erase messages"))
+    }
+
     @Test fun `a second private person can be added`() {
         val graph = Demo.graph()
         compose.launch(graph)
