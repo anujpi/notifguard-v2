@@ -273,8 +273,7 @@ class GuardProcessor(
         val announced = clock()
         listOfNotNull(decision, decision.aside).forEach { part ->
             chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
-            // What is already in the shade was recorded when it came.
-            if (!replay) remember(part)
+            remember(part)
         }
         learn(decision)
         again.posted(decision, shade, arrived, replay)
