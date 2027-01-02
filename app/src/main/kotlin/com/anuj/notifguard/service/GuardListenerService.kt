@@ -41,6 +41,12 @@ class GuardListenerService : NotificationListenerService() {
 
         override fun active(): List<RawNotification> = current().mapNotNull { runCatching { extract(it) }.getOrNull() }
 
+        // Sorted out before any of it is copied.
+        override fun siblings(of: RawNotification): List<RawNotification> = current().filter {
+            it.packageName == of.packageName && it.groupKey == of.groupKey && it.key != of.key &&
+                it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0
+        }.map(::extract)
+
         override fun shows(key: String, postTime: Long): Boolean =
             runCatching { getActiveNotifications(arrayOf(key)) }.getOrNull().orEmpty().any { it.postTime == postTime }
 

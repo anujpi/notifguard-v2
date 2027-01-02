@@ -10,6 +10,8 @@ class DefaultGuardEngine(
     private val parser: NotificationParser = DefaultNotificationParser(),
     private val matcher: IdentityMatcher = DefaultIdentityMatcher(),
     private val deduper: MessageDeduper = MessageDeduper(),
+    /** What got through for trying again, kept where a restart finds it. */
+    private val urgentKeys: UrgentKeys = UrgentKeys.NONE,
 ) : GuardEngine {
 
     private class Told(val count: Int, val at: Long, val who: Any?, val doubted: Boolean)
@@ -102,19 +104,19 @@ class DefaultGuardEngine(
             contact: Contact? = private ?: match?.contact,
             new: List<ParsedMessage> = emptyList(),
             hit: ParsedMessage? = null,
-            aside: Decision? = null,
+            asides: List<Decision> = emptyList(),
         ): Decision {
             // A copy without its words: the real one is the only place they are.
             val bare = raw.hidden && private == null
             val kept = if (new.isEmpty() || bare) StoreIn.NONE else store
-            return Decision(if (bare) Shade.KEEP else shade, alert, banner, kept, contact, parsed, new, reason, hit, aside)
+            return Decision(if (bare) Shade.KEEP else shade, alert, banner, kept, contact, parsed, new, reason, hit, asides)
         }
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
         if (raw.isOngoing) return decision("ongoing")
 
         // Cancelling a summary takes its children with it.
-        val holdsOthers = raw.isGroupSummary && hasOtherChildren(raw, active, contacts)
+        val holdsOthers by lazy { raw.isGroupSummary && hasOtherChildren(raw, active, contacts) }
 
         val newest = if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) newest(raw) else null
         val growth = if (newest != null) growth(raw) else Growth.NONE
@@ -150,14 +152,17 @@ class DefaultGuardEngine(
         }
 
         if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) {
-            val pickedNamed = contacts.any {
+            fun pickedNamed() = contacts.any {
                 it.enabled && it.tier == Tier.PICKED && PrivateMentions(it, raw.packageName).inSummary(raw)
             }
+            // The line for all chats is all there is of that message, so it only goes if it can be kept.
+            val line = raw.packageName in AppNames.whatsApp && !raw.isGroupSummary && count(raw) != null
             return when {
                 private != null && removable && !holdsOthers -> decision("private-summary", Shade.CANCEL)
                 private != null -> decision("summary-kept")
-                settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && !pickedNamed && !hasChildren(raw, active) ->
-                    decision("summary-tucked", Shade.CANCEL)
+                settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && (!line || newest != null) &&
+                    !pickedNamed() && !hasChildren(raw, active) ->
+                    if (newest == null) decision("summary-tucked", Shade.CANCEL) else tuckedLine(newest, growth >= Growth.NEW)
                 else -> decision("summary")
             }
         }
@@ -180,9 +185,8 @@ class DefaultGuardEngine(
             val group = if (split) pickedGroup(parsed, contacts) else null
             // Off only for a while, it is heard of by nobody, but its part still waits in the Inbox.
             val waiting = if (split && group == null) off(parsed)?.takeIf { it.kind == ContactKind.GROUP && it.backAt != null } else null
-            val unread = contacts.filter { it.enabled && it.tier == Tier.PRIVATE && it.includeGroups }
-            val theirs = group ?: waiting
-            val (own, others) = fresh.partition { message -> theirs == null || unread.any { wrote(it, message, parsed) } }
+            val filed = if (split) byWriter(private, group ?: waiting, fresh, parsed, contacts) else mapOf(private to fresh)
+            val own = filed[private].orEmpty()
             val hers = match?.inGroup != true || raw.messages.isEmpty() || own.any { wrote(private, it, parsed) }
             val announce = isChat && own.isNotEmpty() && hers && !replay && firstToTell(private, raw, byLine = false)
             return decision(
@@ -197,7 +201,7 @@ class DefaultGuardEngine(
                 banner = announce,
                 store = StoreIn.VAULT,
                 new = own,
-                aside = if (theirs != null && others.isNotEmpty()) beside(parsed, theirs, others, settings, replay || theirs == waiting) else null,
+                asides = (filed - private).map { (writer, messages) -> beside(parsed, writer, messages, settings, replay || writer == waiting) },
             )
         }
 
@@ -286,18 +290,19 @@ class DefaultGuardEngine(
         if (!settings.guardOn) return decision("guard-off", contact = null)
 
         // As with his words: never for somebody private, nor anybody he switched off.
-        val silent = off(parsed) != null || muted.whole
+        val silent by lazy { off(parsed) != null || muted.whole }
         if (raw.hidden) {
             val code = settings.codesThrough && raw.importance >= 3 && !silent
             val ping = code && !replay && deduper.isNew("hidden|${raw.key}", raw.postTime, REPOST_WINDOW)
             return decision(if (code) "through-code" else "hidden", alert = if (ping) AlertKind.DEFAULT else AlertKind.NONE, contact = null)
         }
 
-        val heardNow = if (replay || silent) null
+        val heardNow = if (replay || !(settings.codesThrough || settings.urgentThrough) || silent) null
         else through.judge(parsed, parsed.messages.filterNot(muted::wrote), new.filterNot(muted::wrote), settings)
         val quiet = settings.way(raw.packageName) == AppWay.QUIET && removable && !(raw.isGroupSummary && hasChildren(raw, active))
         val stored = if (isChat || !quiet) new else unseen(parsed, listOfNotNull(plain(raw)))
         if (heardNow != null) {
+            if (heardNow.reason == "through-urgent") urgentKeys.add(raw.key)
             gotThrough += raw.key
             if (gotThrough.size > KEPT) gotThrough.remove(gotThrough.first())
             return decision(
@@ -305,22 +310,54 @@ class DefaultGuardEngine(
                 store = StoreIn.QUIET, contact = null, new = stored,
             )
         }
-        if (quiet && !(replay && raw.key in gotThrough)) {
+        // A later look leaves in the shade what got through, also after a restart forgot it.
+        fun heardBefore() = raw.key in gotThrough || settings.urgentThrough && raw.key in urgentKeys ||
+            settings.codesThrough && raw.importance >= 3 && !silent && through.holdsCode(parsed, parsed.messages.filterNot(muted::wrote))
+        if (quiet && !(replay && heardBefore())) {
             return decision("tucked", Shade.CANCEL, store = StoreIn.QUIET, contact = null, new = stored)
         }
         return decision("silenced", store = StoreIn.QUIET, contact = null, new = stored)
     }
 
+    /** WhatsApp's line from somebody he didn't pick, taken from the shade: that they wrote is kept. */
+    private fun tuckedLine(line: ParsedNotification, fresh: Boolean) = Decision(
+        Shade.CANCEL, AlertKind.NONE, false, if (fresh) StoreIn.QUIET else StoreIn.NONE, null, line,
+        if (fresh) line.messages else emptyList(), "summary-tucked",
+    )
+
+    /**
+     * Who each message of a hidden group is filed with: whoever private wrote it, else the picked group, else a picked
+     * person whose groups count. What nobody here has a claim to stays with [first].
+     */
+    private fun byWriter(
+        first: Contact,
+        group: Contact?,
+        messages: List<ParsedMessage>,
+        parsed: ParsedNotification,
+        contacts: List<Contact>,
+    ): Map<Contact, List<ParsedMessage>> {
+        val enabled = contacts.filter { it.enabled }
+        // A chat that is private as a whole has no part for anybody else.
+        val chats = enabled.filter { it.tier == Tier.PRIVATE && it.kind == ContactKind.GROUP }
+        if (matcher.match(parsed, chats) != null) return mapOf(first to messages)
+        val (private, picked) = enabled.filter { it.kind == ContactKind.PERSON && it.includeGroups }.partition { it.tier == Tier.PRIVATE }
+        val hidden = private.sortedBy { it.id != first.id }
+        return messages.groupBy { message ->
+            hidden.firstOrNull { wrote(it, message, parsed) } ?: group
+                ?: picked.firstOrNull { wrote(it, message, parsed) } ?: first
+        }
+    }
+
     private fun pickedGroup(parsed: ParsedNotification, contacts: List<Contact>): Contact? =
         matcher.match(parsed, contacts.filter { it.tier != Tier.PRIVATE })?.contact?.takeIf { it.kind == ContactKind.GROUP }
 
-    /** The picked group's part of a notification that is being hidden, with nothing of anybody else's left in it. */
+    /** Somebody else's part of a notification that is being hidden, with nothing of anybody else's left in it. */
     private fun beside(
         parsed: ParsedNotification,
-        group: Contact,
+        writer: Contact,
         messages: List<ParsedMessage>,
         settings: GuardSettings,
-        replay: Boolean,
+        quiet: Boolean,
     ): Decision {
         val raw = parsed.raw
         val senders = messages.mapNotNull { it.sender }.toSet()
@@ -331,17 +368,18 @@ class DefaultGuardEngine(
             messages = raw.messages.filter { it.sender in senders },
             people = raw.people.filter { TextCleaner.key(it.name) in names },
         )
-        val announce = settings.guardOn && !replay && firstToTell(group, raw, byLine = false)
+        val hide = writer.tier == Tier.PRIVATE
+        val announce = (hide || settings.guardOn) && !quiet && firstToTell(writer, raw, byLine = false)
         return Decision(
             shade = Shade.KEEP,
-            alert = if (announce) AlertKind.PICKED else AlertKind.NONE,
+            alert = if (!announce) AlertKind.NONE else if (hide) AlertKind.PRIVATE else AlertKind.PICKED,
             // The app's own pop-up goes with the notification, so ours is the only banner.
-            showBanner = announce && settings.bannersOn,
-            storeIn = StoreIn.INBOX,
-            contact = group,
+            showBanner = announce && (hide || settings.bannersOn),
+            storeIn = if (hide) StoreIn.VAULT else StoreIn.INBOX,
+            contact = writer,
             parsed = parsed.copy(raw = clean, sender = messages.last().sender, messages = messages),
             newMessages = messages,
-            reason = "picked-group",
+            reason = if (hide) "private-group" else if (writer.kind == ContactKind.GROUP) "picked-group" else "picked-in-group",
         )
     }
 

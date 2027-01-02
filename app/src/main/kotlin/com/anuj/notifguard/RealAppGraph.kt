@@ -18,6 +18,7 @@ import com.anuj.notifguard.service.AndroidSystemAccess
 import com.anuj.notifguard.service.ContactPhones
 import com.anuj.notifguard.service.Flight
 import com.anuj.notifguard.service.GuardProcessor
+import com.anuj.notifguard.service.KeptUrgentKeys
 import com.anuj.notifguard.service.PingAgain
 import com.anuj.notifguard.service.Reminders
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,7 @@ class RealAppGraph(context: Context, crypto: Crypto = KeystoreCrypto(context)) :
     private val flight = Flight.of(app)
 
     val processor = GuardProcessor(
-        DefaultGuardEngine(), repository, banners, pings, chats, ::isLocked,
+        DefaultGuardEngine(urgentKeys = KeptUrgentKeys(app, crypto)), repository, banners, pings, chats, ::isLocked,
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), io, phonesOf = contactPhones,
         phonesKnown = contactPhones::known, reading = Dispatchers.Default, lockNote = AndroidLockNote(app),
         againAlarm = { PingAgain.setFor(app, it) }, saveNote = AndroidSaveNote(app), trace = { flight.record(it) },

@@ -49,6 +49,11 @@ interface ShadeControl {
     fun cancel(key: String)
     fun active(): List<RawNotification>
 
+    /** The rest of [of]'s bundle, which is all the engine looks at. */
+    fun siblings(of: RawNotification): List<RawNotification> = active().filter {
+        !it.isGroupSummary && it.key != of.key && it.packageName == of.packageName && it.groupKey == of.groupKey
+    }
+
     /** Whether exactly this post is still showing, and not one that has replaced it. */
     fun shows(key: String, postTime: Long): Boolean
 
@@ -252,7 +257,7 @@ class GuardProcessor(
         // Only bundle handling looks at the rest of the shade, and reading it is not free: every
         // notification there is copied again, so it happens only if the engine actually asks.
         val active = object : AbstractList<RawNotification>() {
-            private val read by lazy { known(shade.active(), contacts) }
+            private val read by lazy { known(shade.siblings(raw), contacts) }
             override val size get() = read.size
             override fun get(index: Int) = read[index]
         }
@@ -264,19 +269,20 @@ class GuardProcessor(
         // Queued before anything is shown, so that what has gone from the shade is on its way to being kept.
         listOfNotNull(decision, decision.aside).forEach(::store)
         announce(decision)
-        decision.aside?.let(::announce)
+        decision.asides.forEach(::announce)
         val onLock = when (noted) {
             true -> ". The lock screen says so"
             false -> ". The lock screen can't say so: notifications are off"
             null -> ""
         }
         val announced = clock()
-        listOfNotNull(decision, decision.aside).forEach { part ->
+        val parts = listOf(decision) + decision.asides
+        parts.forEach { part ->
             chatOf(part)?.let { chats.heard(raw.key, raw.postTime, it) }
             remember(part)
         }
         learn(decision)
-        again.posted(decision, shade, arrived, replay)
+        parts.forEach { again.posted(it, shade, arrived, replay) }
         val hiding = decision.shade == Shade.CANCEL && decision.contact?.tier == Tier.PRIVATE
         val noise = raw.category == "progress" || raw.category == "transport"
         val logs = settings.debugLogging && !noise
