@@ -190,6 +190,8 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 pulledRest = phone.pulledRest,
                 guardOn = phone.guardOn,
                 guardBackAt = phone.guardBackAt,
+                modeRun = phone.modeRun,
+                modeEndedAt = phone.modeEndedAt,
             )
         }
     }

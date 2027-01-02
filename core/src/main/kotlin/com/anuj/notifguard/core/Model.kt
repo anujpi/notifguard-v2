@@ -3,6 +3,7 @@ package com.anuj.notifguard.core
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** Everything read from one status bar notification. No Android types, so samples replay in JVM tests. */
 @Serializable
@@ -140,6 +141,10 @@ data class Contact(
     val upUntil: Long? = null,
     /** Minutes after which an unread message of theirs pings once more. Only for PICKED. */
     val againAfter: Int? = null,
+    /** The modes they still get through in. Only for PICKED. */
+    val modes: Set<ModeId> = emptySet(),
+    /** Off only because a mode is on. Never saved. */
+    @Transient val resting: Boolean = false,
 ) {
     fun switched(on: Boolean, backAt: Long? = null): Contact = copy(enabled = on, backAt = backAt.takeIf { !on })
 
@@ -207,6 +212,12 @@ data class GuardSettings(
     /** Getting through for whoever wasn't picked: several tries close together, and one-time codes. */
     val urgentThrough: Boolean = false,
     val codesThrough: Boolean = false,
+    /** What he changed about Lecture, Exam and Sleep. */
+    val modes: Map<ModeId, ModeRules> = emptyMap(),
+    val modeRun: ModeRun? = null,
+    /** When he last ended one by hand. */
+    val modeEndedAt: Long? = null,
+    val lastMode: ModeId = ModeId.LECTURE,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 

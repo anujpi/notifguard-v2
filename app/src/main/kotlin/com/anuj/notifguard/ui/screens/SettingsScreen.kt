@@ -1,6 +1,8 @@
 package com.anuj.notifguard.ui.screens
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -24,12 +26,15 @@ import com.anuj.notifguard.core.OthersMode
 import com.anuj.notifguard.core.PrivateReveal
 import com.anuj.notifguard.ui.Routes
 import com.anuj.notifguard.ui.TabBarSpace
+import com.anuj.notifguard.ui.components.ButtonTone
 import com.anuj.notifguard.ui.components.Choice
 import com.anuj.notifguard.ui.components.Heading
 import com.anuj.notifguard.ui.components.LinkRow
 import com.anuj.notifguard.ui.components.PickOne
+import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.ToggleRow
 import com.anuj.notifguard.ui.coverStatusBar
 import com.anuj.notifguard.ui.theme.LocalBoard
@@ -50,12 +55,16 @@ fun SettingsScreen(graph: AppGraph, go: (String) -> Unit) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().coverStatusBar { scroll.value.toFloat() }.verticalScroll(scroll).statusBarsPadding()) {
         // Where the Inbox has its title, in the same size: both tabs say their word below already.
-        Text(
-            "Settings",
-            Modifier.padding(start = Side, top = 19.dp).semantics { heading() },
-            style = MaterialTheme.typography.headlineLarge,
-            color = LocalBoard.current.ink,
-        )
+        Row(Modifier.fillMaxWidth().padding(end = Side - TextReach)) {
+            Text(
+                "Settings",
+                Modifier.weight(1f).alignByBaseline().padding(start = Side, top = 19.dp).semantics { heading() },
+                style = MaterialTheme.typography.headlineLarge,
+                color = LocalBoard.current.ink,
+            )
+            // Beside the title, as the Quiet box is in the Inbox: a row of its own would push Settings past two screens.
+            PlateButton("Modes", Modifier.alignByBaseline(), ButtonTone.TEXT) { go(Routes.MODES) }
+        }
         Section("Everyone else")
         Switchboard(settings.othersMode, { mode -> update { it.copy(othersMode = mode) } }, Modifier.padding(top = 4.dp)) { update { it.copy(pulledRest = true) } }
         if (!settings.pulledRest) Note("Pull the plug across, or tap a place.", Modifier.padding(start = Side, end = Side, top = 12.dp))
