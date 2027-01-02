@@ -33,7 +33,9 @@ class BadBackup(message: String) : Exception(message)
 object BackupFormat {
     const val MIN_PASSWORD = 8
     const val MAX_BYTES = 5 * 1024 * 1024
-    const val ITERATIONS = 210_000
+    const val ITERATIONS = 600_000
+    /** What earlier files were written with, and the least that is still read. */
+    const val MIN_ITERATIONS = 210_000
     /** A file may ask for more work than ours does, but not so much that opening it hangs the phone. */
     const val MAX_ITERATIONS = 2_000_000
     const val VERSION = 1
@@ -59,14 +61,24 @@ object BackupFormat {
         encodeDefaults = true
     }
 
+    private val common = setOf(
+        "password", "password1", "password12", "password123", "passw0rd", "12345678", "123456789", "1234567890",
+        "qwertyui", "qwertyuiop", "qwerty12", "qwerty123", "1q2w3e4r", "1qaz2wsx", "abcdefgh", "abcd1234", "abc12345",
+        "iloveyou", "sunshine", "princess", "football", "baseball", "trustno1", "welcome1", "letmein1", "admin123",
+    )
+
+    /** One of the first anybody would try. */
+    fun obvious(password: String): Boolean =
+        password.toSet().size <= 1 || password.length < 12 && password.all(Char::isDigit) || password.lowercase() in common
+
     /** Slow on purpose: not for the main thread. */
-    fun seal(backup: Backup, password: CharArray): ByteArray {
+    fun seal(backup: Backup, password: CharArray, iterations: Int = ITERATIONS): ByteArray {
         require(password.size >= MIN_PASSWORD)
         val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
         val iv = ByteArray(IV).also(SecureRandom()::nextBytes)
-        val head = ByteBuffer.allocate(header).put(magic).put(VERSION.toByte()).putInt(ITERATIONS).put(salt).put(iv).array()
+        val head = ByteBuffer.allocate(header).put(magic).put(VERSION.toByte()).putInt(iterations).put(salt).put(iv).array()
         val plain = json.encodeToString(Backup.serializer(), backup).toByteArray()
-        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, ITERATIONS, iv, head).doFinal(plain)
+        val sealed = cipher(Cipher.ENCRYPT_MODE, password, salt, iterations, iv, head).doFinal(plain)
         plain.fill(0)
         return head + sealed
     }
@@ -80,7 +92,7 @@ object BackupFormat {
         val head = ByteBuffer.wrap(bytes, magic.size, header - magic.size)
         if (head.get().toInt() != VERSION) throw BadBackup(DAMAGED)
         val iterations = head.int
-        if (iterations !in ITERATIONS..MAX_ITERATIONS) throw BadBackup(DAMAGED)
+        if (iterations !in MIN_ITERATIONS..MAX_ITERATIONS) throw BadBackup(DAMAGED)
         val salt = ByteArray(SALT).also { head.get(it) }
         val iv = ByteArray(IV).also { head.get(it) }
         val plain = try {

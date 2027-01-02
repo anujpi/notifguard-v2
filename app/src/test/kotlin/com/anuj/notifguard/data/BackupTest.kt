@@ -41,6 +41,19 @@ class BackupTest {
         assertEquals(BackupFormat.ITERATIONS, ByteBuffer.wrap(file, 5, 4).int)
     }
 
+    @Test fun `a file from before, with less work in it, still opens`() {
+        assertEquals(600_000, BackupFormat.ITERATIONS)
+        val old = BackupFormat.seal(Backup(people, settings), password, iterations = 210_000)
+        assertEquals(people, BackupFormat.open(old, password).contacts)
+        assertEquals(BackupFormat.DAMAGED, said(iterations(209_999)))
+    }
+
+    @Test fun `passwords anybody would try are known`() {
+        listOf("aaaaaaaa", "        ", "20040117", "98765432101", "password", "PassWord", "12345678", "qwertyui")
+            .forEach { assertTrue(it, BackupFormat.obvious(it)) }
+        listOf("correct horse", "987654321012", "pass-word-9").forEach { assertFalse(it, BackupFormat.obvious(it)) }
+    }
+
     @Test fun `due dates switched off stay off, and an older file has them on`() {
         val off = BackupFormat.seal(Backup(people, settings.copy(dueDates = false)), password)
         assertFalse(BackupFormat.open(off, password).settings.dueDates)
