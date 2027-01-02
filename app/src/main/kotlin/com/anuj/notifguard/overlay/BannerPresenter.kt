@@ -77,4 +77,7 @@ interface BannerPresenter {
 
     /** How the private animation of the last [show] went, in words for the debug log; null if it opened none. Asked once per [show]. */
     fun takeAnimation(): Deferred<String>? = null
+
+    /** For the debug log: the phone's animation speed, when it is not the usual one. */
+    fun motion(): String = ""
 }

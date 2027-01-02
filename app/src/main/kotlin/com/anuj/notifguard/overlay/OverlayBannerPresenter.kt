@@ -25,7 +25,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -241,7 +243,7 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
 
     private fun openCapsule(id: Long, banner: Banner, stage: Stage): Boolean {
         val full = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
-        val act = Act(banner, full, reduced())
+        val act = Act(banner, full, reduced = false)
         return openPlate(secure = false) {
             entry?.takeIf { it.id == id }?.let { key(id) { CapsuleBanner(it, stage, onGone = { gone(id) }, act = act, onLeaving = { leaving(id) }, hurried = othersWait) } }
         }
@@ -259,8 +261,8 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         if (banner.reveal == PrivateReveal.SHOW_MESSAGE) {
             // The words are not kept waiting for an animation: the plate comes at once, and so does whoever brings its face.
             settled = true
-            val first = repeats.isFirst(banner.contact.id, SystemClock.elapsedRealtime()) || banner.sample
-            val act = if (style.onAPlate == null) null else Act(banner, first, reduced())
+            // The whole of it every time, as without the words.
+            val act = if (style.onAPlate == null) null else Act(banner, full = true, reduced = false)
             return openPlate(secure = true) {
                 entry?.takeIf { it.id == id && it.banner is Banner.Private }?.let {
                     key(id) { PrivateHandle(it, stage, true, onUnfold = {}, onGone = { gone(id) }, onLeaving = { leaving(id) }, act = act, hurried = othersWait) }
@@ -299,7 +301,10 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
         }.also { capsule = it }.add()
     }
 
-    private fun reduced() = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    override fun motion(): String {
+        val speed = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        return if (speed == 1f) "" else ". The phone's animation speed is $speed"
+    }
 
     private fun staged(plain: Stage, contact: Contact) =
         if (contact.privateStyle == PrivateStyle.STARDUST) plain.withSymbol(contact.symbol) else plain
@@ -446,7 +451,9 @@ class OverlayBannerPresenter(context: Context) : BannerPresenter {
             setViewTreeLifecycleOwner(this@Window)
             setViewTreeSavedStateRegistryOwner(this@Window)
             setViewTreeViewModelStoreOwner(this@Window)
-            setContent { GuardTheme(content) }
+            @OptIn(ExperimentalComposeUiApi::class)
+            setParentCompositionContext(createLifecycleAwareWindowRecomposer(OwnPace, registry))
+            setContent { GuardTheme { AlwaysMoving(content) } }
             if (silent) importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
                 override fun onViewAttachedToWindow(v: View) = Unit

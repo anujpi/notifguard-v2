@@ -314,7 +314,7 @@ cord, which goes into a socket on the plate's left.
 - Nothing may pass over the clock: everything keeps 4 dp clear of it while a banner arrives and rests. Whoever is drawn outside the
   plate has a white edge, so they hold on any app.
 - Every banner is one window; nothing of it hangs over the app outside that.
-- Reduced motion: the finished picture at once.
+- Banners and the private animations play even with the phone's animations off (`OwnPace`); the app's own screens don't.
 - Gestures, timings and windows keep the limits in `OverlayBannerPresenter`'s comment.
 
 ## 7. The private animations
@@ -343,7 +343,7 @@ two it plays the app underneath does without touches there.
 
 Different endings, all inside the small handle window. Every frame has to look finished when
 paused, over white and over black. Opened, the message sits on the same plate as the banners, with a
-count if there is more than one, and no name. Reduced motion: only the ending.
+count if there is more than one, and no name. With the phone's animations off it plays all the same.
 
 ## 8. Icon
 

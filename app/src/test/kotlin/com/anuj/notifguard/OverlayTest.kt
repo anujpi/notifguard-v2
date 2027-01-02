@@ -638,6 +638,30 @@ class OverlayWindowTest {
         assertTrue(goesWithin(9_000))
     }
 
+    private fun picture() = handle().let { view ->
+        android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888).also { view.draw(android.graphics.Canvas(it)) }
+    }
+
+    /** Power saving and "Reduce animations" set the phone's animation speed to 0, and every banner came as the plain one. */
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun everyAnimationPlaysWithThePhonesAnimationsOff() {
+        android.provider.Settings.Global.putFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        ShadowSettings.setCanDrawOverlays(true)
+        val people = BannerStyle.entries.map { Banner.Person(Contact(it.ordinal + 1L, "P", bannerStyle = it), "WhatsApp", "hi", {}) }
+        val private = listOf(PrivateStyle.MARBLE, PrivateStyle.CAT, PrivateStyle.SLOTH).map {
+            Banner.Private(Contact(it.ordinal + 50L, "P", tier = Tier.PRIVATE, privateStyle = it), "hi", 1, PrivateReveal.SHOW_MESSAGE, onOpen = {})
+        }
+        val still = (people + private).filter { banner ->
+            presenter.show(banner)
+            frames(400)
+            val early = picture()
+            frames(400)
+            picture().sameAs(early).also { presenter.dismissAll(); idle() }
+        }
+        assertEquals("came without moving", emptyList<String>(), still.map { "${it.contact.tier} ${it.contact.bannerStyle} ${it.contact.privateStyle}" })
+    }
+
     /** A phone that refuses the animation's window, but not the one that stays. */
     private class Refusing(base: Context) : android.content.ContextWrapper(base) {
         var refused = 0

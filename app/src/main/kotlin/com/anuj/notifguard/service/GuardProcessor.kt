@@ -252,7 +252,7 @@ class GuardProcessor(
             val shown = frame?.let { withTimeoutOrNull(FRAME_WAIT_MILLIS) { it.await() }?.let { ". On screen: $it ms" } ?: ". On screen: not within $FRAME_WAIT_MILLIS ms" }.orEmpty()
             val gone = if (hiding) hidden(raw, shade) else ""
             val played = animation?.let { ". " + (withTimeoutOrNull(ANIMATION_WAIT_MILLIS) { it.await() } ?: "Animation: it did not end") }.orEmpty()
-            log(shown + unseen + gone + played)
+            log(shown + unseen + gone + played + if (frame == null) "" else banners.motion())
         }
     }
 

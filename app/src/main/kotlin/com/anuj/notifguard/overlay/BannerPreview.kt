@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Density
 import com.anuj.notifguard.ui.theme.cord
+import kotlinx.coroutines.withContext
 
 private val Dark = Color(0xFF101214)
 private val DarkRow = Color(0xFF2A2E33)
@@ -62,9 +63,11 @@ fun BannerPreview(banner: Banner, modifier: Modifier = Modifier) {
         CompositionLocalProvider(LocalDensity provides Density(stage.dp, 1f)) {
             Box(Modifier.matchParentSize().drawBehind { behind(stage) })
             key(plays, banner.contact.bannerStyle, banner is Banner.Group) {
-                val act = rememberAct(banner)
-                LaunchedEffect(act) { act.enter() }
-                BannerPlate(BannerQueue.Entry(0, banner, 1), stage, act, Modifier)
+                AlwaysMoving {
+                    val act = rememberAct(banner)
+                    LaunchedEffect(act) { withContext(OwnPace) { act.enter() } }
+                    BannerPlate(BannerQueue.Entry(0, banner, 1), stage, act, Modifier)
+                }
             }
         }
     }

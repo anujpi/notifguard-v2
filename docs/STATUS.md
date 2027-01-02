@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.3.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.3.1 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,10 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.3.1: Marble, Cat and Sloth, and a private message shown with its words, came as a plain plate when the phone's animations were off
+(power saving or "Reduce animations" can do that). Banners now keep their own pace. A private one plays whole every time. The debug log
+says the phone's animation speed when it isn't the usual one.
 
 1.3.0, design round 13 (91.85), on top of 1.2.0. No new permission.
 - **Home** shows the other half too: a dark cord down the left into the front of the Quiet box, with how many are in it.
