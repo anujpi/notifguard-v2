@@ -373,7 +373,7 @@ private fun Form(
                                     when (it) {
                                         Who.PERSON -> draft.copy(tier = Tier.PICKED, kind = ContactKind.PERSON)
                                         Who.GROUP -> draft.copy(tier = Tier.PICKED, kind = ContactKind.GROUP)
-                                        Who.PRIVATE -> draft.copy(tier = Tier.PRIVATE, kind = ContactKind.PERSON)
+                                        Who.PRIVATE -> draft.copy(tier = Tier.PRIVATE, kind = ContactKind.PERSON).switched(true)
                                     },
                                 )
                             },
