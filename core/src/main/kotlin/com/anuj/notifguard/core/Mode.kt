@@ -95,7 +95,36 @@ fun GuardSettings.startUsual(now: Long, zone: ZoneId = ZoneId.systemDefault()): 
     return rules.until?.let { startUntil(lastMode, it, now, zone) } ?: startFor(lastMode, rules.minutes, now)
 }
 
-fun GuardSettings.endMode(now: Long): GuardSettings = copy(modeRun = null, modeEndedAt = now)
+fun GuardSettings.endMode(now: Long, zone: ZoneId = ZoneId.systemDefault()): GuardSettings {
+    val ran = modeAt(now, zone)?.let { ModeRun(it.mode, it.from, now) }
+    return copy(modeRun = null, modeEndedAt = now, endedRun = ran ?: endedRun)
+}
+
+/** How long after a mode has ended it can still be caught up on. */
+private const val CATCH_UP_FOR = 12 * 60 * 60_000L
+
+/**
+ * The one that ended last, if that was lately and none is on now: when it began and when it really ended. Worked out
+ * from the clock like [modeAt], so nothing has to be awake when a mode ends.
+ */
+fun GuardSettings.modeEnded(now: Long, zone: ZoneId = ZoneId.systemDefault()): ModeNow? {
+    if (modeAt(now, zone) != null) return null
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val byHand = listOfNotNull(modeRun, endedRun).map { ModeNow(it.mode, it.from, it.until) }
+    val weekly = ModeId.entries.flatMap { mode ->
+        rules(mode).slots.flatMap { slot ->
+            // One that ended lately can have begun two days back.
+            (0L..2L).mapNotNull { slot.on(today.minusDays(it), mode, zone) }
+        }
+    }.map { run ->
+        val cut = modeEndedAt?.takeIf { it >= run.from && it < run.until }
+        if (cut == null) run else run.copy(until = cut)
+    }
+    // One still to end, by a clock put back, hasn't ended.
+    val over = (byHand + weekly).filter { it.from < it.until && it.until <= now && now - it.until <= CATCH_UP_FOR }
+    val last = over.maxByOrNull { it.until } ?: return null
+    return last.copy(from = over.filter { it.until == last.until }.minOf { it.from })
+}
 
 /** Everybody as they are to be treated at [now]. Only to decide by: none of it is saved. */
 fun GuardSettings.inMode(contacts: List<Contact>, now: Long, zone: ZoneId = ZoneId.systemDefault()): Pair<List<Contact>, GuardSettings> {

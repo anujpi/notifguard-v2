@@ -241,6 +241,10 @@ data class GuardSettings(
     /** When he last ended one by hand. */
     val modeEndedAt: Long? = null,
     val lastMode: ModeId = ModeId.LECTURE,
+    /** The last one he ended by hand, as it ran: [modeRun] and [modeEndedAt] no longer say when it began. */
+    val endedRun: ModeRun? = null,
+    /** When the mode ended that he has caught up on, or waved away. */
+    val caughtUp: Long? = null,
 ) {
     fun guard(on: Boolean, backAt: Long? = null): GuardSettings = copy(guardOn = on, guardBackAt = backAt.takeIf { !on })
 
