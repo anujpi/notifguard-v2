@@ -6,7 +6,7 @@ has been checked; the list under "Check on the phone" is what's left.
 New to the code? Read NOTES.md. Why things are the way they are: PLAN.md.
 How it looks and why: DESIGN.md.
 
-Version 1.2.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
+Version 1.3.0 is the redesigned app, plus three fixes from the first phone test: matching by phone number
 through the phone's contacts, Instagram chats when several accounts are signed in, and banners that
 stayed on screen when touched on their way out. It also allows several private people, shows banners sooner, and
 lets a picked person's or group's banner arrive in one of three ways. Four design rounds were reviewed (65.5,
@@ -39,6 +39,16 @@ drawn.
 
 1.1.16, design round 6: no cord end lies on the plate under the Cat, allowed apps' sockets line up with the margin, and the lock screen
 row reads better.
+
+1.3.0, design round 13 (91.4), on top of 1.2.0. No new permission.
+- **Home** shows the other half too: a dark cord down the left into the front of the Quiet box, with how many are in it.
+- **Inbox** starts with what is new, then goes by day. A long run from one chat folds into "5 earlier".
+- **Reply on a banner**: pull a friend's or group's banner open and tap Reply. Never on a private one, never while locked.
+- **The vault and a private person's page** are a darker green than the rest.
+- **Settings** is two screens. Words, codes, reminders and "someone keeps trying" are together under What else gets through.
+- **Save and bring back** is a steel case, and can be reached from Welcome. A file can no longer put somebody private in the open.
+- What somebody sent before they were made private is now shown in the vault. Before, it was moved there and never seen again.
+- A notification takes 0.4 ms to turn into a banner again; 1.2.0 had made it 1.6.
 
 1.2.0, reliability, and what was still lost. No new permission.
 - **A stopped guard is noticed.** When Samsung or an update cuts the listener off, NotifGuard binds it again (on opening the app, on

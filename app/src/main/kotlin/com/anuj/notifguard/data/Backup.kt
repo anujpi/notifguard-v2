@@ -147,11 +147,13 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
                 here.firstOrNull { it.id == found?.id }
             }
             var copies = emptyList<Contact>()
+            var namesakes = emptyList<Contact>()
             if (filed.tier == Tier.PRIVATE) {
-                // A picked one the file itself holds as he is, with no link of theirs, is a namesake and not a copy.
-                copies = here.filter { mine ->
-                    mine.tier != Tier.PRIVATE && mine !== old &&
-                        (mine.sharesLink(filed) || mine.namesake(filed) && backup.contacts.none { it.tier != Tier.PRIVATE && it.same(mine) })
+                val others = here.filter { it.tier != Tier.PRIVATE && it !== old }
+                copies = others.filter { it.sharesLink(filed) }
+                // A name alone may be somebody else's. Kept apart, but hidden, unless the file itself has them picked.
+                namesakes = others.filter { mine ->
+                    mine !in copies && mine.namesake(filed) && backup.contacts.none { it.tier != Tier.PRIVATE && it.same(mine) }
                 }
                 old = old ?: private() ?: copies.firstOrNull()
                 copies = copies.filter { it.id != old?.id }
@@ -169,11 +171,9 @@ suspend fun GuardRepository.bringBack(backup: Backup, now: Long = System.current
             }
             val id = saveContact(next)
             check(id != 0L) { "Nothing can be saved now" }
-            copies.forEach {
-                // Private first, which takes what was kept from them out of the open.
-                check(saveContact(it.copy(tier = Tier.PRIVATE)) != 0L) { "Nothing can be saved now" }
-                deleteContact(it.id)
-            }
+            copies.forEach { fold(it.id, id) }
+            namesakes.forEach { check(saveContact(it.copy(tier = Tier.PRIVATE)) != 0L) { "Nothing can be saved now" } }
+            here.replaceAll { if (it in namesakes) it.copy(tier = Tier.PRIVATE) else it }
             val gone = copies.map { it.id } + listOfNotNull(old?.id)
             here.removeAll { it.id in gone }
             here.add(next.copy(id = id))

@@ -53,6 +53,13 @@ class InboxNewTest {
 
     private val unread = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Unread")
 
+    @Test fun `what is new but not from today says its day`() {
+        open(graph(msg(1, 1, "since then", 26 * 60), msg(2, 2, "just now", 0)))
+        val time = now - 26 * 60 * 60_000L
+        compose.onNodeWithText("${com.anuj.notifguard.ui.dayLabel(com.anuj.notifguard.ui.dayOf(time))}, ${com.anuj.notifguard.ui.clock(time)}", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText(com.anuj.notifguard.ui.clock(now), useUnmergedTree = true).assertIsDisplayed()
+    }
+
     @Test fun `what is new comes before today, once, and is under its day after`() {
         open(graph(msg(1, 1, "are you there", 20), msg(2, 2, "old one", 60, read = true)))
         heading("New").assertIsDisplayed()

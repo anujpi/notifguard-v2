@@ -54,6 +54,31 @@ class RepositoryTest {
     }
 
     @Test
+    fun `a copy brought back under somebody private leaves its messages in their vault`() = runBlocking {
+        val repository = open()
+        val private = repository.saveContact(PRIYA)
+        val copy = repository.saveContact(RAHUL)
+        repository.addMessages(listOf(message(1, Box.INBOX).copy(contactId = copy), message(2, Box.QUIET).copy(contactId = copy), message(3, Box.VAULT).copy(contactId = private)))
+        // The file knows them as one: the private one, with the copy's link.
+        repository.bringBack(Backup(listOf(PRIYA.copy(handles = PRIYA.handles + RAHUL.handles)), repository.settings.value))
+        assertEquals(listOf(private to Tier.PRIVATE), repository.contacts.value.map { it.id to it.tier })
+        val kept = repository.messages(Box.VAULT).first()
+        assertEquals(listOf("m3", "m2", "m1"), kept.map { it.text })
+        assertTrue(kept.all { it.contactId == private })
+        assertTrue(repository.messages(Box.INBOX).first().isEmpty() && repository.messages(Box.QUIET).first().isEmpty())
+    }
+
+    @Test
+    fun `what somebody sent before they were private is in their vault after`() = runBlocking {
+        val repository = open()
+        val handle = PRIYA.handles.first { it.type == com.anuj.notifguard.core.HandleType.NAME }
+        repository.addMessages(listOf(message(1, Box.QUIET).copy(contactId = null, packageName = handle.packageName!!, senderName = handle.value)))
+        val id = repository.saveContact(PRIYA)
+        assertEquals(listOf(id to "m1"), repository.messages(Box.VAULT).first().map { it.contactId to it.text })
+        assertTrue(repository.messages(Box.QUIET).first().isEmpty())
+    }
+
+    @Test
     fun `a lost key skips rows instead of crashing`() = runBlocking {
         open().apply {
             saveContact(PRIYA)

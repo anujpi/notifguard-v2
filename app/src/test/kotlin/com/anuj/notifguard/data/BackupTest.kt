@@ -158,7 +158,6 @@ class BackupTest {
     @Test fun `a private person in the file takes in the picked one here`() {
         bothWays(open.copy(id = 7), hidden.copy(id = 0))
         bothWays(open.copy(id = 7, name = "Pri"), hidden.copy(id = 0))
-        bothWays(open.copy(id = 7, handles = listOf(other)), hidden.copy(id = 0))
     }
 
     @Test fun `a private person here takes in every picked copy from either side`() = runBlocking {
@@ -186,6 +185,15 @@ class BackupTest {
         repository.saveContact(namesake)
         repository.bringBack(Backup(listOf(Demo.private.copy(id = 0), namesake.copy(id = 0)), settings))
         assertEquals(mapOf(4L to Tier.PRIVATE, 7L to Tier.PICKED), repository.contacts.value.associate { it.id to it.tier })
+        assertEquals(listOf(other), repository.contacts.value.single { it.id == 7L }.handles)
+    }
+
+    @Test fun `a picked namesake the file doesn't know is kept apart, and hidden`() = runBlocking {
+        val repository = FakeRepository()
+        repository.saveContact(open.copy(id = 7, handles = listOf(other)))
+        repository.bringBack(Backup(listOf(Demo.private.copy(id = 0)), settings))
+        assertEquals(2, repository.contacts.value.size)
+        assertTrue(repository.contacts.value.all { it.tier == Tier.PRIVATE })
         assertEquals(listOf(other), repository.contacts.value.single { it.id == 7L }.handles)
     }
 

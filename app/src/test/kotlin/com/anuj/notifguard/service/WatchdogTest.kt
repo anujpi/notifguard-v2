@@ -178,6 +178,21 @@ class WatchdogTest {
     }
 
     @Test
+    fun `access taken away and given again is a fresh start`() = runTest {
+        val working = MutableStateFlow(false)
+        val watchdog = Watchdog(phone, { currentTime }, kotlinx.coroutines.CoroutineScope(StandardTestDispatcher(testScheduler)), working)
+        watchdog.check()
+        advanceUntilIdle()
+        phone.access = false
+        watchdog.check()
+        advanceUntilIdle()
+        phone.access = true
+        watchdog.check()
+        assertTrue(working.value)
+        advanceUntilIdle()
+    }
+
+    @Test
     fun `a check that ends with the listener back leaves nothing working`() = runTest {
         phone.answersRebind = true
         val working = MutableStateFlow(false)

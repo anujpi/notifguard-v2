@@ -166,6 +166,14 @@ private class BackupDrafts : ViewModel() {
     var busy by mutableStateOf(false)
     var waiting: Waiting? = null
 
+    /** What the last one left on the page goes; a file already chosen stays. */
+    fun startBringing() {
+        if (!brought) return
+        brought = false
+        broughtOnce = false
+        openSaid = null
+    }
+
     override fun onCleared() {
         first = ""
         again = ""
@@ -356,10 +364,13 @@ fun BackupScreen(
                 when (step) {
                     BackupStep.CHOOSE -> {
                         val nobody = contacts.isEmpty()
-                        PlateButton(if (nobody) "Nobody to save yet" else "Save them", wide, enabled = !nobody) { step = BackupStep.SAVE }
-                        PlateButton("Bring them back", wide.padding(top = 12.dp), if (nobody) ButtonTone.SOLID else ButtonTone.FLAT) { step = BackupStep.BRING }
+                        PlateButton(if (nobody) "Nobody to save yet" else "Save them", wide, enabled = !nobody) { drafts.savedOnce = false; drafts.saveSaid = null; step = BackupStep.SAVE }
+                        PlateButton("Bring them back", wide.padding(top = 12.dp), if (nobody) ButtonTone.SOLID else ButtonTone.FLAT) { drafts.startBringing(); step = BackupStep.BRING }
                     }
-                    BackupStep.SAVE -> {
+                    BackupStep.SAVE -> if (drafts.saveSaid == SAVED) {
+                        Said(SAVED)
+                        Done(wide, back)
+                    } else {
                         Field(drafts.first, { drafts.first = it }, "Password", secret, secret = true)
                         Field(drafts.again, { drafts.again = it }, "Password again", secret, secret = true)
                         Note("8 characters or more. Without it the file can't be opened.", Modifier.padding(start = Side, end = Side, top = 4.dp))
@@ -374,12 +385,13 @@ fun BackupScreen(
                         }
                         PlateButton(missing ?: "Save to a file", wide.padding(top = 12.dp), enabled = missing == null, onClick = ::save)
                         Said(drafts.saveSaid)
-                        if (drafts.saveSaid == SAVED) Done(wide, back)
                     }
-                    BackupStep.BRING -> {
+                    BackupStep.BRING -> if (drafts.brought) {
+                        Said(drafts.openSaid)
+                        Done(wide, back)
+                    } else {
                         PlateButton("Choose a file", wide, ButtonTone.FLAT, enabled = !drafts.busy) {
                             drafts.openSaid = null
-                            drafts.brought = false
                             runCatching { picker.open() }.onFailure { drafts.openSaid = NO_PICKER }
                         }
                         if (drafts.chosen != null) {
@@ -388,7 +400,6 @@ fun BackupScreen(
                             PlateButton(wanted ?: "Open the file", wide.padding(top = 12.dp), ButtonTone.FLAT, enabled = wanted == null, onClick = ::openFile)
                         }
                         Said(drafts.openSaid)
-                        if (drafts.brought) Done(wide, back)
                     }
                 }
             }

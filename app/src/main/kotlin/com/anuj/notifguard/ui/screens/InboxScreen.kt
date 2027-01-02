@@ -93,6 +93,7 @@ import com.anuj.notifguard.ui.mark
 import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 @Composable
@@ -124,7 +125,7 @@ fun InboxScreen(graph: AppGraph, go: (String) -> Unit) {
     }
     // Blocks he has unfolded, kept while he is on the page.
     var unfolded by remember { mutableStateOf(emptySet<Long>()) }
-    val newRows = remember(new, unfolded) { new.flatMap { said(it, it.id in unfolded) } }
+    val newRows = remember(new, unfolded) { new.flatMap { said(it, it.id in unfolded, dated = true) } }
     val dayRows = remember(days, unfolded) { days.mapValues { (_, blocks) -> blocks.flatMap { said(it, it.id in unfolded) } } }
     // Reading doesn't change a time, so the order only moves when a message arrives.
     val newest = people.sortedByDescending { c -> all.firstOrNull { it.contactId == c.id }?.time ?: 0L }
@@ -310,16 +311,29 @@ private const val KEPT_SHOWN = 5
 private const val NEW_TIME = 10 * 60_000L
 
 /** One message as its lazy item needs it. [earlier] is how many of its block are folded away above it. */
-internal class Said(val message: StoredMessage, val block: Block, val first: Boolean, val last: Boolean, val time: Boolean, val earlier: Int)
+internal class Said(
+    val message: StoredMessage,
+    val block: Block,
+    val first: Boolean,
+    val last: Boolean,
+    val time: Boolean,
+    val earlier: Int,
+    /** Its time says the day too. */
+    val day: Boolean = false,
+)
 
-internal fun said(block: Block, open: Boolean): List<Said> {
+/** [dated]: under no day of their own, so whatever isn't from [today] says so. */
+internal fun said(block: Block, open: Boolean, dated: Boolean = false, today: LocalDate = LocalDate.now()): List<Said> {
     val earlier = if (open || block.messages.size <= MOST_SHOWN) 0 else block.messages.size - KEPT_SHOWN
     val shown = block.messages.drop(earlier)
     var told = 0L
+    var toldDay = today
     return shown.mapIndexed { i, m ->
-        val time = i == 0 || m.time - told >= NEW_TIME
+        val day = dated && dayOf(m.time) != toldDay
+        if (day) toldDay = dayOf(m.time)
+        val time = i == 0 || day || m.time - told >= NEW_TIME
         if (time) told = m.time
-        Said(m, block, i == 0, i == shown.lastIndex, time, if (i == 0) earlier else 0)
+        Said(m, block, i == 0, i == shown.lastIndex, time, if (i == 0) earlier else 0, day)
     }
 }
 
@@ -368,7 +382,7 @@ private fun InboxRow(
                     .padding(end = Side, top = top, bottom = if (!said.last) 12.dp else if (onAnswer == null) 20.dp else 0.dp),
             ) {
                 val large = density.fontScale > 1.15f
-                val time = clock(m.time)
+                val time = if (said.day) "${dayLabel(dayOf(m.time))}, ${clock(m.time)}" else clock(m.time)
                 val under = large || (said.first && !fitsBeside(name, time, type.titleLarge, constraints.maxWidth))
                 val words: @Composable (Modifier) -> Unit = {
                     Text(

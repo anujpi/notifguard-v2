@@ -50,6 +50,10 @@ class FakeRepository : GuardRepository {
         return id
     }
     override suspend fun deleteContact(id: Long) = contacts.update { list -> list.filter { it.id != id } }
+    override suspend fun fold(from: Long, into: Long) {
+        stored.update { all -> all.map { if (it.contactId == from) it.copy(contactId = into, box = Box.VAULT) else it } }
+        deleteContact(from)
+    }
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) = settings.update(change)
     override fun messages(box: Box): Flow<List<StoredMessage>> =
         stored.map { all -> all.filter { it.box == box }.sortedByDescending { it.time } }

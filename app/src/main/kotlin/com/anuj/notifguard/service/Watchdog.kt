@@ -73,6 +73,7 @@ class Watchdog(
 
     /** Starts [heal], or hands back the one already running. */
     fun check(): Job = checking?.takeIf { it.isActive } ?: run {
+        if (!phone.granted()) gaveUp = false
         if (!gaveUp) working.value = true
         scope.launch { runCatching { heal() } }.also { job ->
             checking = job
@@ -118,7 +119,8 @@ class Watchdog(
         val wanted = stopped() != null && phone.wanted()
         // Looked at again: it may have connected while the settings were loading.
         phone.warn(stopped().takeIf { wanted })
-        if (stopped() == Stopped.DEAD) gaveUp = true
+        // Taken away and allowed again, it starts afresh.
+        gaveUp = stopped() == Stopped.DEAD
     }
 
     private fun stopped() = when {
