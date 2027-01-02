@@ -1,7 +1,36 @@
 # Changelog
 
-What changed for whoever uses the app. Every release is on the [releases page](https://github.com/anujpi/notifguard-v2/releases); versions before 1.5.1 were not published.
+What changed for whoever uses the app. Every release is on the [releases page](https://github.com/anujpi/raku-android/releases); versions before 1.5.1 were not published.
 Older and smaller steps are in [docs/STATUS.md](docs/STATUS.md).
+
+## 1.5.2 (2027-01-02)
+
+A security review of the whole app, and everything it found that could be fixed.
+
+### Security
+
+- **Raku no longer reads your bank.** Bank and UPI apps aren't read at all, and from Android 12 on Raku asks Android not to send them. Texts from a business, such as `VM-HDFCBK`, are known by their sender and nothing else is looked at.
+- **Codes and bank messages are never kept**, wherever they come from, unless someone you picked wrote them. What older versions kept in the Quiet box is **deleted** when this one first starts, and so is the debug log.
+- Another app can no longer freeze Raku with one huge notification, fill its boxes, or pose as someone you picked.
+- A backup file from somebody else can't make Raku connect anywhere, or switch on the debug log.
+- Messages of a private person can't be left behind, out of sight, when you change or delete them.
+- The tiles ask you to unlock the phone first.
+- Backup files are harder to guess, and too simple passwords are refused. Old files still open.
+- The debug log goes after 7 days, and when you switch it off. Your words and quick answers are encrypted too.
+- Two tests make sure that the update check is all that can reach the internet. [SECURITY.md](SECURITY.md) says what is read, what is kept and what Raku can't protect you from.
+
+### Features
+
+- **Erase messages** for one private person, in the vault.
+- "Bank apps" in Getting through says whether one can still reach Raku, and opens Android's page to block it.
+
+### Fixes
+
+- Someone made private by number alone no longer shows by name in older group messages.
+- The app follows the project's new address on GitHub.
+- The README says what to do when Play Protect blocks the install.
+
+**What changes for you:** "Money out" and "One-time codes" can't see what a bank's text says any more, so with either on, every text from a business pings, except adverts. A bank app that Android blocks shows its notifications without a sound. Due dates and search no longer include bank messages.
 
 ## 1.5.1 (2027-01-02)
 

@@ -6,12 +6,12 @@
 
 **Only the people you pick can make your phone ring. Everyone else waits, and nothing is lost.**
 
-[![Tests](https://github.com/anujpi/notifguard-v2/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/anujpi/notifguard-v2/actions/workflows/tests.yml)
-[![Release](https://img.shields.io/github/v/release/anujpi/notifguard-v2?label=release&color=0F5240)](https://github.com/anujpi/notifguard-v2/releases/latest)
+[![Tests](https://github.com/anujpi/raku-android/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/anujpi/raku-android/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/anujpi/raku-android?label=release&color=0F5240)](https://github.com/anujpi/raku-android/releases/latest)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-0F5240)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Compose-7F52FF)
 
-[Download](https://github.com/anujpi/notifguard-v2/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/anujpi/notifguard-v2/issues/new/choose)
+[Download](https://github.com/anujpi/raku-android/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/anujpi/raku-android/issues/new/choose)
 
 <img src="docs/images/banner.png" width="460" alt="A banner from Rahul on WhatsApp, with a cord plugged into the camera hole">
 
@@ -21,7 +21,7 @@ Do Not Disturb works by app. People don't: the group with 200 unread messages an
 Raku works by person. Plug in the few who matter, across all their apps, and the rest goes quiet. It used to be called NotifGuard.
 
 > **Early days.** It is built around a Samsung phone and tested most on WhatsApp and Instagram. Other phones and apps should work; if yours doesn't,
-> [say so](https://github.com/anujpi/notifguard-v2/issues/new/choose).
+> [say so](https://github.com/anujpi/raku-android/issues/new/choose).
 
 <table>
 <tr>
@@ -72,12 +72,16 @@ Raku works by person. Plug in the few who matter, across all their apps, and the
 
 There is no server, no account, no ads and no analytics.
 
+- **Bank messages and codes are never kept.** Notifications of the bank and UPI apps it knows aren't read at all, and from Android 12 on Raku asks Android not to send them. For a text from
+  a business, such as `VM-HDFCBK`, it looks at the sender and nothing else. A code that comes another way is recognised and never saved, unless someone you picked wrote it.
 - Names and messages are stored **encrypted**, with a key held by Android's keystore.
 - The internet is used for **one thing**: asking GitHub whether there is a new version, and downloading it if you say so. GitHub sees your internet address, as any site
   does, and nothing about your people, messages or phone is sent. It looks once a day when you open the app, and you can switch that off. All of it is in
   [`Updates.kt`](app/src/main/kotlin/com/anuj/notifguard/service/Updates.kt).
 - An update is offered for install only if it is signed with the same key as the app you have.
-- The debug log is off until you switch it on, and never leaves the phone unless you share it.
+- The debug log is off until you switch it on, goes after 7 days, and never leaves the phone unless you share it.
+
+[SECURITY.md](SECURITY.md) says exactly what is read and kept, what this can't protect you from, and how to report a problem.
 
 ## Permissions
 
@@ -95,10 +99,17 @@ There is no server, no account, no ads and no analytics.
 
 ## Install
 
-1. On the phone, download `raku-v….apk` from the [latest release](https://github.com/anujpi/notifguard-v2/releases/latest) and open it. Android asks you to allow installs from your browser.
+1. On the phone, download `raku-v….apk` from the [latest release](https://github.com/anujpi/raku-android/releases/latest) and open it. Android asks you to allow installs from your browser.
    On a Samsung that refuses, turn off **Auto Blocker** under Security and privacy.
 2. Follow the setup. If Android won't give notification access, open App info, ⋮, **Allow restricted settings**, and try again. The entry appears after the first refusal.
 3. Turn off **Pop-up** in WhatsApp's and Instagram's notification settings, or you see two banners.
+
+**Blocked by Play Protect?** In India and some other countries it stops apps with notification access that were downloaded in a browser, whatever they do with it. Two ways around it:
+
+- **From a computer**, which leaves Play Protect on: switch on USB debugging under Developer options, connect the phone and run `adb install raku-v….apk` with Android's
+  [platform tools](https://developer.android.com/tools/releases/platform-tools). Switch USB debugging off afterwards.
+- **On the phone**: Play Store, your picture, Play Protect, ⚙, turn off **Scan apps with Play Protect**, install Raku, and **turn it back on right away**. It protects you from everything else.
+  Check the file's SHA-256 first.
 
 Needs Android 10 or later. After that, Raku says when there is a new version.
 
@@ -106,7 +117,7 @@ Want to be sure of the file? Each release lists its SHA-256 and that of the sign
 
 ## Something wrong?
 
-[Open an issue](https://github.com/anujpi/notifguard-v2/issues/new/choose). In the app, **Settings, Updates and feedback** has the line about your phone to paste in.
+[Open an issue](https://github.com/anujpi/raku-android/issues/new/choose). In the app, **Settings, Updates and feedback** has the line about your phone to paste in.
 
 If a notification was handled wrongly, a test file helps the most: turn on **Settings, Debug log, Record notifications**, let it happen again, open that entry and
 tap **Share for testing**. It swaps names, numbers and words for made-up ones. Look through it first, because issues are public. Never attach "Share all" or "Copy JSON":
@@ -133,8 +144,7 @@ Your build is signed with your own debug key, so it doesn't install over a relea
 
 ## What's next
 
-- A security review. What it finds becomes [issues](https://github.com/anujpi/notifguard-v2/issues), and each fix is in the patch notes.
 - More phones and chat apps, going by the test files people send.
 - Missed calls read in more languages.
 
-Ideas are welcome: [tell me yours](https://github.com/anujpi/notifguard-v2/issues/new/choose).
+Ideas are welcome: [tell me yours](https://github.com/anujpi/raku-android/issues/new/choose).

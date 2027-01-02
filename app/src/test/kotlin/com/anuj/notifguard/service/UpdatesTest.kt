@@ -42,8 +42,8 @@ class UpdatesTest {
         CoroutineScope(Dispatchers.Unconfined), { now }, { verdict },
     )
 
-    private val latest = "https://api.github.com/repos/anujpi/notifguard-v2/releases/latest"
-    private val download = "https://github.com/anujpi/notifguard-v2/releases/download/v9.1.0/Raku.apk"
+    private val latest = "https://api.github.com/repos/anujpi/raku-android/releases/latest"
+    private val download = "https://github.com/anujpi/raku-android/releases/download/v9.1.0/Raku.apk"
     private fun answer(code: Int, body: ByteArray = ByteArray(0), moved: String? = null) = { Answer(code, moved, body.inputStream()) }
 
     private fun release(tag: String = "v9.1.0", digest: String? = "sha256:$sum", name: String = "Raku.apk") = """
