@@ -35,7 +35,7 @@ class FeedbackScreenTest {
         compose.onNodeWithText("Send feedback").assertDoesNotExist()
         compose.shot("feedback")
         compose.tap("Report on GitHub", scroll = true)
-        assertEquals("https://github.com/anujpi/notifguard-v2/issues/new/choose", opened())
+        assertEquals("https://github.com/anujpi/raku-android/issues/new/choose", opened())
         val about = aboutPhone(compose.activity)
         assertTrue(about, about.startsWith("Raku 1."))
         compose.onNodeWithText(about).assertExists()

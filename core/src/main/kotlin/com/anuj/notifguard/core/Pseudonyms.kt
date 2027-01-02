@@ -1,6 +1,5 @@
 package com.anuj.notifguard.core
 
-import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -21,7 +20,7 @@ class Pseudonyms(private val hash: (String) -> String) {
     }
 
     private fun word(value: String): String {
-        val normal = Normalizer.normalize(value, Normalizer.Form.NFKC)
+        val normal = TextCleaner.even(value)
         val points = normal.codePoints().toArray()
         val lower = normal.uppercase(Locale.ROOT).lowercase(Locale.ROOT)
         val token = cache.getOrPut("w:$lower") {
@@ -213,7 +212,7 @@ class Pseudonyms(private val hash: (String) -> String) {
         val wording = listOf(
             "\\(\\s*\\d+\\s*(?:new\\s+)?(?:messages?|msgs?)\\s*\\)",
             "^\\s*\\d+ (?:new )?messages?(?: from \\d+ chats)?\\s*$",
-            "(?:\\d+\\s+)?missed\\s+(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?calls?(?:\\s*\\(\\d+\\))?(?:\\s+from\\b)?",
+            "(?:(?<!\\d)\\d+\\s+)?missed\\s+(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?calls?(?:\\s*\\(\\d+\\))?(?:\\s+from\\b)?",
             "^\\W*(?:(?:incoming|ongoing)\\s+)?(?:(?:group\\s+)?(?:voice|video|audio)\\s+)?call(?:ing)?\\W*$",
             "^(?:incoming|ringing)\\W*$",
             "checking for (?:new )?messages|whatsapp web is|you may have new messages",

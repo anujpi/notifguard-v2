@@ -37,12 +37,6 @@ class CantWait(private val deduper: MessageDeduper = MessageDeduper()) {
             "com.bigbasket.mobileapp", "com.ubercab", "com.ubercab.eats", "com.olacabs.customer", "com.rapido.passenger",
         )
 
-        val moneyApps = setOf(
-            "com.sbi.lotusintouch", "com.sbi.SBIFreedomPlus", "com.snapwork.hdfc", "com.csam.icici.bank.imobile",
-            "com.axis.mobile", "com.msf.kbank.mobile", "com.bankofbaroda.mconnect", "net.one97.paytm", "com.phonepe.app",
-            "com.google.android.apps.nbu.paisa.user", "in.org.npci.upiapp", "com.dreamplug.androidapp",
-        )
-
         private fun words(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
         private val advert = words(
@@ -78,7 +72,6 @@ class CantWait(private val deduper: MessageDeduper = MessageDeduper()) {
             }
         }
 
-        private val amount = words("(?:₹|\\brs\\.?|\\binr)\\s?\\d|\\bdebited (?:by|for|with) \\d")
         private val left = words("\\bdebited\\b|\\bdebit of\\b|\\bspent\\b|\\bwithdrawn\\b|\\bdeducted\\b|\\bpaid\\b|\\bsent\\b|\\bpurchase of\\b")
         /** Money coming in, not gone yet, not gone after all, or somebody selling something. */
         private val stayed = words(
@@ -96,10 +89,10 @@ class CantWait(private val deduper: MessageDeduper = MessageDeduper()) {
                     if (TextCleaner.phone(parsed.conversationName ?: raw.title) != null) return null
                     parsed.latestText.ifEmpty { raw.bigText ?: raw.text.orEmpty() }
                 }
-                in moneyApps -> listOfNotNull(raw.title, raw.bigText ?: raw.text).joinToString("\n")
+                in NeverRead.moneyApps -> listOfNotNull(raw.title, raw.bigText ?: raw.text).joinToString("\n")
                 else -> return null
             }
-            if (!amount.containsMatchIn(said) || !left.containsMatchIn(said) || stayed.containsMatchIn(said)) return null
+            if (!NeverKeep.amount.containsMatchIn(said) || !left.containsMatchIn(said) || stayed.containsMatchIn(said)) return null
             return said.takeUnless { OneTimeCode.isIn(it) }
         }
     }

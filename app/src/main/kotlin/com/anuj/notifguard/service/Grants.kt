@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.anuj.notifguard.AccessStatus
 import com.anuj.notifguard.MainActivity
@@ -52,7 +51,7 @@ class GrantNotes(private val context: Context) {
         if (!manager.areNotificationsEnabled()) return false
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "When something is switched off", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
-            context, grant.ordinal, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            context, grant.ordinal, MainActivity.opening(context, "grant/${grant.name}"), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val note = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tile)

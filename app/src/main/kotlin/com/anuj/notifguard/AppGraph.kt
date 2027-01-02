@@ -70,6 +70,10 @@ interface SystemAccess {
     fun launchableApps(): List<InstalledApp>
     /** That app's own icon, [side] pixels square, or null if it is gone. Slow; not for the main thread. */
     fun appIcon(packageName: String, side: Int): Bitmap?
+    /** How bank apps stand with Raku, in the words of their row. */
+    fun bankApps(): String = "Never read"
+    /** He is on his way to Android's page to block them. */
+    fun blockingBanks() {}
 }
 
 interface ChatOpener {

@@ -25,6 +25,21 @@ class DefaultIdentityMatcher : IdentityMatcher {
         private fun hasPhone(value: String) =
             TextCleaner.phone(value)?.let { it in phones || it in contactPhones } == true
 
+        /** The name was given by whoever wrote, not by the phone's contacts. */
+        val selfNamed = allNames.isNotEmpty() && allNames.all { it.trimStart().startsWith("~") }
+
+        /** Whether [linked] has an id of a kind that is here too, and it is a different one. */
+        fun another(linked: List<Handle>): Boolean {
+            // WhatsApp moves chats from ids with a number to ids without one: two of a different make say nothing.
+            fun make(id: String) = id.substringAfter('@', "") to id.all(Char::isDigit)
+            fun differs(type: HandleType, here: Set<String>): Boolean {
+                val makes = here.map(::make)
+                val own = linked.filter { it.type == type }.map { it.value }
+                return own.none { it in here } && own.any { make(it) in makes }
+            }
+            return differs(HandleType.SHORTCUT_ID, setOfNotNull(shortcutId)) || differs(HandleType.PERSON_KEY, keys)
+        }
+
         fun has(handle: Handle): Boolean {
             val value = handle.value
             return when (handle.type) {
@@ -39,37 +54,38 @@ class DefaultIdentityMatcher : IdentityMatcher {
     }
 
     override fun match(parsed: ParsedNotification, contacts: List<Contact>): Match? {
-        val found = among(parsed, contacts.filter { it.enabled })
+        val known = AppNames.namesPeople(parsed.raw.packageName, contacts, parsed.raw.doubted)
+        val found = among(parsed, contacts.filter { it.enabled }, known)
         if (found?.contact?.tier != Tier.PRIVATE || contacts.none { it.resting }) return found
         // A mode changes nothing for a private person: what went to somebody resting doesn't become theirs.
-        val before = among(parsed, contacts.mapNotNull { if (it.resting) it.copy(enabled = true) else it.takeIf { c -> c.enabled } })
+        val before = among(parsed, contacts.mapNotNull { if (it.resting) it.copy(enabled = true) else it.takeIf { c -> c.enabled } }, known)
         return found.takeIf { before?.contact?.tier == Tier.PRIVATE }
     }
 
-    private fun among(parsed: ParsedNotification, enabled: List<Contact>): Match? {
+    private fun among(parsed: ParsedNotification, enabled: List<Contact>, known: Boolean): Match? {
         if (parsed.kind == ConversationKind.BUNDLE_SUMMARY) return null
         val people = enabled.filter { it.kind == ContactKind.PERSON }
         if (parsed.kind != ConversationKind.GROUP) {
-            return best(people, parsed.raw.packageName, party(parsed), inGroup = false)
+            return best(people, parsed.raw, party(parsed), inGroup = false, known)
         }
         val certain = parsed.raw.isGroupConversation || parsed.raw.shortcutId.orEmpty().let { it.endsWith("@g.us") || it.startsWith("ndid_-") }
         if (!certain) {
             // Only guessed to be a group. A chat titled with the private person's name may well be theirs.
             val private = people.filter { it.tier == Tier.PRIVATE }
-            best(private, parsed.raw.packageName, group(parsed), inGroup = false)?.let { return it }
+            best(private, parsed.raw, group(parsed), inGroup = false, known)?.let { return it }
         }
         // The app posts a group's unread messages again with each new one, so hers are still there when somebody else wrote last.
         val hidden = people.filter { it.tier == Tier.PRIVATE && it.includeGroups }
         if (hidden.isNotEmpty()) parsed.raw.messages.mapNotNull { it.sender }.distinct().forEach { sender ->
-            best(hidden, parsed.raw.packageName, Identity(null, listOf(sender), emptyList()), inGroup = true)?.let { return it }
+            best(hidden, parsed.raw, Identity(null, listOf(sender), emptyList()), inGroup = true, known)?.let { return it }
         }
-        val inside = best(people, parsed.raw.packageName, speaker(parsed), inGroup = true)
+        val inside = best(people, parsed.raw, speaker(parsed), inGroup = true, known)
         if (inside != null && inside.contact.tier == Tier.PRIVATE && inside.contact.includeGroups) return inside
-        return best(enabled.filter { it.kind == ContactKind.GROUP }, parsed.raw.packageName, group(parsed), inGroup = false)
+        return best(enabled.filter { it.kind == ContactKind.GROUP }, parsed.raw, group(parsed), inGroup = false, known)
             ?: inside?.takeIf { it.contact.tier == Tier.PICKED }
     }
 
-    private fun best(contacts: List<Contact>, packageName: String, identity: Identity, inGroup: Boolean): Match? {
+    private fun best(contacts: List<Contact>, raw: RawNotification, identity: Identity, inGroup: Boolean, known: Boolean): Match? {
         var found: Match? = null
         for (contact in contacts) {
             // A private contact's own name always counts: over-hiding beats leaking.
@@ -78,15 +94,21 @@ class DefaultIdentityMatcher : IdentityMatcher {
             } else {
                 contact.handles
             }
-            val via = handles
-                .filter { AppNames.handleApplies(it, packageName, contact.tier) }
+            val matched = handles
+                .filter { AppNames.handleApplies(it, raw.packageName, contact.tier, raw.doubted) }
                 .filter(identity::has)
-                .minOfOrNull { it.type } ?: continue
+            val stranger = matched.isNotEmpty() && matched.all { it.type in NAMES } && identity.another(contact.handles.filter { it.packageName == raw.packageName })
+            // WhatsApp puts "~" before a name people gave themselves. With another id too, it isn't theirs.
+            if (stranger && inGroup && identity.selfNamed) continue
+            val sure = matched.filter { known || it.packageName != null || it.type !in SHOWN }
+            // A name anybody can write is not enough to speak up for somebody, but it is enough to hide them.
+            val nameOnly = sure.isEmpty()
+            val via = (if (nameOnly && contact.tier == Tier.PRIVATE) matched else sure).minOfOrNull { it.type } ?: continue
             val current = found
             if (current == null || via < current.via ||
                 (via == current.via && contact.tier == Tier.PRIVATE && current.contact.tier != Tier.PRIVATE)
             ) {
-                found = Match(contact, via, inGroup)
+                found = Match(contact, via, inGroup, nameOnly, stranger)
             }
         }
         return found
@@ -154,9 +176,12 @@ class DefaultIdentityMatcher : IdentityMatcher {
     }
 
     private companion object {
+        /** What anybody can call themselves. */
+        val NAMES = setOf(HandleType.NAME, HandleType.USERNAME)
+        val SHOWN = setOf(HandleType.NAME, HandleType.USERNAME, HandleType.PHONE)
         val username = Regex("[a-z0-9._]{2,30}")
-        val severalCalls = Regex("\\d+\\s+(missed|मिस|छूटी)|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
-        val callerList = Regex(",\\s*|\\s+(?:and|&|और)\\s+")
-        val callCount = Regex("\\s*\\(\\d+\\)\\s*$")
+        val severalCalls = Regex("(?<!\\d)\\d+\\s+(missed|मिस|छूटी)|missed\\s+(\\w+\\s+)?calls", RegexOption.IGNORE_CASE)
+        val callerList = Regex(",\\s*|(?<!\\s)\\s+(?:and|&|और)\\s+")
+        val callCount = Regex("(?<!\\s)\\s*\\(\\d+\\)\\s*$")
     }
 }

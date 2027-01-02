@@ -34,7 +34,7 @@ internal class HabitWatch(
             shown.remove(raw.key)
             return
         }
-        shown[raw.key] = Shown(chat, parsed.messages.lastOrNull()?.time?.takeIf { it > 0 } ?: raw.postTime)
+        shown[raw.key] = Shown(chat, parsed.messages.lastOrNull()?.time?.takeIf { it in 1..raw.postTime } ?: raw.postTime)
         // What was in the shade already was answered, if at all, before anyone was looking.
         if (!replay) answered(raw)?.let { note(chat, true, it) }
     }
@@ -66,6 +66,6 @@ internal class HabitWatch(
         fun his(message: RawMessage) = message.sender == null || raw.selfName != null && message.sender?.name == raw.selfName
         val last = raw.messages.lastOrNull()?.takeIf(::his) ?: return null
         val before = raw.messages.getOrNull(raw.messages.size - 2) ?: return null
-        return last.time.takeIf { it > before.time && !raw.messages.all(::his) }
+        return last.time.takeIf { it > before.time && it <= raw.postTime && !raw.messages.all(::his) }
     }
 }

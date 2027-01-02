@@ -46,8 +46,16 @@ class SeenRow(
 @Entity(tableName = "debug")
 class DebugRow(@PrimaryKey(autoGenerate = true) val id: Long = 0, val time: Long, val data: ByteArray)
 
+/** Android can't hand over a row much over 2 MB, and asking for one fails the whole read. Nothing kept is near this. */
+internal const val ROW_MAX = 1_048_576
+internal const val FITS = "length(data) <= $ROW_MAX"
+private const val TOO_BIG = "length(data) > $ROW_MAX"
+
 /** Still to come: trimming and clearing leave it. */
 private const val NOT_COMING = "remind IS NULL AND (due IS NULL OR due <= CAST(strftime('%s', 'now') AS INTEGER) * 1000)"
+
+/** How many messages a box holds from one app. */
+class Held(val packageName: String, val count: Int)
 
 @Dao
 interface GuardDao {
@@ -60,23 +68,34 @@ interface GuardDao {
     @Query("DELETE FROM contacts WHERE id = :id")
     suspend fun deleteContact(id: Long)
 
-    @Query("SELECT * FROM messages WHERE box = :box ORDER BY time DESC, id DESC")
+    /** What was hidden of somebody who no longer is. */
+    @Query("UPDATE messages SET box = 'INBOX' WHERE box = 'VAULT' AND contactId = :contactId")
+    suspend fun releaseVault(contactId: Long)
+
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId = :contactId")
+    suspend fun eraseVault(contactId: Long)
+
+    /** Hidden under somebody who is gone, where nobody can see or erase it. */
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId NOT IN (SELECT id FROM contacts)")
+    suspend fun eraseOrphanVault()
+
+    @Query("SELECT * FROM messages WHERE box = :box AND $FITS ORDER BY time DESC, id DESC")
     fun messages(box: String): Flow<List<MessageRow>>
 
     /** The newest of each contact's, without reading the rest. */
-    @Query("SELECT * FROM messages WHERE id IN (SELECT (SELECT id FROM messages WHERE box = :box AND contactId = c.contactId ORDER BY time DESC, id DESC LIMIT 1) FROM (SELECT DISTINCT contactId FROM messages WHERE box = :box AND contactId IS NOT NULL) c) ORDER BY time DESC, id DESC")
+    @Query("SELECT * FROM messages WHERE id IN (SELECT (SELECT id FROM messages WHERE box = :box AND contactId = c.contactId AND $FITS ORDER BY time DESC, id DESC LIMIT 1) FROM (SELECT DISTINCT contactId FROM messages WHERE box = :box AND contactId IS NOT NULL) c) ORDER BY time DESC, id DESC")
     fun latest(box: String): Flow<List<MessageRow>>
 
     @Query("SELECT COUNT(*) FROM messages WHERE box = :box AND read = 0 AND (contactId IS NULL OR contactId NOT IN (:except))")
     fun unread(box: String, except: Set<Long>): Flow<Int>
 
-    @Query("SELECT * FROM messages WHERE box = :box AND packageName = :packageName AND time <= :until ORDER BY time DESC, id DESC LIMIT :limit")
+    @Query("SELECT * FROM messages WHERE box = :box AND packageName = :packageName AND time <= :until AND $FITS ORDER BY time DESC, id DESC LIMIT :limit")
     suspend fun recent(box: String, packageName: String, until: Long, limit: Int): List<MessageRow>
 
     @Query("SELECT DISTINCT packageName FROM messages WHERE box = :box")
     fun apps(box: String): Flow<List<String>>
 
-    @Query("SELECT * FROM messages WHERE box != :box")
+    @Query("SELECT * FROM messages WHERE box != :box AND $FITS")
     suspend fun messagesOutside(box: String): List<MessageRow>
 
     @Query("SELECT COUNT(*) FROM messages WHERE box = :box AND read = 0")
@@ -101,7 +120,7 @@ interface GuardDao {
     @Query("UPDATE messages SET read = 1 WHERE id IN (:ids)")
     suspend fun markRead(ids: List<Long>)
 
-    @Query("SELECT * FROM messages WHERE contactId = :contactId AND packageName = :packageName AND time >= :from")
+    @Query("SELECT * FROM messages WHERE contactId = :contactId AND packageName = :packageName AND time >= :from AND $FITS")
     suspend fun messagesSince(contactId: Long, packageName: String, from: Long): List<MessageRow>
 
     @Query("DELETE FROM messages WHERE id IN (:ids)")
@@ -110,16 +129,27 @@ interface GuardDao {
     @Query("DELETE FROM messages WHERE box = :box AND (:contactId IS NULL OR contactId = :contactId) AND $NOT_COMING")
     suspend fun clear(box: String, contactId: Long?)
 
-    @Query("DELETE FROM messages WHERE box = :box AND id NOT IN (SELECT id FROM messages WHERE box = :box ORDER BY time DESC, id DESC LIMIT :keep) AND $NOT_COMING")
-    suspend fun trimMessages(box: String, keep: Int)
+    /** By when they came in here, not by the time they say they were sent: an app can write any. */
+    @Query("SELECT packageName, COUNT(*) AS count FROM messages WHERE box = :box AND $NOT_COMING GROUP BY packageName")
+    suspend fun held(box: String): List<Held>
 
-    @Query("SELECT * FROM seen ORDER BY lastSeen DESC, id DESC")
+    @Query("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE box = :box AND packageName = :packageName AND $NOT_COMING ORDER BY id LIMIT :count)")
+    suspend fun dropOldest(box: String, packageName: String, count: Int)
+
+    /** Dates taken out of messages. What he asked to be reminded of himself always stays. */
+    @Query("DELETE FROM messages WHERE box = :box AND packageName = :packageName AND due IS NOT NULL AND remind IS NULL AND id NOT IN (SELECT id FROM messages WHERE box = :box AND packageName = :packageName AND due IS NOT NULL AND remind IS NULL ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimDated(box: String, packageName: String, keep: Int)
+
+    @Query("DELETE FROM messages WHERE box = 'VAULT' AND contactId = :contactId AND packageName = :packageName AND id NOT IN (SELECT id FROM messages WHERE box = 'VAULT' AND contactId = :contactId AND packageName = :packageName ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimPosed(contactId: Long, packageName: String, keep: Int)
+
+    @Query("SELECT * FROM seen WHERE $FITS ORDER BY lastSeen DESC, id DESC")
     fun seen(): Flow<List<SeenRow>>
 
-    @Query("SELECT * FROM seen")
+    @Query("SELECT * FROM seen WHERE $FITS")
     suspend fun allSeen(): List<SeenRow>
 
-    @Query("SELECT * FROM seen WHERE fingerprint = :fingerprint")
+    @Query("SELECT * FROM seen WHERE fingerprint = :fingerprint AND $FITS")
     suspend fun seenBy(fingerprint: String): SeenRow?
 
     @Upsert
@@ -128,10 +158,10 @@ interface GuardDao {
     @Query("DELETE FROM seen WHERE id IN (:ids)")
     suspend fun deleteSeen(ids: List<Long>)
 
-    @Query("DELETE FROM seen WHERE id NOT IN (SELECT id FROM seen ORDER BY lastSeen DESC, id DESC LIMIT :keep)")
-    suspend fun trimSeen(keep: Int)
+    @Query("SELECT COUNT(*) FROM seen")
+    suspend fun seenCount(): Int
 
-    @Query("SELECT * FROM debug ORDER BY id DESC")
+    @Query("SELECT * FROM debug WHERE $FITS ORDER BY id DESC")
     fun debug(): Flow<List<DebugRow>>
 
     @Insert
@@ -142,6 +172,18 @@ interface GuardDao {
 
     @Query("DELETE FROM debug")
     suspend fun clearDebug()
+
+    @Query("DELETE FROM debug WHERE time < :before")
+    suspend fun expireDebug(before: Long)
+
+    @Query("DELETE FROM messages WHERE $TOO_BIG")
+    suspend fun deleteHugeMessages()
+
+    @Query("DELETE FROM seen WHERE $TOO_BIG")
+    suspend fun deleteHugeSeen()
+
+    @Query("DELETE FROM debug WHERE $TOO_BIG")
+    suspend fun deleteHugeDebug()
 }
 
 @Database(

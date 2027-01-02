@@ -11,7 +11,8 @@ places, and never in the repository.
 keytool -genkeypair -v -keystore notifguard-release.jks -alias notifguard -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-GitHub keeps them under Settings, Secrets and variables, Actions, New repository secret:
+GitHub keeps them under Settings, Environments, `release`, Environment secrets. There, set yourself as **required reviewer** and allow only tags `v*`: then nobody gets at the key by
+pushing a tag, without you saying yes. Secrets of the whole repository (Secrets and variables, Actions) work too, but are open to whoever can push. After moving them, delete them there.
 
 | Secret | What |
 |---|---|

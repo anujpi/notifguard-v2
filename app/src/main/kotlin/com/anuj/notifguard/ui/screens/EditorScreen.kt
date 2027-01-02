@@ -293,7 +293,7 @@ internal fun Contact.linked(senders: List<SeenSender>) = copy(
 /** The colour fewest people have, the first of them in [Aura]'s order. */
 internal fun nextAura(contacts: List<Contact>): Aura = Aura.entries.minBy { aura -> contacts.count { it.aura == aura } }
 
-private enum class Panel { NONE, LINK, MANUAL, DISCARD, DELETE }
+private enum class Panel { NONE, LINK, MANUAL, DISCARD, DELETE, MOVE }
 
 /** The closed lines. One is open at a time. */
 private enum class Line { NONE, SCREEN, WRITE, LOOK }
@@ -345,19 +345,32 @@ private fun Form(
     }
     val leave = { if (dirty && !saving) panel = Panel.DISCARD else discard() }
     BackHandler(dirty && !saving && panel == Panel.NONE) { panel = Panel.DISCARD }
+    val write: () -> Unit = {
+        saving = true
+        // The first one to be hidden is when the other apps' own popups start to matter.
+        val first = private && contacts.none { it.tier == Tier.PRIVATE }
+        scope.launch {
+            if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) == 0L) {
+                saving = false
+                return@launch
+            }
+            tidy()
+            if (first) originals = true
+            else back()
+        }
+    }
     val save: () -> Unit = {
         if (!saving) {
             saving = true
-            // The first one to be hidden is when the other apps' own popups start to matter.
-            val first = private && contacts.none { it.tier == Tier.PRIVATE }
+            // Out of the vault is into the open, so he is told first.
+            val released = original.id != 0L && original.tier == Tier.PRIVATE && !private
             scope.launch {
-                if (graph.repository.saveContact(draft.copy(name = draft.name.trim())) == 0L) {
+                if (released && graph.repository.messages(MessageBox.VAULT).first().any { it.contactId == original.id }) {
                     saving = false
-                    return@launch
+                    panel = Panel.MOVE
+                } else {
+                    write()
                 }
-                tidy()
-                if (first) originals = true
-                else back()
             }
         }
     }
@@ -558,6 +571,10 @@ private fun Form(
             panel = Panel.NONE
             discard()
         }) { panel = Panel.NONE }
+        Confirm(panel == Panel.MOVE, "Move their messages?", "Their saved messages move to the Inbox", "Move", {
+            panel = Panel.NONE
+            write()
+        }) { panel = Panel.NONE }
         Confirm(
             panel == Panel.DELETE,
             "Delete ${original.name}?",
@@ -567,7 +584,6 @@ private fun Form(
                 panel = Panel.NONE
                 saving = true
                 scope.launch {
-                    if (original.tier == Tier.PRIVATE) graph.repository.clear(MessageBox.VAULT, original.id)
                     graph.repository.deleteContact(original.id)
                     tidy()
                     deleted()

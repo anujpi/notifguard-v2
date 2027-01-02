@@ -28,6 +28,8 @@ jobs:
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Keep the key's secrets in this environment, see docs/RELEASING.md.
+    environment: release
     permissions:
       contents: write
       issues: read

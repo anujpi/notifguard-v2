@@ -24,6 +24,7 @@ import com.anuj.notifguard.service.PingAgain
 import com.anuj.notifguard.service.Reminders
 import com.anuj.notifguard.service.SoundFiles
 import com.anuj.notifguard.service.Updates
+import com.anuj.notifguard.ui.screens.dropExports
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -49,6 +50,8 @@ class RealAppGraph(
     val reminders = Reminders(app, repository, ping = { pings.pingDefault() })
 
     init {
+        // What was once written to be shared. Done here and now, before anything can be shared again.
+        dropExports(app)
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { reminders.follow() } }
         // Copies nobody has any more, from an editor that was never closed.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { SoundFiles(app).tidy(repository, SoundFiles.DAY) } }

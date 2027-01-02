@@ -19,6 +19,11 @@
 
     <queries>
         <package android:name="com.samsung.android.lool" />
+        <!-- What installs apps, or brings them over from an old phone: see AppTrust.kt. -->
+        <package android:name="com.android.vending" />
+        <package android:name="com.sec.android.app.samsungapps" />
+        <package android:name="com.sec.android.easyMover" />
+        <package android:name="com.google.android.apps.restore" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -35,10 +40,12 @@
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.NotifGuard">
 
+        <!-- No affinity, so that no other app can slip a screen of its own into the task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:taskAffinity=""
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

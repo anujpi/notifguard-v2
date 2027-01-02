@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -95,6 +97,7 @@ import com.anuj.notifguard.ui.VaultLock
 import com.anuj.notifguard.ui.appLabel
 import com.anuj.notifguard.ui.clock
 import com.anuj.notifguard.ui.components.ButtonTone
+import com.anuj.notifguard.ui.components.Confirm
 import com.anuj.notifguard.ui.components.CordStroke
 import com.anuj.notifguard.ui.components.Empty
 import com.anuj.notifguard.ui.components.Face
@@ -107,6 +110,7 @@ import com.anuj.notifguard.ui.components.NameText
 import com.anuj.notifguard.ui.components.Note
 import com.anuj.notifguard.ui.components.PlateButton
 import com.anuj.notifguard.ui.components.Side
+import com.anuj.notifguard.ui.components.TextReach
 import com.anuj.notifguard.ui.components.Time
 import com.anuj.notifguard.ui.components.TopBar
 import com.anuj.notifguard.ui.components.dissolve
@@ -120,6 +124,8 @@ import com.anuj.notifguard.ui.theme.LocalBoard
 import com.anuj.notifguard.ui.theme.LocalReducedMotion
 import com.anuj.notifguard.ui.theme.WhiteCord
 import com.anuj.notifguard.ui.theme.cord
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 
 /** Shows [content] only after the phone's owner proves it is them. */
 @Composable
@@ -338,51 +344,63 @@ private fun Timeline(graph: AppGraph, contact: Contact, messages: List<StoredMes
     val alone = answering.firstOrNull { it.groupName == null }.takeIf { !touched && held?.groupName != null }
     val here = alone ?: answering.firstOrNull { it.chat == held?.chat } ?: held ?: answering.firstOrNull { it.groupName == null } ?: answering.firstOrNull()
     LaunchedEffect(here) { held = here }
-    Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
-        TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
-        Who(lanes, contact)
-        val list = messages ?: return@Column
-        if (list.isEmpty()) {
-            Box(Modifier.padding(start = Lanes.Single - Side)) {
-                Empty("Nothing yet", "When they write, it is taken out of your notifications and kept here.")
+    var erasing by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(board.ground).lanePage(lanes, LocalCamera.current, drop = 40.dp).imePadding()) {
+            TopBar(back) { PlateButton("Edit", tone = ButtonTone.TEXT) { go(Routes.editor(contact.id)) } }
+            Who(lanes, contact)
+            val list = messages ?: return@Column
+            if (list.isEmpty()) {
+                Box(Modifier.padding(start = Lanes.Single - Side)) {
+                    Empty("Nothing yet", "When they write, it is taken out of your notifications and kept here.")
+                }
+                return@Column
             }
-            return@Column
-        }
-        // Newest first from the store; reverseLayout puts the newest at the bottom.
-        val scroll = rememberLazyListState()
-        // What he has just sent comes into view.
-        LaunchedEffect(list.first().id) { if (list.first().mine) scroll.scrollToItem(0) }
-        LazyColumn(
-            // Laid out from the bottom, so "forward" is upwards.
-            Modifier.weight(1f).fillMaxWidth().then(if (here == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
-            state = scroll,
-            contentPadding = PaddingValues(bottom = 20.dp),
-            reverseLayout = true,
-            // A few messages start under the name; a long run opens at the newest.
-            verticalArrangement = Arrangement.Top,
-        ) {
-            items(list.size, key = { list[it].id }) { i ->
-                val m = list[i]
-                val older = list.getOrNull(i + 1)
-                Column {
-                    if (older == null || dayOf(older.time) != dayOf(m.time)) {
-                        LaneRow(lanes) {
-                            Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
+            // Newest first from the store; reverseLayout puts the newest at the bottom.
+            val scroll = rememberLazyListState()
+            // What he has just sent comes into view.
+            LaunchedEffect(list.first().id) { if (list.first().mine) scroll.scrollToItem(0) }
+            LazyColumn(
+                // Laid out from the bottom, so "forward" is upwards.
+                Modifier.weight(1f).fillMaxWidth().then(if (here == null) Modifier.navigationBarsPadding() else Modifier).dissolve({ scroll.canScrollForward }, { scroll.canScrollBackward }),
+                state = scroll,
+                contentPadding = PaddingValues(bottom = 20.dp),
+                reverseLayout = true,
+                // A few messages start under the name; a long run opens at the newest.
+                verticalArrangement = Arrangement.Top,
+            ) {
+                // Under the newest, where the reading ends.
+                item(key = "erase") {
+                    LaneRow(lanes) { PlateButton("Erase messages", Modifier.offset(x = -TextReach).padding(top = 12.dp), ButtonTone.TEXT) { erasing = true } }
+                }
+                items(list.size, key = { list[it].id }) { i ->
+                    val m = list[i]
+                    val older = list.getOrNull(i + 1)
+                    Column {
+                        if (older == null || dayOf(older.time) != dayOf(m.time)) {
+                            LaneRow(lanes) {
+                                Heading(dayLabel(dayOf(m.time)), Modifier.padding(top = 20.dp, bottom = 4.dp, end = Side))
+                            }
                         }
+                        // Straight after a group, words that were only between the two of them say so.
+                        Message(lanes, m, where = m.groupName?.let { contact.whereInGroup(it, m) } ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                     }
-                    // Straight after a group, words that were only between the two of them say so.
-                    Message(lanes, m, where = m.groupName?.let { contact.whereInGroup(it, m) } ?: contact.name.takeIf { older?.groupName != null }, app = m.packageName.takeIf { it != usual }) { graph.chats.open(m.notificationKey, m.packageName) }
                 }
             }
+            if (here != null) AnswerBar(
+                graph, answering, here, contact.name,
+                Modifier.onFocusChanged { if (it.hasFocus) touched = true }
+                    .background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
+            ) {
+                held = it
+                touched = true
+            }
         }
-        if (here != null) AnswerBar(
-            graph, answering, here, contact.name,
-            Modifier.onFocusChanged { if (it.hasFocus) touched = true }
-                .background(board.ground).navigationBarsPadding().padding(start = Side, end = Side, top = 8.dp, bottom = 16.dp),
-        ) {
-            held = it
-            touched = true
-        }
+        Confirm(erasing, "Erase their messages?", "Everything saved from them is deleted from this phone.", "Erase", {
+            erasing = false
+            scope.launch(NonCancellable) { graph.repository.clear(MessageBox.VAULT, contact.id) }
+        }) { erasing = false }
     }
 }
 

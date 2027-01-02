@@ -80,6 +80,13 @@ class AndroidSystemAccess(private val context: Context) : SystemAccess {
             .sortedBy { it.label.lowercase() }
     }
 
+    override fun blockingBanks() = BankBlock(context).looked(System.currentTimeMillis())
+
+    override fun bankApps(): String = BankBlock(context).says { app ->
+        val packages = context.packageManager
+        runCatching { packages.getApplicationLabel(packages.getApplicationInfo(app, 0)).toString() }.getOrDefault("A bank app")
+    }
+
     override fun appIcon(packageName: String, side: Int): Bitmap? =
         runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(side, side) }.getOrNull()
 }

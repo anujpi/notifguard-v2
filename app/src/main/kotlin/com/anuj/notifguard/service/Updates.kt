@@ -30,7 +30,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 
 /** Where the app lives on GitHub. Copies already installed keep the old one after a rename, and GitHub sends them on. */
-const val REPO = "anujpi/notifguard-v2"
+const val REPO = "anujpi/raku-android"
 
 /** A version on GitHub that is newer than this one. [sha256] is GitHub's own, where it gives one. */
 data class Release(val version: String, val apk: String, val size: Long, val sha256: String? = null)

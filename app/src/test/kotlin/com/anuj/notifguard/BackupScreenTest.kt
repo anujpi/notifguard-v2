@@ -101,6 +101,15 @@ class BackupScreenTest {
         assertEquals(old.repository.contacts.value.map { it.name }.toSet(), graph.repository.contacts.value.map { it.name }.toSet())
     }
 
+    @Test fun `a password anybody would try is refused`() {
+        show(Demo.graph(privateContact = false))
+        compose.tap("Save them", scroll = true)
+        type("Password", "12345678")
+        type("Password again", "12345678")
+        assert(says("Too easy to guess"))
+        assert(!says("Save to a file"))
+    }
+
     @Test fun `nothing is saved until the password is long enough and typed twice alike`() {
         show(Demo.graph(privateContact = false))
         compose.tap("Save them", scroll = true)

@@ -30,7 +30,8 @@ internal data class Marker(
 /** The marker, and the files as they are on disk. Damaged ones are only ever moved or copied aside. */
 internal class Damage(private val context: Context, private val databaseName: String) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "$databaseName.marker"))
-    private val aside by lazy { File(context.noBackupFilesDir, "damaged/${System.currentTimeMillis()}") }
+    private val copies = File(context.noBackupFilesDir, "damaged")
+    private val aside by lazy { File(copies, "${System.currentTimeMillis()}") }
 
     /** Null on a first install, and after an update from before there was one. */
     var marker: Marker? = runCatching { Json.decodeFromString(Marker.serializer(), file.readFully().decodeToString()) }.getOrNull()
@@ -53,14 +54,26 @@ internal class Damage(private val context: Context, private val databaseName: St
         }
     }
 
+    /** The copies hold what was saved, as it was: once of no more use, or once somebody in them is to be forgotten. */
+    fun dropCopies() {
+        copies.deleteRecursively()
+    }
+
+    /** Each is kept under the time it was made. */
+    fun dropOldCopies(now: Long) {
+        copies.listFiles()?.filter { now - (it.name.toLongOrNull() ?: it.lastModified()) > COPIES_KEPT_MILLIS }
+            ?.forEach { it.deleteRecursively() }
+    }
+
     private fun databaseFiles(): List<File> {
         val path = context.getDatabasePath(databaseName).path
         return listOf("", "-wal", "-shm", "-journal").map { File(path + it) }.filter { it.exists() }
     }
 
-    fun keepSettings(name: String) {
+    /** False if they could not be copied, and then nothing of them may be dropped. */
+    fun keepSettings(name: String): Boolean {
         val saved = File(context.dataDir, "shared_prefs/$name.xml")
-        if (saved.exists()) runCatching { saved.copyTo(File(aside, saved.name), overwrite = true) }
+        return !saved.exists() || runCatching { saved.copyTo(File(aside, saved.name), overwrite = true) }.isSuccess
     }
 
     /** False if they could not all be copied, and then nothing of them may be cleared. */
@@ -105,6 +118,8 @@ internal class Damage(private val context: Context, private val databaseName: St
         }
     }
 }
+
+private const val COPIES_KEPT_MILLIS = 30 * 24 * 60 * 60_000L
 
 /** Room's own way with a corrupt database is to delete it. This one only says so. */
 internal class KeepCorrupt(private val found: () -> Unit) : SupportSQLiteOpenHelper.Factory {

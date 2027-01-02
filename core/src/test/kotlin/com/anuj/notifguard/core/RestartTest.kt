@@ -28,7 +28,8 @@ class RestartTest {
         assertEquals(Shade.KEEP, swept(Samples.app(title = "Login", text = "OTP 5521")))
         assertEquals(Shade.KEEP, swept(Samples.waDm("Zed", "your OTP is 482913", jid = null)))
         assertEquals(Shade.CANCEL, swept(Samples.app(title = "Sale", text = "Rs 4999 only")))
-        assertEquals(Shade.CANCEL, swept(Samples.app(title = "Login", text = "OTP 5521"), settings = settings.copy(codesThrough = false)))
+        // Codes or not, what is never kept is never taken out.
+        assertEquals(Shade.KEEP, swept(Samples.app(title = "Login", text = "OTP 5521"), settings = settings.copy(codesThrough = false)))
     }
 
     @Test

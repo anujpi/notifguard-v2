@@ -21,6 +21,7 @@ unset KEYSTORE_BASE64
 
 apk=raku-v$version.apk
 cp app/build/outputs/apk/release/app-release.apk "$apk"
+"$(dirname "$0")/check-network.sh" "$apk"
 signer=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk")
 if grep -q "CN=Android Debug" <<< "$signer"; then stop "The APK came out signed with a debug key."; fi
 echo "$signer" | sed -n 's/.*certificate SHA-256 digest: //p' > signer.txt

@@ -1,7 +1,51 @@
 # Changelog
 
-What changed for whoever uses the app. Every release is on the [releases page](https://github.com/anujpi/notifguard-v2/releases); versions before 1.5.1 were not published.
+What changed for whoever uses the app. Every release is on the [releases page](https://github.com/anujpi/raku-android/releases); versions before 1.5.1 were not published.
 Older and smaller steps are in [docs/STATUS.md](docs/STATUS.md).
+
+## 1.5.2 (2027-01-02)
+
+A security review of the whole app, and everything it found that could be fixed.
+
+### Security
+
+- **Raku no longer reads your bank.** Bank and UPI apps aren't read at all, and from Android 12 on Raku asks Android not to send them. Texts from a business, such as `VM-HDFCBK`, are known by their sender and nothing else is looked at, and so is mail from a bank.
+- **Codes and bank messages are never kept**, wherever they come from, unless someone you picked wrote them. What older versions kept in the Quiet box is **deleted** when this one first starts, and so is the debug log.
+- **Codes are recognised in far more shapes**: with spaces or dashes, with letters, in Hindi and Marathi, in a title, or sent one message after the words for them. The lists of recent senders and of who to pick hold none either, and old ones are cleaned out.
+- **Banks are recognised in far more places**: on WhatsApp, in Truecaller, in the phone's own SMS app whichever it is, and however the sender is spelled.
+- Another app can no longer freeze or crash Raku, fill its boxes so that new messages are lost, or pose as someone you picked. An app that borrows the name of one Raku knows, and didn't come from a store, isn't taken for it.
+- **A stranger with the name of someone you picked** is marked "a chat you didn't link", with no reply box, and can't ring on silent.
+- In a group, nobody can keep other people's messages out of the Inbox, or hide the group by taking a private person's name.
+- A backup file from somebody else can't make Raku connect anywhere, switch on the debug log, have a bank's messages kept, or fill Raku with words and times.
+- Messages of a private person can't be left behind, out of sight, when you change or delete them.
+- The tiles ask you to unlock the phone first.
+- Backup files are harder to guess, and too simple passwords are refused. Old files still open.
+- The debug log goes after 7 days, and when you switch it off. Your words and quick answers are encrypted too.
+- Two tests make sure that the update check is all that can reach the internet. [SECURITY.md](SECURITY.md) says what is read, what is kept and what Raku can't protect you from.
+
+### Features
+
+- **Erase messages** for one private person, in the vault.
+- "Bank apps" under "What else gets through" says whether one can still reach Raku, and opens Android's page to block it.
+
+### Fixes
+
+- A private person whose name looks like a bank's, such as "Neha Kotak", is hidden in mail and SMS like any other.
+- Two people who write the same in the same second are both heard.
+- Someone made private by number alone no longer shows by name in older group messages.
+- The app follows the project's new address on GitHub.
+- The README says what to do when Play Protect blocks the install.
+
+**What changes for you**
+
+- "Money out" and "One-time codes" can't see what a bank's text says any more, so with either on, every text from a business pings, except adverts.
+- Bringing back a backup leaves out banks and business senders, and says how many. Pick them again if you want them.
+- When someone you picked gets a new account, link the new chat to answer there from Raku.
+- A notification with more words than Raku reads stays in the shade, even with "Tuck away" on.
+- A bank app that Android blocks shows its notifications without a sound. Due dates and search no longer include bank messages.
+- Mail from a bank stays in the shade without a ping, also when it has one of your words in it.
+- Someone you picked by name alone is only recognised in chat, phone, SMS and mail apps Raku knows. For any other app, link their chat once.
+- Someone who stops being private has their vault moved to the Inbox, which holds the newest 2,000 messages. Raku asks first.
 
 ## 1.5.1 (2027-01-02)
 

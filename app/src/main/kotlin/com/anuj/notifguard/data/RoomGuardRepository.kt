@@ -1,6 +1,7 @@
 package com.anuj.notifguard.data
 
 import android.content.Context
+import android.util.Base64
 import androidx.room.Room
 import androidx.room.withTransaction
 import com.anuj.notifguard.core.AppNames
@@ -12,6 +13,8 @@ import com.anuj.notifguard.core.Sample
 import com.anuj.notifguard.core.GuardSettings
 import com.anuj.notifguard.core.Handle
 import com.anuj.notifguard.core.HandleType
+import com.anuj.notifguard.core.NeverKeep
+import com.anuj.notifguard.core.NeverRead
 import com.anuj.notifguard.core.RawNotification
 import com.anuj.notifguard.core.TextCleaner
 import com.anuj.notifguard.core.Tier
@@ -62,6 +65,10 @@ private class SeenPayload(val packageName: String, val name: String, val isGroup
 @Serializable
 private class DebugPayload(val raw: RawNotification, val reason: String, val sample: Sample? = null)
 
+/** What he typed into the settings. Sealed, unlike the rest of them. */
+@Serializable
+private class Typed(val words: List<String>, val answers: List<String>)
+
 private val json = Json {
     ignoreUnknownKeys = true
     coerceInputValues = true
@@ -72,7 +79,7 @@ class RoomGuardRepository(
     private val crypto: Crypto,
     scope: CoroutineScope,
     databaseName: String = "guard.db",
-    clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : GuardRepository {
     /** Where the debug log's shared copies are written. */
     private val exports = File(context.applicationContext.cacheDir, "debug")
@@ -91,9 +98,13 @@ class RoomGuardRepository(
     private val readSettings = savedSettings?.let { decode(GuardSettings.serializer(), it) }
     /** Saved once and now gone or unreadable. */
     private val settingsLost = readSettings == null && (savedSettings != null || damage.marker?.settings == true)
+    /** Whether the words and quick answers in [settings] are the saved ones, and may be written back. */
+    private var typedRead = false
     private val settingsState = MutableStateFlow(
         // Setup is not asked for again: the note on Home comes first.
-        readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false),
+        (readSettings ?: GuardSettings(setupDone = settingsLost && damage.marker?.setup != false))
+            // Until the key opens them they are as empty as everyone else.
+            .let { if (prefs.contains(TYPED)) it.copy(words = emptyList(), answers = emptyList()) else it },
     )
     private val keyMissing = MutableStateFlow(false)
     private val damagedState = MutableStateFlow(damage.marker?.damaged == true)
@@ -119,6 +130,7 @@ class RoomGuardRepository(
         }
         scope.launch(Dispatchers.IO) {
             try {
+                damage.dropOldCopies(clock())
                 if (damage.corrupt()) {
                     damage.moveDatabase()
                     flag()
@@ -134,11 +146,24 @@ class RoomGuardRepository(
                     delay(if (tries < KEY_TRIES) 200 else 5_000)
                 }
                 writing.withLock {
-                    inspect()
+                    dao.deleteHugeMessages()
+                    dao.deleteHugeSeen()
+                    dao.deleteHugeDebug()
+                    val whole = inspect()
+                    readTyped()
                     contactState.value = loadContacts()
                     noteSaved()
                     setKeyMissing(false)
                     roomHabits.tidy()
+                    if (whole) sweepVault()
+                    // Before anybody can write to it.
+                    if (prefs.getBoolean(CLEANED, false)) expireLog() else dao.clearDebug()
+                }
+                // Taken before anybody is let in, so nothing new is written while the old is being cleared.
+                writing.withLock {
+                    ready.complete(Unit)
+                    // A failure is tried again on the next start.
+                    runCatching { forgetNeverKept() }
                 }
             } finally {
                 ready.complete(Unit)
@@ -147,6 +172,34 @@ class RoomGuardRepository(
     }
 
     override suspend fun awaitReady() = ready.await()
+
+    /**
+     * Once: takes out what older versions kept of codes, bank texts and senders who are never read. What is filed
+     * under somebody he picked or made private is not looked at. The caller holds [writing].
+     */
+    private suspend fun forgetNeverKept() {
+        fun able() = !lockedState.value && crypto.available()
+        if (prefs.getBoolean(CLEANED, false) || !able()) return
+        val people = contactState.value
+        val rows = dao.messagesOutside(Box.VAULT.name)
+            .filter { it.contactId == null && (it.box == Box.QUIET.name || it.box == Box.INBOX.name) }
+        for (batch in rows.chunked(BATCH)) {
+            val gone = batch.filter { row ->
+                val message = open(MessagePayload.serializer(), row.data) ?: return@filter false
+                NeverRead.holds(row.packageName, message.group ?: message.sender, people) ||
+                    NeverKeep.holds(message.text, row.packageName, message.sender) ||
+                    NeverKeep.holds("${message.sender}\n${message.text}", row.packageName)
+            }
+            if (gone.isNotEmpty()) dao.deleteMessages(gone.map { it.id })
+        }
+        val seen = dao.allSeen().filter { row ->
+            open(SeenPayload.serializer(), row.data)?.let { NeverRead.holds(it.packageName, it.name, people) || NeverKeep.holds(it.name, it.packageName) } == true
+        }
+        seen.map { it.id }.chunked(BATCH).forEach { dao.deleteSeen(it) }
+        roomHabits.forget { NeverRead.holds(it.packageName, it.displayName, people) || NeverKeep.holds(it.displayName, it.packageName) }
+        exports.deleteRecursively()
+        if (able()) prefs.edit().putBoolean(CLEANED, true).apply()
+    }
 
     private fun setKeyMissing(missing: Boolean) {
         keyMissing.value = missing
@@ -161,10 +214,12 @@ class RoomGuardRepository(
         setKeyMissing(keyMissing.value)
     }
 
-    /** Finds people who were saved and can't be had back, and sets aside what is left of them. */
-    private suspend fun inspect() {
+    /**
+     * Finds people who were saved and can't be had back, and sets aside what is left of them. False if there were any.
+     */
+    private suspend fun inspect(): Boolean {
         val before = damage.marker
-        val rows = damage.contactRows() ?: return
+        val rows = damage.contactRows() ?: return true
         val bad = rows.filter { open(Contact.serializer(), it.second) == null }
         val newKey = before != null && before.key.isNotEmpty() && before.key != crypto.fingerprint(MARK)
         when {
@@ -178,6 +233,22 @@ class RoomGuardRepository(
                 if (before != null) flag()
             }
             rows.isEmpty() && before?.people == true -> flag()
+        }
+        return bad.isEmpty()
+    }
+
+    /**
+     * Puts right what is left in the vault of somebody deleted or no longer private. Only when every contact can be
+     * read: one that can't may be the very person it belongs to.
+     */
+    private suspend fun sweepVault() {
+        if (damagedState.value) return
+        db.withTransaction {
+            val rows = dao.contacts()
+            val people = rows.mapNotNull { row -> open(Contact.serializer(), row.data)?.copy(id = row.id) }
+            if (people.size != rows.size) return@withTransaction
+            dao.eraseOrphanVault()
+            people.filter { it.tier != Tier.PRIVATE }.forEach { dao.releaseVault(it.id) }
         }
     }
 
@@ -198,6 +269,8 @@ class RoomGuardRepository(
         awaitReady()
         writing.withLock {
             damage.mark { it.copy(damaged = false, people = contactState.value.isNotEmpty()) }
+            // He has brought a file back or started over.
+            damage.dropCopies()
             damagedState.value = false
             setKeyMissing(keyMissing.value)
         }
@@ -205,9 +278,45 @@ class RoomGuardRepository(
 
     /** The first time it is on disk before the marker says it was saved. */
     private fun store(settings: GuardSettings) {
-        val edit = prefs.edit().putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), settings))
+        val edit = prefs.edit()
+        var plain = settings
+        // Unread, what is sealed stays as it is. With nothing sealed yet, they are in the clear until the key is here.
+        if (typedRead || prefs.contains(TYPED)) {
+            val unset = GuardSettings()
+            // With nothing typed there is nothing to seal, nor to miss should the key be lost.
+            val none = settings.words == unset.words && settings.answers == unset.answers
+            if (typedRead) if (none) edit.remove(TYPED) else edit.putString(TYPED, sealed(Typed(settings.words, settings.answers)))
+            plain = settings.copy(words = unset.words, answers = unset.answers)
+        }
+        edit.putString(SETTINGS, json.encodeToString(GuardSettings.serializer(), plain))
         if (damage.marker?.settings == true) edit.apply() else edit.commit()
         damage.mark { it.copy(settings = true, setup = settings.setupDone) }
+    }
+
+    private fun sealed(typed: Typed) = Base64.encodeToString(seal(Typed.serializer(), typed), Base64.NO_WRAP)
+
+    /** With the key at hand: opens what was typed, or seals what an earlier version left in the clear. */
+    private fun readTyped() {
+        val saved = prefs.getString(TYPED, null)
+        val now = settingsState.value
+        if (saved == null) {
+            typedRead = true
+            val unset = GuardSettings()
+            if (now.words != unset.words || now.answers != unset.answers) store(now)
+            return
+        }
+        val typed = runCatching { open(Typed.serializer(), Base64.decode(saved, Base64.NO_WRAP)) }.getOrNull()
+        if (typed != null) {
+            typedRead = true
+            settingsState.value = now.copy(words = typed.words, answers = typed.answers)
+        } else if (damage.keepSettings(PREFS)) {
+            // Sealed under a key that is gone. Lost, like anything else from then, and he is told.
+            typedRead = true
+            val next = now.copy(words = emptyList(), answers = GuardSettings().answers)
+            store(next)
+            settingsState.value = next
+            flag()
+        }
     }
 
     fun close() = db.close()
@@ -234,7 +343,12 @@ class RoomGuardRepository(
             val before = contactState.value.firstOrNull { it.id == contact.id }
             // Switched off they weren't to be heard from; private, that would leave them in the open.
             val next = if (contact.tier == Tier.PRIVATE && before != null && before.tier != Tier.PRIVATE) contact.switched(true) else contact
-            val inserted = dao.upsertContact(ContactRow(next.id, seal(Contact.serializer(), next)))
+            val row = ContactRow(next.id, seal(Contact.serializer(), next))
+            val inserted = db.withTransaction {
+                // No longer private, what was hidden of theirs would be left where nobody can see it.
+                if (before?.tier == Tier.PRIVATE && next.tier != Tier.PRIVATE) dao.releaseVault(next.id)
+                dao.upsertContact(row)
+            }
             val id = if (next.id == 0L) inserted else next.id
             val saved = next.copy(id = id)
             contactState.value = loadContacts()
@@ -252,7 +366,12 @@ class RoomGuardRepository(
         writing.withLock {
             // Ahead of the delete, so that stopping in between never reads as damage.
             if (contactState.value.all { it.id == id }) damage.mark { it.copy(people = false) }
-            dao.deleteContact(id)
+            val private = contactState.value.any { it.id == id && it.tier == Tier.PRIVATE }
+            db.withTransaction {
+                dao.eraseVault(id)
+                dao.deleteContact(id)
+            }
+            if (private) damage.dropCopies()
             contactState.value = loadContacts()
         }
     }
@@ -307,10 +426,15 @@ class RoomGuardRepository(
     }
 
     override suspend fun updateSettings(change: (GuardSettings) -> GuardSettings) {
+        ready.await()
         writing.withLock {
-            val next = change(settingsState.value)
+            val before = settingsState.value
+            var next = change(before)
+            // What can't be seen can't be changed, or what is sealed would be written over.
+            if (!typedRead && prefs.contains(TYPED)) next = next.copy(words = before.words, answers = before.answers)
             store(next)
             settingsState.value = next
+            if (before.debugLogging && !next.debugLogging) forgetLog()
         }
     }
 
@@ -354,7 +478,7 @@ class RoomGuardRepository(
             // One at a time: "the test is cancelled" must find the test that came with it.
             messages.forEach {
                 val hash = listOf(it.packageName, it.groupName ?: it.senderName, it.senderName, it.time.toString(), it.text)
-                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey, it.mine))
+                val (due, payload) = roomDues.dated(it, MessagePayload(it.groupName, it.senderName, it.text, it.notificationKey.take(KEY_MAX), it.mine))
                 val row = MessageRow(
                     hash = crypto.fingerprint(hash.joinToString("\u0000")),
                     box = it.box.name,
@@ -369,12 +493,20 @@ class RoomGuardRepository(
             }
             messages.map { it.box }.distinct().forEach { box ->
                 when (box) {
-                    Box.QUIET -> dao.trimMessages(box.name, QUIET_CAP)
-                    Box.INBOX -> dao.trimMessages(box.name, INBOX_CAP)
+                    Box.QUIET -> trim(box, QUIET_CAP)
+                    Box.INBOX -> trim(box, INBOX_CAP)
                     Box.VAULT -> Unit
                 }
             }
+            messages.filter { it.box != Box.VAULT }.distinctBy { it.box to it.packageName }.forEach { dao.trimDated(it.box.name, it.packageName, DATED_CAP) }
+            messages.filter { it.box == Box.VAULT && it.notificationKey == POSED && it.contactId != null }.distinctBy { it.contactId to it.packageName }
+                .forEach { dao.trimPosed(it.contactId!!, it.packageName, POSED_CAP) }
         }
+    }
+
+    /** Room is made where the most is, so that one app can't push out what came from the others. */
+    private suspend fun trim(box: Box, cap: Int) {
+        for ((app, count) in overfull(dao.held(box.name).associate { it.packageName to it.count }, cap)) dao.dropOldest(box.name, app, count)
     }
 
     override suspend fun markRead(box: Box, contactId: Long?, packageName: String?) = dao.markRead(box.name, contactId, packageName)
@@ -388,7 +520,12 @@ class RoomGuardRepository(
     override suspend fun dropWordless(contactId: Long, packageName: String, from: Long) =
         dao.deleteMessages(dao.messagesSince(contactId, packageName, from).filter { open(MessagePayload.serializer(), it.data)?.text in setOf(WORDLESS, UNSURE) }.map { it.id })
 
-    override suspend fun clear(box: Box, contactId: Long?) = dao.clear(box.name, contactId)
+    override suspend fun clear(box: Box, contactId: Long?) {
+        if (box != Box.VAULT || contactId == null) return dao.clear(box.name, contactId)
+        // All of it, also what tells of something still to come. Nor may a copy set aside go on holding it.
+        dao.eraseVault(contactId)
+        damage.dropCopies()
+    }
 
     override fun seenSenders(): Flow<List<SeenSender>> = combine(dao.seen(), contactState) { rows, contacts ->
         val private = contacts.filter { it.tier == Tier.PRIVATE }.map(::Names)
@@ -414,23 +551,43 @@ class RoomGuardRepository(
             dao.upsertSeen(
                 SeenRow(old?.id ?: 0, fingerprint, sender.lastSeen, seal(SeenPayload.serializer(), merged)),
             )
-            dao.trimSeen(SEEN_CAP)
+            if (dao.seenCount() > SEEN_CAP) {
+                val rows = dao.allSeen().sortedBy { it.lastSeen }.groupBy { open(SeenPayload.serializer(), it.data)?.packageName.orEmpty() }
+                overfull(rows.mapValues { it.value.size }, SEEN_CAP).forEach { (app, count) -> dao.deleteSeen(rows.getValue(app).take(count).map { it.id }) }
+            }
         }
     }
 
+    private fun logFloor() = clock() - DEBUG_KEPT_MILLIS
+
+    private suspend fun expireLog() = dao.expireDebug(logFloor())
+
+    /** Switched off, nothing of it stays, nor of what was shared from it. */
+    private suspend fun forgetLog() {
+        dao.clearDebug()
+        exports.deleteRecursively()
+    }
+
     override fun debugLog(): Flow<List<DebugEntry>> = dao.debug().map { rows ->
-        rows.mapNotNull { row ->
+        rows.filter { it.time >= logFloor() }.mapNotNull { row ->
             val entry = open(DebugPayload.serializer(), row.data) ?: return@mapNotNull null
             DebugEntry(row.id, row.time, entry.raw, entry.reason, entry.sample)
         }
     }.flowOn(Dispatchers.Default)
 
     override suspend fun logRaw(raw: RawNotification, reason: String, seen: Seen?) {
+        // Here, so that no caller can forget. [raw] may be masked already, so the real one is asked too.
+        val secret = NeverKeep.isIn(raw) || seen != null && NeverKeep.isIn(seen.raw)
+        fun clean(one: RawNotification, drop: Boolean = NeverKeep.isIn(one)) = if (drop) NeverKeep.strip(one) else one
         // Should the copy ever fail to build, the entry itself is still worth having.
-        val sample = seen?.let { runCatching { shareable(it, reason) }.getOrNull() }
-        val data = seal(DebugPayload.serializer(), DebugPayload(raw, reason, sample))
+        val sample = seen?.let {
+            val safe = it.copy(raw = clean(it.raw, secret), active = it.active.map { other -> clean(other) })
+            runCatching { shareable(safe, reason) }.getOrNull()
+        }
+        val data = seal(DebugPayload.serializer(), DebugPayload(clean(raw, secret), reason, sample))
         db.withTransaction {
-            dao.insertDebug(DebugRow(time = System.currentTimeMillis(), data = data))
+            dao.insertDebug(DebugRow(time = clock(), data = data))
+            expireLog()
             dao.trimDebug(DEBUG_CAP)
         }
     }
@@ -479,13 +636,38 @@ class RoomGuardRepository(
     }
 
     companion object {
+        /** How many to drop from which app, always from the one with the most, until [cap] are left. */
+        internal fun overfull(held: Map<String, Int>, cap: Int): Map<String, Int> {
+            var over = held.values.sum() - cap
+            val left = held.toMutableMap()
+            while (over > 0) {
+                val (app, most) = left.maxBy { it.value }
+                // Down to the next one in a single step, as there can be many.
+                val next = left.filterKeys { it != app }.values.maxOrNull() ?: 0
+                val gone = minOf(over, maxOf(most - next, 1))
+                left[app] = most - gone
+                over -= gone
+            }
+            return left.mapValues { held.getValue(it.key) - it.value }.filterValues { it > 0 }
+        }
+
+        /** Dates found in messages, for each app and box. */
+        const val DATED_CAP = 200
+        /** Messages that only used a private person's name, for each app. */
+        const val POSED_CAP = 50
         const val QUIET_CAP = 1000
         const val INBOX_CAP = 2000
         const val DEBUG_CAP = 200
         const val SEEN_CAP = 200
+        private const val DEBUG_KEPT_MILLIS = 7 * 24 * 60 * 60_000L
         private const val KEY_TRIES = 15
+        /** A notification's key holds the app's own tag, which has no limit of its own. */
+        private const val KEY_MAX = 2_000
         private const val SETTINGS = "settings"
+        private const val TYPED = "typed"
         private const val PREFS = "guard_settings"
         private const val MARK = "marker"
+        private const val CLEANED = "never_read_cleaned"
+        private const val BATCH = 200
     }
 }

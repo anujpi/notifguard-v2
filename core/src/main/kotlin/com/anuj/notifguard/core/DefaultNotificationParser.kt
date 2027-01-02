@@ -184,7 +184,7 @@ class DefaultNotificationParser : NotificationParser {
                 raw.people.singleOrNull() ?: conversationName?.let { RawPerson(it) }
             }
         val messages = if (raw.messages.isNotEmpty()) {
-            received.sortedBy { it.time }.map { ParsedMessage(it.text.orEmpty(), it.time, it.sender) }
+            received.filterNot { raw.cut && it.text == null }.sortedBy { it.time }.map { ParsedMessage(it.text.orEmpty(), it.time, it.sender) }
         } else {
             listOfNotNull(text.takeIf { it.isNotBlank() }?.let { ParsedMessage(it, raw.postTime, sender) })
         }
@@ -242,9 +242,9 @@ class DefaultNotificationParser : NotificationParser {
         private val missedFrom = Regex(
             "(?:\\d+\\s+)?missed\\s+(?:(?:voice|video|audio)\\s+)?calls?\\s+from\\s+(.+)", RegexOption.IGNORE_CASE,
         )
-        private val callCount = Regex("\\s*\\(\\d+\\)$")
+        private val callCount = Regex("(?<!\\s)\\s*\\(\\d+\\)$")
         private val actorPhrases = listOf(
-            Regex("^(?:.*\\b(?:snap|chat|message|photo)s? )?from (.+?)[.!…]*$", RegexOption.IGNORE_CASE),
+            Regex("^(?:.*\\b(?:snap|chat|message|photo)s? )?from (.+?)(?<![.!…])[.!…]*$", RegexOption.IGNORE_CASE),
             Regex(
                 "^(.{1,40}?) (?:sent |is typing|mentioned you|wants to send|replied to|reacted |tagged you)",
                 RegexOption.IGNORE_CASE,
@@ -255,7 +255,7 @@ class DefaultNotificationParser : NotificationParser {
             "((incoming|ongoing)\\s+)?((group\\s+)?(voice|video|audio)\\s+)?call(ing)?\\W*|incoming|ringing\\W*",
             RegexOption.IGNORE_CASE,
         )
-        private val numberLabel = Regex("\\s*[,·•]\\s*(mobile|home|work|other|main|मोबाइल|घर|कार्यालय|काम|अन्य|मुख्य)$", RegexOption.IGNORE_CASE)
+        private val numberLabel = Regex("(?<!\\s)\\s*[,·•]\\s*(mobile|home|work|other|main|मोबाइल|घर|कार्यालय|काम|अन्य|मुख्य)$", RegexOption.IGNORE_CASE)
         private val nonChatCategories = setOf(
             "progress", "service", "transport", "sys", "status", "alarm", "reminder", "event",
             "promo", "recommendation", "err", "navigation",

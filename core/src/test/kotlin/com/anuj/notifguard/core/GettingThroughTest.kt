@@ -30,7 +30,8 @@ class GettingThroughTest {
     fun `everything is off until switched on`() {
         val off = GuardSettings(othersMode = tucked)
         repeat(4) { quiet(decide(dm("otp 123456 $it", it * 1000L), off)) }
-        assertEquals("tucked", decide(dm("otp 654321", 9000), off).reason)
+        // Not asked to ping, but a code is never kept, so it is not tucked away either.
+        assertEquals("silenced", decide(dm("otp 654321", 9000), off).reason)
     }
 
     // Several tries

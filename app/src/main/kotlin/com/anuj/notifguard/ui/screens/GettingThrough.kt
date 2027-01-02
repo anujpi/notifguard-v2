@@ -10,7 +10,7 @@ fun GettingThrough(settings: GuardSettings, update: ((GuardSettings) -> GuardSet
     ToggleRow("Someone keeps trying", "3 messages or 2 missed calls close together", settings.urgentThrough) { on ->
         update { it.copy(urgentThrough = on) }
     }
-    ToggleRow("One-time codes", "OTPs and delivery codes ping", settings.codesThrough) { on ->
+    ToggleRow("One-time codes", "Pings for codes, and for any business text, unread", settings.codesThrough) { on ->
         update { it.copy(codesThrough = on) }
     }
 }

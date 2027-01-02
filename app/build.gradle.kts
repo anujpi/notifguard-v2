@@ -15,8 +15,8 @@ android {
         applicationId = "com.anuj.notifguard"
         minSdk = 29
         targetSdk = 36
-        versionCode = 43
-        versionName = "1.5.1"
+        versionCode = 44
+        versionName = "1.5.2"
     }
 
     // Releases are signed with a key that only GitHub's secrets and its owner hold: see docs/RELEASING.md.

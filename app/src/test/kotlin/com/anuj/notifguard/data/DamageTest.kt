@@ -7,6 +7,7 @@ import com.anuj.notifguard.PRIYA
 import com.anuj.notifguard.RAHUL
 import com.anuj.notifguard.WatchedCrypto
 import com.anuj.notifguard.core.GuardSettings
+import com.anuj.notifguard.core.Tier
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -171,6 +172,46 @@ class DamageTest {
         repository.bringBack(Backup(listOf(PRIYA), GuardSettings()))
         assertWhole(repository)
         assertEquals(listOf(PRIYA.name), repository.contacts.value.map { it.name })
+    }
+
+    private fun copied(daysAgo: Long) =
+        File(aside, "${System.currentTimeMillis() - daysAgo * 24 * 60 * 60_000L}/guard.db").apply { parentFile!!.mkdirs(); writeText("x") }
+
+    @Test
+    fun `copies set aside go when he starts over or brings a file back`() = runBlocking {
+        setUp()
+        val repository = open(FakeCrypto())
+        assertTrue(keptAside("guard.db"))
+        repository.clearDamaged()
+        assertFalse(aside.exists())
+        copied(0)
+        repository.bringBack(Backup(listOf(PRIYA), GuardSettings()))
+        assertFalse(aside.exists())
+    }
+
+    @Test
+    fun `copies set aside go after 30 days`() {
+        val old = copied(31)
+        val new = copied(29)
+        open().close()
+        assertFalse(old.exists())
+        assertTrue(new.exists())
+    }
+
+    @Test
+    fun `deleting or erasing somebody private drops the copies, and nothing else does`() = runBlocking {
+        setUp()
+        val repository = open()
+        val (private, picked) = repository.contacts.value.sortedBy { it.tier != Tier.PRIVATE }.map { it.id }
+        copied(0)
+        repository.clear(Box.INBOX)
+        repository.deleteContact(picked)
+        assertTrue(aside.exists())
+        repository.clear(Box.VAULT, private)
+        assertFalse(aside.exists())
+        copied(0)
+        repository.deleteContact(private)
+        assertFalse(aside.exists())
     }
 
     @Test

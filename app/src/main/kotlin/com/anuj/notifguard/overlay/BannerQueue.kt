@@ -99,7 +99,10 @@ class BannerQueue(private val capacity: Int = 5) {
 
     private fun Entry.merge(update: Banner): Entry {
         val total = count + update.messages
-        return copy(banner = if (update is Banner.Private) update.copy(count = total) else update, count = total)
+        val shown = banner
+        // One with no words only adds to the count: the words and the way in that are there stay.
+        val next = if (update is Banner.Private && update.text.isEmpty() && shown is Banner.Private) shown else update
+        return copy(banner = if (next is Banner.Private) next.copy(count = total) else next, count = total)
     }
 
     private val Banner.messages get() = if (this is Banner.Private) count.coerceAtLeast(1) else 1

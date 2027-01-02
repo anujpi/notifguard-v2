@@ -101,8 +101,9 @@ interface GuardRepository {
     /** Waits until contacts and settings are loaded from disk. */
     suspend fun awaitReady()
 
-    /** The contact's id, or 0 when nothing could be saved. */
+    /** The contact's id, or 0 when nothing could be saved. Someone no longer private gets their vault back in the Inbox. */
     suspend fun saveContact(contact: Contact): Long
+    /** Their vault goes with them. */
     suspend fun deleteContact(id: Long)
 
     /** [from] turned out to be [into], who is private: everything kept of theirs goes to the vault under [into], and [from] goes. */
@@ -188,3 +189,6 @@ suspend fun GuardRepository.keepTime(clock: () -> Long = System::currentTimeMill
         withContext(NonCancellable) { plugBack(clock()) }
     }
 }
+
+/** Stands where a message's notification would be named, when only the name on it said whose it is. */
+const val POSED = ""
