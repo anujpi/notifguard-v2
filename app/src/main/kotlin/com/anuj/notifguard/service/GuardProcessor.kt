@@ -1,5 +1,6 @@
 package com.anuj.notifguard.service
 
+import android.app.Notification
 import com.anuj.notifguard.ChatOpener
 import com.anuj.notifguard.Opened
 import com.anuj.notifguard.PingPlayer
@@ -183,6 +184,26 @@ class GuardProcessor(
         }.onFailure(trace)
     }
 
+    private val passedOn = LinkedHashSet<String>()
+
+    /**
+     * A notification that is never read. It stays where it is; all that can be done is to ping for it, on nothing but
+     * which app it came from.
+     */
+    fun passed(key: String, packageName: String, postTime: Long, importance: Int, replay: Boolean, flags: Int) {
+        if (replay || !ready || repository.locked.value || importance < 3) return
+        val unheard = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY
+        if (flags and unheard != 0) return
+        val now = clock()
+        val (_, settings) = repository.settings.value.at(now).inMode(repository.contacts.value.map { it.standing(now) }, now)
+        if (!settings.guardOn) return
+        val asked = if (packageName in AppNames.sms) settings.codesThrough || settings.moneyOut else settings.moneyOut
+        if (!asked && packageName !in settings.allowedPackages) return
+        if (!passedOn.add("$key|$postTime")) return
+        if (passedOn.size > PASSED_KEPT) passedOn.remove(passedOn.first())
+        pings.pingDefault()
+    }
+
     /** Why a notification that would have gone is left where it is, or null. Never for somebody private: hiding goes on. */
     private fun held(decision: Decision): String? {
         if (decision.shade != Shade.CANCEL || decision.contact?.tier == Tier.PRIVATE) return null
@@ -342,7 +363,7 @@ class GuardProcessor(
         val frame = if (logs && decision.showBanner) banners.takeFirstFrame() else null
         val animation = if (logs && decision.showBanner) banners.takeAnimation() else null
         // Only a summary line is judged by the rest of the shade, which has then been read already.
-        val others = if (logs && raw.isGroupSummary) active.toList() else emptyList()
+        val others = if (logs && raw.isGroupSummary) active.filterNot { it.unread } else emptyList()
         val timing = if (decision.alert == AlertKind.NONE) "" else timing(decision, arrived, announced)
         fun log(outcome: String) {
             if (!logs) return
@@ -631,6 +652,7 @@ class GuardProcessor(
     }
 
     private companion object {
+        const val PASSED_KEPT = 200
         const val LOOKUP_MILLIS = 1_500L
         const val HUNG_UP_MILLIS = 10_000L
         const val SEEN_AGAIN_MILLIS = 5 * 60_000L

@@ -172,8 +172,11 @@ internal class RoomHabits(
     }
 
     /** [contact] was picked or became private. The caller holds [writing]. */
-    suspend fun forget(contact: Contact) {
-        val gone = dao.allRows().filter { row -> open(row.data)?.let { theirs(contact, it.chat(row.id, row.lastSeen)) } == true }
+    suspend fun forget(contact: Contact) = forget { theirs(contact, it) }
+
+    /** Every chat [which] says. The caller holds [writing]. */
+    suspend fun forget(which: (SeenSender) -> Boolean) {
+        val gone = dao.allRows().filter { row -> open(row.data)?.let { which(it.chat(row.id, row.lastSeen)) } == true }
         gone.map { it.id }.chunked(500).forEach { dao.delete(it) }
     }
 
