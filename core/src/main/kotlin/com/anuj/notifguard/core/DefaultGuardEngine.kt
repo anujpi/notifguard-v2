@@ -109,8 +109,13 @@ class DefaultGuardEngine(
         ): Decision {
             // A copy without its words: the real one is the only place they are.
             val bare = raw.hidden && private == null
-            val kept = if (new.isEmpty() || bare) StoreIn.NONE else store
-            return Decision(if (bare) Shade.KEEP else shade, alert, banner, kept, contact, parsed, new, reason, hit, asides)
+            // For nobody he picked, a code or bank text is never kept, so it must not leave the shade either.
+            val secret = contact == null && NeverKeep.isIn(raw)
+            val said = if (secret) keepable(raw, new) else new
+            val kept = if (said.isEmpty() || bare) StoreIn.NONE else store
+            val left = bare || secret
+            val told = if (!secret || shade != Shade.CANCEL) reason else if (reason == "summary-tucked") "summary" else "silenced"
+            return Decision(if (left) Shade.KEEP else shade, alert, banner, kept, contact, parsed, said, told, hit, asides)
         }
 
         if (parsed.kind == ConversationKind.INCOMING_CALL) return decision("call")
@@ -171,7 +176,8 @@ class DefaultGuardEngine(
                 private != null -> decision("summary-kept")
                 settings.guardOn && settings.way(raw.packageName) == AppWay.QUIET && removable && (!line || newest != null) &&
                     !pickedNamed() && !hasChildren(raw, active) ->
-                    if (newest == null) decision("summary-tucked", Shade.CANCEL) else tuckedLine(newest, growth >= Growth.NEW)
+                    if (newest == null || NeverKeep.isIn(raw)) decision("summary-tucked", Shade.CANCEL, contact = null)
+                    else tuckedLine(newest, growth >= Growth.NEW)
                 else -> decision("summary")
             }
         }
@@ -333,6 +339,10 @@ class DefaultGuardEngine(
         Shade.CANCEL, AlertKind.NONE, false, if (fresh) StoreIn.QUIET else StoreIn.NONE, null, line,
         if (fresh) line.messages else emptyList(), "summary-tucked",
     )
+
+    /** What may be kept of [messages]. Without a list of its own, the words are the whole notification's. */
+    private fun keepable(raw: RawNotification, messages: List<ParsedMessage>): List<ParsedMessage> =
+        if (raw.messages.isEmpty()) emptyList() else messages.filterNot { NeverKeep.holds(it.text, raw.packageName) }
 
     /**
      * Who each message of a hidden group is filed with: whoever private wrote it, else the picked group, else a picked

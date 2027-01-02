@@ -90,7 +90,7 @@ class CantWaitTest {
     @Test fun `a debit message stays in the shade and pings once`() {
         val raw = sms("VM-HDFCBK", "Rs.500 debited from A/c XX1234")
         val first = decide(raw)
-        assertEquals(listOf("through-money", AlertKind.DEFAULT, Shade.KEEP, StoreIn.QUIET), listOf(first.reason, first.alert, first.shade, first.storeIn))
+        assertEquals(listOf("through-money", AlertKind.DEFAULT, Shade.KEEP, StoreIn.NONE), listOf(first.reason, first.alert, first.shade, first.storeIn))
         assertEquals(AlertKind.NONE, decide(raw.copy(postTime = 2000)).alert)
     }
 
