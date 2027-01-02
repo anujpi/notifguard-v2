@@ -11,7 +11,7 @@ maintainer sees. Say what you did, what happened, and the version (Settings, Upd
 
 | | Read | Kept |
 |---|---|---|
-| Bank and UPI apps it knows | **Never**, not even the title. On Android 12 and later it also asks Android, once, not to send them at all. "Bank apps" under Getting through says if one still gets in | Nothing |
+| Bank and UPI apps it knows | **Never**, not even the title. On Android 12 and later it also asks Android, once, not to send them at all. "Bank apps" under "What else gets through" says if one still gets in | Nothing |
 | Texts from a business or short number, such as `VM-HDFCBK` or `56161` | The sender only | Nothing |
 | A one-time code or bank message that comes another way, such as WhatsApp | In memory, to recognise it | Nothing, unless it is from someone you picked |
 | People you picked | Yes | Inbox, encrypted |

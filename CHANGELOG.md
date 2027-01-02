@@ -22,7 +22,7 @@ A security review of the whole app, and everything it found that could be fixed.
 ### Features
 
 - **Erase messages** for one private person, in the vault.
-- "Bank apps" in Getting through says whether one can still reach Raku, and opens Android's page to block it.
+- "Bank apps" under "What else gets through" says whether one can still reach Raku, and opens Android's page to block it.
 
 ### Fixes
 
